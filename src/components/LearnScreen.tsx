@@ -1,6 +1,7 @@
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,14 +10,18 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react"
+import { flushSync } from "react-dom"
+import LearnItemCard, { type CardEnter } from "@/components/LearnItemCard"
 import LearnScene from "@/components/LearnScene"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
 import { SUBJECT_COLOURS, type SubjectId } from "@/data/learn/subjectColours"
+import { itemCard } from "@/lib/learnCard"
 import { HUB_EFFECT, SUBJECT_EFFECT } from "@/lib/learnEffects"
 import { prefersReducedMotion } from "@/lib/learnMotion"
 import { LEARN_INDEX, NO_FACTS, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
 import { HOME_SCENE_COLOUR, type SceneId } from "@/lib/learnScenes"
+import { canMove, cardMove, enterOf, nameForMove, playMove, unnameForMove } from "@/lib/learnTransition"
 import { hubTiles, resolveGuideAddress, subjectView, tierClosedMessage, tierTabs, type HubTile, type SubjectView, type TierTab } from "@/lib/learnView"
 import type { LiteLevel } from "@/lib/lite"
 import { guideHash, type GuideAddress } from "@/lib/screens"
@@ -25,8 +30,8 @@ import "../learn.css"
 
 // AB:LEARN.SUBJECT:START
 // The subject view of the Learn screen (Packet 12B, DECISIONS_LEARN.md section 16): the way back, the caption, the big name of the subject, and for each region its heading with the count, a thin bar, the idea line and a grid of item tiles.
-// Read only. Every item tile is a real link to its own address (#guide/python/PY-14); until the item card exists (Packet 12B2) the address only MARKS the tile (aria-current and data-marked) and the screen scrolls it into view.
-// A state is an attribute that the css reads (data-done, data-marked, data-all), never a computed class name. See CONNECTIONS.md C77.
+// Read only. Every item tile is a real link to its own address (#guide/python/PY-14); the address opens the item card (Packet 12B2, LearnItemCard.tsx) in place of this page, and the tile it came from gets the keyboard back when the card is closed.
+// A state is an attribute that the css reads (data-done, data-all), never a computed class name. See CONNECTIONS.md C77.
 // The small helpers that the hub uses too (the accent, the tick) are here, at the top of the first part.
 // The look is the part of src/learn.css that has the same tag.
 function accent(colour: string): CSSProperties {
@@ -43,9 +48,9 @@ function CheckBadge() {
   )
 }
 
-type SubjectPageProps = { view: SubjectView; marked: string | null; notice: string | null; backRef: RefObject<HTMLAnchorElement | null> }
+type SubjectPageProps = { view: SubjectView; notice: string | null; backRef: RefObject<HTMLAnchorElement | null> }
 
-function SubjectPage({ view, marked, notice, backRef }: SubjectPageProps) {
+function SubjectPage({ view, notice, backRef }: SubjectPageProps) {
   return (
     <div className="ab-learn-page">
       <a ref={backRef} className="ab-learn-back" href={guideHash()}>
@@ -89,8 +94,6 @@ function SubjectPage({ view, marked, notice, backRef }: SubjectPageProps) {
                 data-spot="tilt"
                 data-item={item.id}
                 data-done={item.done ? "true" : undefined}
-                data-marked={marked === item.id ? "true" : undefined}
-                aria-current={marked === item.id ? "true" : undefined}
                 aria-label={item.done ? `${item.code} ${item.title}, finished` : undefined}
               >
                 <span className="ab-learn-tc">{item.code}</span>
@@ -218,14 +221,15 @@ function HubPage({ tabs, tiles, notice, onPreview }: HubPageProps) {
 // AB:LEARN.HUB:END
 
 // AB:LEARN.SCREEN:START
-// The Learn screen of the Guide (Packet 12B, chunk 5): ONE <main> that is the scroller of the whole screen, with the moving picture first (z-index 0), the sticky top bar with the Learn | Prove switch (z-index 2) and the page, the hub or a subject (z-index 1). Read only: the facts are NO_FACTS until the database arrives (12C, 12D), and nothing here calls it.
+// The Learn screen of the Guide (Packet 12B, chunk 5; the item card, Packet 12B2): ONE <main> that is the scroller of the whole screen, with the moving picture first (z-index 0), the sticky top bar with the Learn | Prove switch (z-index 2) and the page, the hub, a subject or an item card (z-index 1). Read only: the facts are NO_FACTS until the database arrives (12C, 12D), and nothing here calls it.
 // Everything is a function of the page address (the words after #guide, given as `address`): resolveGuideAddress (src/lib/learnView.ts) says which place opens and what notice goes with it, and it never throws.
-//  - The address in the page: while the page address still starts with #guide and is not the exact form (Python, py-14, a place that does not exist), it is replaced by the exact one with replaceState, so no step is added to the history.
-//  - Where the page starts: the scroller goes to the top at every new subject (and when the hub comes back), or the marked item is scrolled to the middle (smooth, or at once with less motion).
-//  - The keyboard: a subject opens with the keyboard on its way back, the hub that comes back puts the keyboard on the tile of the subject just left, and Escape in a subject goes to the hub (not while the trip of Prove runs).
-//  - The picture behind: the hub shows the scene "home"; a mouse resting on a subject tile shows that subject's scene instead; a subject shows its own. The more is finished, the brighter.
+//  - What is SHOWN follows the address but is kept apart from it (`shown`): when a card opens or closes, the change is played as a move from the pressed tile to the title tile of the card and back (src/lib/learnTransition.ts, CONNECTIONS.md C79); the picture of the new place is taken inside that move. Every other change (hub to subject, a step to the next item, a browser with no view transitions, less motion) is shown at once, in the same frame as the address.
+//  - The address in the page: while the page address still starts with #guide and is not the exact form (Python, py-14, a place that does not exist), it is replaced by the exact one with replaceState, so no step is added to the history. That is read from the address itself, not from what is shown.
+//  - Where the page starts: the scroller goes to the top at every new subject, every card and when the hub comes back. When a card is closed the tile of the item just left is scrolled to the middle (at once, never smooth: it is inside the move) and gets the keyboard.
+//  - The keyboard: a subject opens with the keyboard on its way back, a card opens with it on its own way back (and a step keeps it on the arrow that was used), the hub that comes back puts the keyboard on the tile of the subject just left, and Escape goes one place up: card to subject, subject to hub (not while the trip of Prove runs).
+//  - The picture behind: the hub shows the scene "home"; a mouse resting on a subject tile shows that subject's scene instead; a subject and its cards show their own. The more is finished, the brighter.
 //  - The switch: Prove asks the screen around it (GuideScreen, chunk 6) for the trip, TV off, black hold, TV on, and while `proving` is true both buttons and Escape are off.
-// The glow and tilt of the tiles come from ONE listener on the root (useLearnSpotlight). The look is the part of src/learn.css that has the same tag. See CONNECTIONS.md C75, C76 and C77.
+// The glow and tilt of the tiles come from ONE listener on the root (useLearnSpotlight). The look is the part of src/learn.css that has the same tag. See CONNECTIONS.md C75, C76, C77 and C79.
 export type LearnScreenProps = {
   address: GuideAddress
   onProve: () => void
@@ -235,64 +239,144 @@ export type LearnScreenProps = {
   facts?: LearnFacts
 }
 
+type Shown = { address: GuideAddress; enter: CardEnter }
+
+function sameAddress(a: GuideAddress, b: GuideAddress): boolean {
+  return a.subject === b.subject && a.item === b.item
+}
+
 export default function LearnScreen({ address, onProve, proving = false, lite, index = LEARN_INDEX, facts = NO_FACTS }: LearnScreenProps) {
   const rootRef = useRef<HTMLElement>(null)
   const backRef = useRef<HTMLAnchorElement>(null)
-  const lastSubject = useRef<SubjectId | null>(null)
+  const lastPlace = useRef<{ subject: SubjectId | null; item: string | null }>({ subject: null, item: null })
   const [preview, setPreview] = useState<SubjectId | null>(null)
+  const [shown, setShown] = useState<Shown>({ address, enter: "open" })
+  const shownRef = useRef(shown)
+  const latest = useRef(address)
 
-  const resolved = useMemo(() => resolveGuideAddress(address, index), [address, index])
+  const resolvedAddress = useMemo(() => resolveGuideAddress(address, index), [address, index])
+  const resolved = useMemo(() => resolveGuideAddress(shown.address, index), [shown.address, index])
   const tabs = useMemo(() => tierTabs(index, facts), [index, facts])
   const tiles = useMemo(() => hubTiles(index, facts), [index, facts])
   const subjectId = resolved.view === "subject" ? resolved.subject : null
-  const markedId = resolved.view === "subject" ? resolved.item : null
+  const itemId = resolved.view === "subject" ? resolved.item : null
   const view = useMemo(() => (subjectId === null ? null : subjectView(subjectId, index, facts)), [subjectId, index, facts])
+  const card = useMemo(() => (subjectId === null || itemId === null ? null : itemCard(subjectId, itemId, index, facts)), [subjectId, itemId, index, facts])
 
   useLearnSpotlight(rootRef)
 
   // A loose address is replaced by the exact one, but only while the page is still on the Guide.
   useEffect(() => {
     const here = window.location.hash
-    if (here.startsWith("#guide") && here !== resolved.hash) window.history.replaceState(null, "", resolved.hash)
-  }, [address, resolved.hash])
+    if (here.startsWith("#guide") && here !== resolvedAddress.hash) window.history.replaceState(null, "", resolvedAddress.hash)
+  }, [address, resolvedAddress.hash])
 
-  // Where the page starts: the marked item in the middle, or the top.
-  useEffect(() => {
+  // The address changed: show the new place. A card that opens or closes is played as a move (the picture of the new place is taken inside it); everything else is shown at once.
+  useLayoutEffect(() => {
+    latest.current = address
+    const now = shownRef.current
+    if (sameAddress(now.address, address)) return
+    const move = cardMove(resolveGuideAddress(now.address, index), resolveGuideAddress(address, index))
+    // Always the newest address: a second change that comes while the first move is still waiting is not lost.
+    const apply = (): void => {
+      const next: Shown = { address: latest.current, enter: enterOf(move) }
+      shownRef.current = next
+      setShown(next)
+    }
+    const root = rootRef.current
+    const reduced = prefersReducedMotion()
+    // flushSync may not run inside this effect, only inside the move (the browser calls that later), so a move that cannot be played is shown the plain way, here and now.
+    if (root === null || move === null || move.kind === "step" || !canMove(document, reduced)) {
+      apply()
+      return
+    }
+    if (move.kind === "open") {
+      const tile = root.querySelector<HTMLElement>(`[data-item="${move.item}"]`)
+      if (tile === null) {
+        apply()
+        return
+      }
+      nameForMove(tile)
+      playMove(
+        document,
+        reduced,
+        () => {
+          unnameForMove(tile)
+          flushSync(apply)
+          nameForMove(root.querySelector<HTMLElement>(".ab-learn-ctitle"))
+        },
+        () => {
+          unnameForMove(tile)
+          unnameForMove(root.querySelector<HTMLElement>(".ab-learn-ctitle"))
+        },
+      )
+      return
+    }
+    // close: the title tile of the card goes back into the tile of the item it showed
+    const hero = root.querySelector<HTMLElement>(".ab-learn-ctitle")
+    if (hero === null) {
+      apply()
+      return
+    }
+    nameForMove(hero)
+    let tile: HTMLElement | null = null
+    playMove(
+      document,
+      reduced,
+      () => {
+        unnameForMove(hero)
+        flushSync(apply)
+        tile = root.querySelector<HTMLElement>(`[data-item="${move.item}"]`)
+        nameForMove(tile)
+      },
+      () => {
+        unnameForMove(hero)
+        unnameForMove(tile)
+      },
+    )
+  }, [address, index])
+
+  // Where the page starts and where the keyboard goes, each time the place that is SHOWN changes (also inside a move, because flushSync runs this before the new picture is taken).
+  useLayoutEffect(() => {
+    const before = lastPlace.current
+    lastPlace.current = { subject: subjectId, item: itemId }
     const root = rootRef.current
     if (root === null) return
-    const target = markedId === null ? null : root.querySelector<HTMLElement>(`[data-item="${markedId}"]`)
-    if (target !== null && typeof target.scrollIntoView === "function") {
-      const reduced = prefersReducedMotion()
-      target.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" })
-    } else {
+    if (itemId !== null) {
       root.scrollTop = 0
+      let keep: HTMLElement | null = null
+      if (before.subject === subjectId && before.item !== null) {
+        const from = index.items.get(before.item)?.order ?? 0
+        const to = index.items.get(itemId)?.order ?? 0
+        keep = root.querySelector<HTMLElement>(`a[data-step="${to > from ? "next" : "prev"}"]`)
+      }
+      ;(keep ?? backRef.current)?.focus({ preventScroll: true })
+      return
     }
-  }, [subjectId, markedId])
-
-  // The keyboard: the way back when a subject opens, the tile of the subject just left when the hub comes back.
-  useEffect(() => {
-    const before = lastSubject.current
-    lastSubject.current = subjectId
     if (subjectId !== null) {
+      const left = before.subject === subjectId && before.item !== null ? root.querySelector<HTMLElement>(`[data-item="${before.item}"]`) : null
+      if (left !== null) {
+        if (typeof left.scrollIntoView === "function") left.scrollIntoView({ block: "center", behavior: "auto" })
+        left.focus({ preventScroll: true })
+        return
+      }
+      root.scrollTop = 0
       backRef.current?.focus({ preventScroll: true })
       return
     }
-    if (before !== null) {
-      rootRef.current
-        ?.querySelector<HTMLElement>(`[data-subject="${before}"]`)
-        ?.focus({ preventScroll: true })
-    }
-  }, [subjectId])
+    root.scrollTop = 0
+    if (before.subject !== null) root.querySelector<HTMLElement>(`[data-subject="${before.subject}"]`)?.focus({ preventScroll: true })
+  }, [subjectId, itemId, index])
 
-  // Escape in a subject goes back to the hub.
+  // Escape goes one place up: card to subject, subject to hub.
   useEffect(() => {
     if (subjectId === null || proving) return undefined
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") window.location.hash = guideHash()
+      if (event.key === "Escape") window.location.hash = itemId === null ? guideHash() : guideHash(subjectId)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [subjectId, proving])
+  }, [subjectId, itemId, proving])
 
   // The picture behind the page.
   let scene: SceneId = "home"
@@ -332,8 +416,10 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
       </div>
       {view === null ? (
         <HubPage tabs={tabs} tiles={tiles} notice={resolved.notice} onPreview={setPreview} />
+      ) : card !== null ? (
+        <LearnItemCard key={card.id} card={card} backRef={backRef} enter={shown.enter} />
       ) : (
-        <SubjectPage view={view} marked={markedId} notice={resolved.notice} backRef={backRef} />
+        <SubjectPage view={view} notice={resolved.notice} backRef={backRef} />
       )}
     </main>
   )

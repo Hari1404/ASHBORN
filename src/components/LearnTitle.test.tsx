@@ -224,6 +224,29 @@ describe("LearnTitle: reduced motion", () => {
   })
 })
 
+describe("LearnTitle: still (the item card, when a person steps from one item to the next)", () => {
+  it.each<EffectKind>(["blur", "rise", "drop", "skew", "pop", "type", "scramble"])("shows the title as it is, with nothing played, for %s", (effect) => {
+    vi.useFakeTimers()
+    show({ text: "Hi Go", effect, still: true })
+    expect(played).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(letters()).toEqual(["H", "i", "G", "o"])
+    expect(cursor()).toBeNull()
+  })
+
+  it("keeps the whole text as the name for a screen reader", () => {
+    show({ text: "Hi Go", effect: "blur", still: true })
+    expect(title().getAttribute("aria-label")).toBe("Hi Go")
+  })
+
+  it("plays the effect again when still turns off (a title that is not still is the normal title)", () => {
+    show({ text: "Hi Go", effect: "blur", still: true })
+    expect(played).toHaveLength(0)
+    show({ text: "Hi Go", effect: "blur", still: false })
+    expect(played).toHaveLength(4)
+  })
+})
+
 describe("LearnTitle: a browser with no Element.animate", () => {
   it.each<EffectKind>(["blur", "pop", "type"])("shows the title and throws nothing for %s", (effect) => {
     removeAnimate()

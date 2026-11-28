@@ -1,0 +1,368 @@
+import { Fragment, useEffect, useState, type CSSProperties, type RefObject } from "react"
+import { Bug, Crosshair, Eye, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
+import LearnTitle from "@/components/LearnTitle"
+import SpotGlow from "@/components/SpotGlow"
+import type { AbilityKind } from "@/data/learn/tier1"
+import { SUBJECT_EFFECT } from "@/lib/learnEffects"
+import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, countUpValue, type CardBlock, type ItemCard } from "@/lib/learnCard"
+import { prefersReducedMotion } from "@/lib/learnMotion"
+import type { TextPart } from "@/lib/learnView"
+import { guideHash } from "@/lib/screens"
+
+// AB:LEARN.CARD-VIEW:START
+// The item card of the Learn screen (Packet 12B2, DECISIONS_LEARN.md 19d and 19j, the layout page ASHBORN_Learn_item_card_layout_CP9.html for the places of the tiles, the preview page ASHBORN_Learn_subjects_item_card.html for the motion): the way back and the arrows, the title, what you will learn
+// (with the (i) button for the longer explanation), what you should be able to do, where to learn it, the check with its answer hidden until opened, the Windows note when there is one, and the time line.
+// Read only: there is no Start and no Done yet (Packet 12D). Everything is drawn from the ItemCard that src/lib/learnCard.ts returns; text is drawn as React text, never as raw HTML.
+// The state of the card is three switches: whether the answer is open, whether the longer explanation is open, and whether either was ever touched (data-touched: only then does a swap play its little blur, so the first picture does not animate twice). The screen gives the card a new key for each item, so all start closed.
+// THE MOTION (19j). The page says how it arrives with data-enter: "open" (the card was opened from a tile, or from an address: the title letters start 300 ms late so the shared-element move of src/lib/learnTransition.ts can land first, the ghost number counts up, the tiles come in one after the other) or "step" (a person stepped from one item to the next with the arrows: a thing done again and again, so the title is still, the number does not count and the tiles come in quickly).
+// Every tile that comes in carries its place in --ab-learn-n (the bar is 0, the foot is the last); the css turns the place into a delay. The five tiles and the title tile carry data-spot="glow" and end with SpotGlow (CONNECTIONS.md C76). With less motion nothing moves (the css and prefersReducedMotion agree, C76).
+// The look is the part of src/learn.css that has the same tag. See CONNECTIONS.md C78 and C79.
+export type CardEnter = "open" | "step"
+
+// The title letters of an opened card start this long after the card is shown, so the shared-element move can land first (the preview page used 300).
+export const TITLE_START_MS = 300
+
+const ABILITY_ICON: Record<AbilityKind, LucideIcon> = {
+  write: PencilLine,
+  predict: Crosshair,
+  read: Eye,
+  fix: Bug,
+  say: MessageSquareText,
+  pick: Scale,
+}
+
+function Parts({ parts }: { parts: readonly TextPart[] }) {
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.code ? (
+          <code key={i} className="ab-learn-code">
+            {part.text}
+          </code>
+        ) : (
+          <Fragment key={i}>{part.text}</Fragment>
+        ),
+      )}
+    </>
+  )
+}
+
+// The place of a tile in the order they come in (read by the css as --ab-learn-n).
+function place(n: number): CSSProperties {
+  return { "--ab-learn-n": n } as CSSProperties
+}
+
+// The big outline number behind the title. When it is played it counts up from 0 to the number of the item (as the preview page does).
+// What is shown is the real number unless a count for THIS number is running, so a browser that cannot play it, less motion, a step and the tests all show the right one, and a number that changes on the same card never shows the old one.
+// A count that is going to play starts as "0" in the first picture (the state begins there), so the real number is never seen for one frame; the effect then only asks for the next frames.
+type Count = { value: string; text: string }
+
+function countable(value: string, play: boolean): boolean {
+  const n = Number(value)
+  return play && Number.isFinite(n) && n >= 2 && !prefersReducedMotion() && typeof window.requestAnimationFrame === "function"
+}
+
+function Ghost({ value, play }: { value: string; play: boolean }) {
+  const [count, setCount] = useState<Count | null>(() => (countable(value, play) ? { value, text: "0" } : null))
+  useEffect(() => {
+    if (!countable(value, play)) return undefined
+    const n = Number(value)
+    const start = performance.now()
+    let frame = 0
+    const tick = (now: number): void => {
+      const elapsed = now - start
+      if (elapsed >= COUNT_UP_MS) {
+        setCount(null)
+        return
+      }
+      setCount({ value, text: countUpValue(n, elapsed) })
+      frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(frame)
+  }, [value, play])
+  return (
+    <div className="ab-learn-cghost" aria-hidden="true">
+      {count !== null && count.value === value ? count.text : value}
+    </div>
+  )
+}
+
+// The lists of the card are grids (the number in the first column, the words in the second), so the words of a line must be ONE element: a line that holds `code` is several pieces
+// (text, code, text), and pieces placed straight in the grid would each take a cell of their own and break the line apart. The same is why the ability lines wrap their words in a span.
+function Blocks({ blocks }: { blocks: readonly CardBlock[] }) {
+  return (
+    <>
+      {blocks.map((block, i) => {
+        if (block.kind === "code") {
+          return (
+            <pre key={i} className="ab-learn-cpre">
+              <code>{block.text}</code>
+            </pre>
+          )
+        }
+        if (block.kind === "p") {
+          return (
+            <p key={i} className="ab-learn-cp">
+              <Parts parts={block.parts} />
+            </p>
+          )
+        }
+        const lines = block.items.map((parts, n) => (
+          <li key={n}>
+            <span>
+              <Parts parts={parts} />
+            </span>
+          </li>
+        ))
+        return block.numbered ? (
+          <ol key={i} className="ab-learn-csteps" data-kind="numbered">
+            {lines}
+          </ol>
+        ) : (
+          <ul key={i} className="ab-learn-csteps" data-kind="list">
+            {lines}
+          </ul>
+        )
+      })}
+    </>
+  )
+}
+
+function CourseraMark() {
+  return (
+    <svg className="ab-learn-ccm" viewBox="0 0 48 48" role="img" aria-label="Coursera">
+      <circle cx="24" cy="24" r="23" fill="#0056d2" />
+      <path d="M33.5 18.2A11.5 11.5 0 1 0 33.5 29.8" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+type StepLinkProps = { href: string | null; label: string; mark: string; step: "prev" | "next" }
+
+function StepLink({ href, label, mark, step }: StepLinkProps) {
+  if (href === null) {
+    return (
+      <span className="ab-learn-sq" data-step={step} aria-disabled="true" aria-label={label}>
+        {mark}
+      </span>
+    )
+  }
+  return (
+    <a className="ab-learn-sq" data-step={step} href={href} aria-label={label}>
+      {mark}
+    </a>
+  )
+}
+
+export type LearnItemCardProps = { card: ItemCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter }
+
+export default function LearnItemCard({ card, backRef, enter = "open" }: LearnItemCardProps) {
+  const [revealed, setRevealed] = useState(false)
+  const [briefOpen, setBriefOpen] = useState(false)
+  const [touched, setTouched] = useState(false)
+  const brief = card.brief
+  const toggleAnswer = (): void => {
+    setTouched(true)
+    setRevealed((on) => !on)
+  }
+  const toggleBrief = (): void => {
+    setTouched(true)
+    setBriefOpen((on) => !on)
+  }
+  return (
+    <div className="ab-learn-page ab-learn-cardpage" data-card={card.id} data-enter={enter}>
+      <div className="ab-learn-cardbar" style={place(0)}>
+        <a ref={backRef} className="ab-learn-back" href={guideHash(card.subject)}>
+          {`\u2190 ${card.subjectName}`}
+        </a>
+        <span className="ab-learn-sp" />
+        <span className="ab-learn-cap ab-learn-pos">{`${card.position} / ${card.total}`}</span>
+        <StepLink href={card.prev === null ? null : guideHash(card.subject, card.prev)} label="Previous item" mark={"\u2039"} step="prev" />
+        <StepLink href={card.next === null ? null : guideHash(card.subject, card.next)} label="Next item" mark={"\u203a"} step="next" />
+      </div>
+      <div className="ab-learn-cgrid">
+        <section className="ab-learn-ctile ab-learn-ctitle" data-size={card.titleSize} data-spot="glow" aria-label="This item">
+          <Ghost value={card.ghost} play={enter === "open"} />
+          <div className="ab-learn-cscroll">
+            <div className="ab-learn-ccode">{card.code}</div>
+            <LearnTitle text={card.title} effect={SUBJECT_EFFECT[card.subject]} baseMs={enter === "open" ? TITLE_START_MS : 0} still={enter === "step"} />
+            <div className="ab-learn-ccrumb">{card.crumb}</div>
+            <div className="ab-learn-cneeds">
+              <span className="ab-learn-cneedcap">Needs first</span>
+              {card.needs.length === 0 ? (
+                <span className="ab-learn-cnone">{CARD_NO_NEEDS}</span>
+              ) : (
+                card.needs.map((need) => (
+                  <a key={need.href + need.label + need.hard} className="ab-learn-cneed" href={need.href} data-hard={need.hard ? "true" : "false"}>
+                    <b>{need.label}</b>
+                    {need.hard ? null : <i className="ab-learn-chint">hint</i>}
+                    <span>
+                      <Parts parts={need.why} />
+                    </span>
+                  </a>
+                ))
+              )}
+            </div>
+          </div>
+          <SpotGlow />
+        </section>
+
+        <section className="ab-learn-ctile" data-spot="glow" data-touched={touched ? "true" : undefined} style={place(1)} aria-labelledby={`ab-learn-learn-${card.id}`}>
+          <div className="ab-learn-chead">
+            <h2 className="ab-learn-ch2" id={`ab-learn-learn-${card.id}`}>
+              In this item you will learn
+            </h2>
+            <em className="ab-learn-cdraft">draft</em>
+            {brief === null ? null : (
+              <button
+                type="button"
+                className="ab-learn-cinfo"
+                aria-expanded={briefOpen}
+                aria-label={briefOpen ? "Back to the lines" : "Longer explanation of the concepts"}
+                data-on={briefOpen ? "true" : undefined}
+                onClick={toggleBrief}
+              >
+                {briefOpen ? "\u00d7" : "i"}
+              </button>
+            )}
+          </div>
+          {briefOpen && brief !== null ? (
+            <div key="brief" className="ab-learn-cbrief ab-learn-cswap">
+              <h3 className="ab-learn-ch3">The idea of this region</h3>
+              <p className="ab-learn-cp">
+                <Parts parts={brief.idea} />
+              </p>
+              {brief.sections.map((section, i) => (
+                <Fragment key={i}>
+                  <h3 className="ab-learn-ch3">{section.title}</h3>
+                  <p className="ab-learn-cp">
+                    <Parts parts={section.parts} />
+                  </p>
+                </Fragment>
+              ))}
+            </div>
+          ) : (
+            <ol key="lines" className="ab-learn-clines ab-learn-cswap">
+              {card.learn.map((parts, i) => (
+                <li key={i}>
+                  <span>
+                    <Parts parts={parts} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <SpotGlow />
+        </section>
+
+        <section className="ab-learn-ctile" data-spot="glow" style={place(2)} aria-labelledby={`ab-learn-able-${card.id}`}>
+          <div className="ab-learn-chead">
+            <h2 className="ab-learn-ch2" id={`ab-learn-able-${card.id}`}>
+              By the end you should be able to
+            </h2>
+          </div>
+          <ul className="ab-learn-cabil">
+            {card.ability.map((line, i) => {
+              const Icon = ABILITY_ICON[line.kind]
+              return (
+                <li key={i} data-kind={line.kind}>
+                  <span className="ab-learn-cic" aria-hidden="true">
+                    <Icon size={19} strokeWidth={1.8} />
+                  </span>
+                  <span>
+                    <Parts parts={line.parts} />
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          <SpotGlow />
+        </section>
+
+        <section className="ab-learn-ctile ab-learn-csrc" data-spot="glow" style={place(3)} aria-labelledby={`ab-learn-where-${card.id}`}>
+          <div className="ab-learn-chead">
+            <h2 className="ab-learn-ch2" id={`ab-learn-where-${card.id}`}>
+              Where to learn
+            </h2>
+            <em className="ab-learn-cdraft">draft</em>
+          </div>
+          <div className="ab-learn-cscroll">
+            {card.via === null ? (
+              <p className="ab-learn-cnone">{CARD_NO_VIA}</p>
+            ) : (
+              <>
+                <div className="ab-learn-cwhere">
+                  <CourseraMark />
+                  <div>
+                    <b>{card.via.course}</b>
+                    <small>{card.via.where}</small>
+                  </div>
+                </div>
+                <div className="ab-learn-ctags">
+                  {card.via.tags.map((tag) => (
+                    <span key={tag}>{tag}</span>
+                  ))}
+                </div>
+              </>
+            )}
+            {card.readings.length === 0 ? null : (
+              <ul className="ab-learn-cread">
+                {card.readings.map((reading) => (
+                  <li key={reading.url}>
+                    <a href={reading.url} target="_blank" rel="noopener noreferrer">
+                      {reading.title}
+                    </a>
+                    <small>{reading.note}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <SpotGlow />
+        </section>
+
+        <section
+          className="ab-learn-ctile ab-learn-ccheck"
+          data-spot="glow"
+          data-open={revealed ? "true" : "false"}
+          data-touched={touched ? "true" : undefined}
+          style={place(4)}
+          aria-labelledby={`ab-learn-check-${card.id}`}
+        >
+          <div className="ab-learn-chead">
+            <h2 className="ab-learn-ch2" id={`ab-learn-check-${card.id}`}>
+              {revealed ? "The answer" : "The check"}
+            </h2>
+          </div>
+          <div className="ab-learn-cqa" aria-live="polite">
+            <div key={revealed ? "answer" : "check"} className="ab-learn-cswap">
+              <Blocks blocks={revealed ? card.answer : card.check} />
+            </div>
+          </div>
+          <button type="button" className="ab-learn-cbtn" aria-expanded={revealed} onClick={toggleAnswer}>
+            {revealed ? "Back to the check" : "Reveal the answer"}
+          </button>
+          <SpotGlow />
+        </section>
+
+        {card.windows === null ? null : (
+          <section className="ab-learn-ctile ab-learn-cwin" data-spot="glow" style={place(5)} aria-labelledby={`ab-learn-win-${card.id}`}>
+            <h2 className="ab-learn-ch2" id={`ab-learn-win-${card.id}`}>
+              Windows note
+            </h2>
+            <div className="ab-learn-cscroll">
+              <Blocks blocks={card.windows} />
+            </div>
+            <SpotGlow />
+          </section>
+        )}
+      </div>
+      <div className="ab-learn-cfoot" style={place(6)}>
+        <span className="ab-learn-cap">Time</span>
+        <span className="ab-learn-ctime">{card.time}</span>
+      </div>
+    </div>
+  )
+}
+// AB:LEARN.CARD-VIEW:END

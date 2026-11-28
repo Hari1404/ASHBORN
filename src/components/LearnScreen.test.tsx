@@ -26,6 +26,7 @@ const motion = vi.hoisted(() => ({ reduced: false }))
 vi.mock("@/lib/learnMotion", () => ({ prefersReducedMotion: () => motion.reduced }))
 
 import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
+import { itemCard } from "@/lib/learnCard"
 import { HUB_EFFECT, SUBJECT_EFFECT } from "@/lib/learnEffects"
 import { LEARN_INDEX, type LearnFacts } from "@/lib/learnRules"
 import { HOME_SCENE_COLOUR } from "@/lib/learnScenes"
@@ -135,6 +136,7 @@ afterEach(() => {
   container = null
   delete proto.animate
   delete proto.scrollIntoView
+  delete (document as unknown as { startViewTransition?: unknown }).startViewTransition
   window.location.hash = ""
 })
 
@@ -447,70 +449,71 @@ describe("LearnScreen: a subject", () => {
   })
 })
 
-describe("LearnScreen: the item that the address names", () => {
-  it("marks that tile and no other, and scrolls it to the middle", () => {
-    const scrolled: { target: Element; arg: unknown }[] = []
-    proto.scrollIntoView = function (this: Element, arg: unknown) {
-      scrolled.push({ target: this, arg })
-    }
+// A stand-in for document.startViewTransition (jsdom has none): it writes down each update the screen hands over and lets the test run it, and settle it, when it wants, as the browser would.
+type Move = { update: () => void; settle: () => void }
+function stubTransitions(): Move[] {
+  const moves: Move[] = []
+  ;(document as unknown as { startViewTransition?: unknown }).startViewTransition = (update: () => void) => {
+    let settle: () => void = () => undefined
+    const finished = new Promise<void>((resolve) => {
+      settle = resolve
+    })
+    moves.push({ update, settle })
+    return { finished }
+  }
+  return moves
+}
+
+function named(): string[] {
+  return all("*")
+    .filter((el) => el.style.viewTransitionName === "itm")
+    .map((el) => el.dataset.item ?? el.className)
+}
+
+async function finish(move: Move | undefined): Promise<void> {
+  await act(async () => {
+    move?.settle()
+    await Promise.resolve()
+  })
+}
+
+describe("LearnScreen: the item card that the address names", () => {
+  it("opens the card of that item in place of the subject page, in the colour and with the title effect of its subject", () => {
     show(subject("python", "PY-14"))
-    const marked = all("[data-marked=true]")
-    expect(marked).toHaveLength(1)
-    expect(marked[0]?.dataset.item).toBe("PY-14")
-    expect(marked[0]?.getAttribute("aria-current")).toBe("true")
-    expect(all("[aria-current]")).toHaveLength(1)
-    expect(scrolled).toHaveLength(1)
-    expect(scrolled[0]?.target).toBe(marked[0])
-    expect(scrolled[0]?.arg).toEqual({ block: "center", behavior: "smooth" })
+    expect(q("[data-card]").dataset.card).toBe("PY-14")
+    expect(has("section.ab-learn-region")).toBe(false)
+    expect(all("h1")).toHaveLength(1)
+    expect(q("h1").textContent).toBe(itemCard("python", "PY-14")?.title)
+    expect(q("h1").dataset.effect).toBe(SUBJECT_EFFECT.python)
+    expect(q("main").style.getPropertyValue("--ab-learn-s")).toBe(SUBJECT_COLOURS.python)
+    expect(scene().scene).toBe("python")
   })
 
-  it("scrolls without animation when the person asked for less motion", () => {
-    motion.reduced = true
-    const scrolled: unknown[] = []
-    proto.scrollIntoView = (arg: unknown) => {
-      scrolled.push(arg)
-    }
-    show(subject("python", "PY-14"))
-    expect(scrolled).toEqual([{ block: "center", behavior: "auto" }])
-  })
-
-  it("is lenient with letters: py-14 marks PY-14", () => {
+  it("is lenient with letters: py-14 opens PY-14", () => {
     show(subject("Python", "py-14"))
-    expect(q("[data-marked=true]").dataset.item).toBe("PY-14")
+    expect(q("[data-card]").dataset.card).toBe("PY-14")
   })
 
-  it("moves the mark, and scrolls again, when the address moves to another item", () => {
-    const scrolled: Element[] = []
-    proto.scrollIntoView = function (this: Element) {
-      scrolled.push(this)
-    }
+  it("has the way back to the subject and the arrows to the items on each side of it", () => {
+    show(subject("python", "PY-14"))
+    expect(q(".ab-learn-back").getAttribute("href")).toBe("#guide/python")
+    expect(q("a[data-step=prev]").getAttribute("href")).toBe("#guide/python/PY-13")
+    expect(q("a[data-step=next]").getAttribute("href")).toBe("#guide/python/PY-15")
+  })
+
+  it("shows the card of another item when the address moves to it", () => {
     show(subject("python", "PY-14"))
     again(subject("python", "PY-15"))
-    expect(all("[data-marked=true]").map((t) => t.dataset.item)).toEqual(["PY-15"])
-    expect(scrolled.map((t) => (t as HTMLElement).dataset.item)).toEqual(["PY-14", "PY-15"])
+    expect(all("[data-card]").map((c) => c.dataset.card)).toEqual(["PY-15"])
   })
 
-  it("marks nothing and does not scroll to a tile when the address has no item", () => {
-    const scrolled: Element[] = []
-    proto.scrollIntoView = function (this: Element) {
-      scrolled.push(this)
-    }
-    show(subject("python"))
-    expect(has("[data-marked]")).toBe(false)
-    expect(scrolled).toHaveLength(0)
-  })
-
-  it("opens the subject with a notice when the item does not exist", () => {
+  it("opens the subject, not a card, with a notice when the item does not exist or belongs to another subject", () => {
     show(subject("python", "PY-999"))
     expect(q("h1").textContent).toBe("Python")
-    expect(has("[data-marked]")).toBe(false)
+    expect(has("[data-card]")).toBe(false)
     expect(q("[role=status]").textContent).toBe('There is no item "PY-999" in Python.')
-  })
-
-  it("opens the subject with a notice when the item belongs to another subject", () => {
-    show(subject("python", "NP-1"))
-    expect(q("h1").textContent).toBe("Python")
-    expect(has("[data-marked]")).toBe(false)
+    again(subject("python", "NP-1"))
+    expect(has("[data-card]")).toBe(false)
     expect(q("[role=status]").textContent).toContain("There is no item")
   })
 
@@ -520,9 +523,172 @@ describe("LearnScreen: the item that the address names", () => {
     expect(q("[role=status]").textContent).toBe('There is no subject "nope". These are the subjects.')
   })
 
-  it("has no notice for an address that exists", () => {
-    show(subject("python", "PY-14"))
+  it("has no notice for a subject address that exists", () => {
+    show(subject("python"))
     expect(q("[role=status]").textContent).toBe("")
+  })
+
+  it("marks no tile and no card for a subject address", () => {
+    show(subject("python"))
+    expect(has("[data-marked]")).toBe(false)
+    expect(has("[aria-current]")).toBe(false)
+    expect(has("[data-card]")).toBe(false)
+  })
+})
+
+describe("LearnScreen: how a card arrives (data-enter)", () => {
+  it("is open for a card opened by an address, and step when a person steps to the next item or back", () => {
+    show(subject("python", "PY-14"))
+    expect(q("[data-card]").dataset.enter).toBe("open")
+    again(subject("python", "PY-15"))
+    expect(q("[data-card]").dataset.enter).toBe("step")
+    again(subject("python", "PY-14"))
+    expect(q("[data-card]").dataset.enter).toBe("step")
+  })
+
+  it("is open again when a card is opened after a step", () => {
+    show(subject("python", "PY-14"))
+    again(subject("python", "PY-15"))
+    again(subject("python"))
+    again(subject("python", "PY-20"))
+    expect(q("[data-card]").dataset.enter).toBe("open")
+  })
+})
+
+describe("LearnScreen: the card, the page start and the keyboard", () => {
+  it("puts the keyboard on the way back when a card opens, and keeps it on the arrow that was used when a person steps", () => {
+    show(subject("python"))
+    again(subject("python", "PY-14"))
+    expect(document.activeElement).toBe(q(".ab-learn-back"))
+    again(subject("python", "PY-15"))
+    expect(document.activeElement).toBe(q("a[data-step=next]"))
+    again(subject("python", "PY-14"))
+    expect(document.activeElement).toBe(q("a[data-step=prev]"))
+  })
+
+  it("goes to the top when a card opens and at every step", () => {
+    show(subject("python"))
+    const main = q("main")
+    const writes: number[] = []
+    Object.defineProperty(main, "scrollTop", { configurable: true, get: () => 0, set: (v: number) => void writes.push(v) })
+    again(subject("python", "PY-14"))
+    again(subject("python", "PY-15"))
+    expect(writes).toEqual([0, 0])
+  })
+
+  it("brings the subject back when a card is closed, with the tile of the item just left in the middle (at once, never smooth) and holding the keyboard", () => {
+    const scrolled: { target: Element; arg: unknown }[] = []
+    proto.scrollIntoView = function (this: Element, arg: unknown) {
+      scrolled.push({ target: this, arg })
+    }
+    show(subject("python", "PY-14"))
+    again(subject("python"))
+    expect(has("[data-card]")).toBe(false)
+    const tile = q("[data-item=PY-14]")
+    expect(scrolled).toHaveLength(1)
+    expect(scrolled[0]?.target).toBe(tile)
+    expect(scrolled[0]?.arg).toEqual({ block: "center", behavior: "auto" })
+    expect(document.activeElement).toBe(tile)
+  })
+
+  it("goes up one place with Escape: from a card to its subject, from a subject to the hub", () => {
+    show(subject("python", "PY-14"))
+    key("Escape")
+    expect(window.location.hash).toBe("#guide/python")
+    again(subject("python"))
+    key("Escape")
+    expect(window.location.hash).toBe("#guide")
+  })
+
+  it("does nothing with Escape on a card while the trip of Prove runs", () => {
+    show(subject("python", "PY-14"), { proving: true })
+    key("Escape")
+    expect(window.location.hash).toBe("")
+  })
+})
+
+describe("LearnScreen: the move between a tile and its card", () => {
+  it("does not start a move in a browser that has none: the card shows in the same frame as the address", () => {
+    show(subject("python"))
+    again(subject("python", "PY-14"))
+    expect(has("[data-card=PY-14]")).toBe(true)
+  })
+
+  it("plays an open as a move: the pressed tile holds the name, the card is drawn inside the move, then the title tile holds the name, then nobody", async () => {
+    const moves = stubTransitions()
+    show(subject("python"))
+    const tile = q("[data-item=PY-14]")
+    again(subject("python", "PY-14"))
+    expect(moves).toHaveLength(1)
+    expect(tile.style.viewTransitionName).toBe("itm")
+    expect(has("[data-card]")).toBe(false)
+    act(() => moves[0]?.update())
+    expect(has("[data-card=PY-14]")).toBe(true)
+    expect(named()).toEqual(["ab-learn-ctile ab-learn-ctitle"])
+    expect(tile.style.viewTransitionName).toBe("")
+    await finish(moves[0])
+    expect(named()).toEqual([])
+    expect(q("[data-card]").dataset.enter).toBe("open")
+  })
+
+  it("plays a close as a move: the title tile holds the name, then the tile of the item left, then nobody", async () => {
+    const scrolled: Element[] = []
+    proto.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+    const moves = stubTransitions()
+    show(subject("python", "PY-14"))
+    again(subject("python"))
+    expect(moves).toHaveLength(1)
+    expect(named()).toEqual(["ab-learn-ctile ab-learn-ctitle"])
+    expect(has("[data-card]")).toBe(true)
+    act(() => moves[0]?.update())
+    expect(has("[data-card]")).toBe(false)
+    expect(named()).toEqual(["PY-14"])
+    expect(scrolled.map((t) => (t as HTMLElement).dataset.item)).toEqual(["PY-14"])
+    expect(document.activeElement).toBe(q("[data-item=PY-14]"))
+    await finish(moves[0])
+    expect(named()).toEqual([])
+  })
+
+  it("never plays a step, a change between the hub and a subject, or a change to a card from the hub", () => {
+    const moves = stubTransitions()
+    show(subject("python", "PY-14"))
+    again(subject("python", "PY-15"))
+    expect(has("[data-card=PY-15]")).toBe(true)
+    again(subject("python"))
+    expect(moves).toHaveLength(1)
+    moves.length = 0
+    again(HUB)
+    again(subject("numpy"))
+    again(HUB)
+    again(subject("python", "PY-14"))
+    expect(moves).toHaveLength(0)
+    expect(has("[data-card=PY-14]")).toBe(true)
+  })
+
+  it("starts no move when the person asked for less motion, and shows the card at once", () => {
+    motion.reduced = true
+    const moves = stubTransitions()
+    show(subject("python"))
+    again(subject("python", "PY-14"))
+    again(subject("python"))
+    expect(moves).toHaveLength(0)
+    expect(has("[data-card]")).toBe(false)
+  })
+
+  it("shows the newest address when a second change comes before the first move has started, and leaves no name behind", async () => {
+    const moves = stubTransitions()
+    show(subject("python"))
+    again(subject("python", "PY-14"))
+    again(subject("python", "PY-15"))
+    expect(moves).toHaveLength(2)
+    act(() => moves[0]?.update())
+    act(() => moves[1]?.update())
+    expect(all("[data-card]").map((c) => c.dataset.card)).toEqual(["PY-15"])
+    await finish(moves[0])
+    await finish(moves[1])
+    expect(named()).toEqual([])
   })
 })
 

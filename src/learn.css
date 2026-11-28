@@ -431,12 +431,12 @@
 /* AB:LEARN.HUB:END */
 
 /* AB:LEARN.SUBJECT:START */
-/* The subject view: a region is a heading with its count, a thin bar, the idea line and a grid of item tiles (the tile itself is the one of the hub part of this file). The marked item (the address names it) has the accent edge. */
+/* The subject view: a region is a heading with its count, a thin bar, the idea line and a grid of item tiles (the tile itself is the one of the hub part of this file). An item address opens the item card in place of this page (the card part of this file). */
 /* A region ends with a little air before the next one begins. */
 .ab-learn-region {
   margin-bottom: 8px;
 }
-/* A tile that is scrolled to (the marked item, or one the keyboard reached) stays clear of the sticky top bar. */
+/* A tile that is scrolled to (the item just left when a card is closed, or one the keyboard reached) stays clear of the sticky top bar. */
 .ab-learn-item {
   scroll-margin: 72px 0;
 }
@@ -488,10 +488,6 @@
   font-size: 12.5px;
   color: var(--ab-learn-dim);
 }
-.ab-learn-tile[data-marked="true"] {
-  border-color: var(--ab-learn-s);
-  box-shadow: 0 0 0 1px var(--ab-learn-s);
-}
 @media (prefers-reduced-motion: reduce) {
   .ab-learn-pbr i {
     transition: none;
@@ -501,3 +497,615 @@
   }
 }
 /* AB:LEARN.SUBJECT:END */
+
+/* AB:LEARN.CARD-VIEW:START */
+/* The item card (LearnItemCard.tsx). THE PLACES (the layout page ASHBORN_Learn_item_card_layout_CP9.html): three columns on a wide window (title, what you will learn, what you should be able to do; where to learn, and the check across two; the Windows note across all three), two on a middle one, one on a phone.
+   THE SIZE (owner's request of 2026-11-28, after the first look at the card): from 900 px wide the card is exactly as tall as the window and the page does not scroll; every tile has ONE shape that does not depend on its words (the same on every item), and what does not fit scrolls inside its own tile (ab-learn-cscroll, the lists, the check). An item with a Windows note gets a third row of a fixed height. Under 900 px the tiles stack at one fixed height and the page scrolls.
+   THE MOTION (the preview page ASHBORN_Learn_subjects_item_card.html, DECISIONS_LEARN.md 19j). The page says how it arrives with data-enter: "open" (a card opened from a tile: the tiles come in one after the other after the move has landed) or "step" (arrows: the same, but quick). Three variables set the timing for the whole page; every tile adds its own place, --ab-learn-n, which LearnItemCard.tsx writes (the bar is 0, the foot is 6).
+   Only transform and opacity move (the blur of a swap is the one exception, 3px). Every animation uses fill "backwards": before its turn the tile is hidden, after it the tile is simply in its normal style, so a browser that plays nothing (and less motion) shows everything. A button gives under a finger (scale 0.97). */
+.ab-learn-cardpage {
+  --ab-learn-enter-base: 350ms;
+  --ab-learn-enter-gap: 55ms;
+  --ab-learn-enter-ms: 450ms;
+  max-width: 1120px;
+}
+.ab-learn-cardpage[data-enter="step"] {
+  --ab-learn-enter-base: 0ms;
+  --ab-learn-enter-gap: 20ms;
+  --ab-learn-enter-ms: 220ms;
+}
+.ab-learn-cardbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+.ab-learn-sp {
+  flex: 1;
+}
+.ab-learn-pos {
+  letter-spacing: 0.08em;
+}
+.ab-learn-sq {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  border: 1px solid #3a2f48;
+  background: #ffffff0a;
+  color: inherit;
+  font-size: 24px;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s var(--ab-learn-ease), border-color 0.2s, opacity 0.2s;
+}
+.ab-learn-sq[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.ab-learn-sq:active:not([aria-disabled="true"]),
+.ab-learn-cbtn:active,
+.ab-learn-cinfo:active {
+  transform: scale(0.97);
+}
+.ab-learn-sq:focus-visible,
+.ab-learn-cbtn:focus-visible,
+.ab-learn-cinfo:focus-visible,
+.ab-learn-cneed:focus-visible,
+.ab-learn-cread a:focus-visible {
+  outline: 2px solid var(--ab-learn-s);
+  outline-offset: 3px;
+}
+.ab-learn-cgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.ab-learn-ccheck {
+  grid-column: span 2;
+}
+.ab-learn-cwin {
+  grid-column: 1 / -1;
+}
+.ab-learn-ctile {
+  --ab-learn-n: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 18px 20px;
+  border-radius: 22px;
+  border: 1px solid #ffffff14;
+  background: linear-gradient(160deg, #17121cec, #0b090eef);
+  overflow: hidden;
+}
+/* The coloured line along the top of a tile draws itself, left to right. */
+.ab-learn-ctile::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--ab-learn-s), var(--ab-learn-s3), transparent);
+  transform-origin: left;
+  animation: ab-learn-line calc(var(--ab-learn-enter-ms) * 1.7) var(--ab-learn-ease) backwards;
+  animation-delay: calc(var(--ab-learn-enter-base) + 250ms + var(--ab-learn-n, 0) * var(--ab-learn-enter-gap));
+}
+@keyframes ab-learn-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* Everything but the title tile comes in with a small rise (the title tile is the one that MOVES in, see the transition part of this file). */
+.ab-learn-ctile:not(.ab-learn-ctitle),
+.ab-learn-cardbar,
+.ab-learn-cfoot {
+  animation: ab-learn-pop var(--ab-learn-enter-ms) var(--ab-learn-ease) backwards;
+  animation-delay: calc(var(--ab-learn-enter-base) + var(--ab-learn-n, 0) * var(--ab-learn-enter-gap));
+}
+@keyframes ab-learn-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+}
+/* The title tile. A soft light crosses it once, a moment after it has landed (not for a step). */
+.ab-learn-ctitle {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--ab-learn-s) 24%, #0b090e), #0b090eec 75%);
+}
+.ab-learn-ctitle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, #ffffff22 50%, transparent 65%);
+  transform: translateX(-110%);
+  pointer-events: none;
+  animation: ab-learn-sweep 1.1s var(--ab-learn-ease) both;
+  animation-delay: calc(var(--ab-learn-enter-base) + 650ms);
+}
+@keyframes ab-learn-sweep {
+  to {
+    transform: translateX(110%);
+  }
+}
+.ab-learn-cardpage[data-enter="step"] .ab-learn-ctitle::after {
+  animation: none;
+}
+.ab-learn-cghost {
+  position: absolute;
+  right: 16px;
+  top: -8px;
+  font: italic 400 clamp(90px, 22vh, 190px) / 1 "Instrument Serif", Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: transparent;
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--ab-learn-s) 55%, transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.ab-learn-ccode {
+  position: relative;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: color-mix(in srgb, var(--ab-learn-s) 75%, #fff);
+}
+.ab-learn-ctitle .ab-learn-title {
+  position: relative;
+  margin: 6px 0 8px;
+  padding-right: 40px;
+  font-size: clamp(24px, 5vh, 40px);
+  line-height: 1.04;
+}
+.ab-learn-ctitle[data-size="long"] .ab-learn-title {
+  font-size: clamp(22px, 4.2vh, 34px);
+}
+.ab-learn-ctitle[data-size="xl"] .ab-learn-title {
+  font-size: clamp(20px, 3.6vh, 29px);
+}
+.ab-learn-ccrumb {
+  position: relative;
+  font-size: 13px;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-cneeds {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.ab-learn-cneedcap {
+  margin-right: 4px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-cnone {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-cneed {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 2px 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ab-learn-s) 40%, transparent);
+  background: color-mix(in srgb, var(--ab-learn-s) 8%, transparent);
+  color: inherit;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.ab-learn-cneed b {
+  font-weight: 500;
+  color: var(--ab-learn-s);
+}
+.ab-learn-cneed span {
+  font-size: 12px;
+  color: #b9afc4;
+}
+.ab-learn-cneed[data-hard="false"] {
+  border-style: dashed;
+  background: transparent;
+}
+.ab-learn-chint {
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-chead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 20px;
+  margin-bottom: 10px;
+}
+.ab-learn-ch2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ab-learn-s) 70%, #fff);
+}
+.ab-learn-cwin .ab-learn-ch2 {
+  margin-bottom: 10px;
+}
+.ab-learn-cdraft {
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ab-learn-dim);
+}
+/* The (i) button: a round mark that opens the longer explanation and turns into a cross. It keeps a 44 pixel target and pulls its margin in, so the head of the tile does not grow. */
+.ab-learn-cinfo {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -14px -12px -14px auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: italic 400 17px / 1 "Instrument Serif", Georgia, serif;
+  cursor: pointer;
+  transition: transform 0.14s var(--ab-learn-ease);
+}
+.ab-learn-cinfo::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ab-learn-s) 60%, transparent);
+  background: color-mix(in srgb, var(--ab-learn-s) 12%, transparent);
+  transition: background-color 0.2s;
+}
+.ab-learn-cinfo[data-on="true"]::before {
+  background: color-mix(in srgb, var(--ab-learn-s) 35%, transparent);
+}
+.ab-learn-clines {
+  counter-reset: ab-learn-line;
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-learn-clines li {
+  counter-increment: ab-learn-line;
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 14.5px;
+}
+.ab-learn-clines li::before,
+.ab-learn-csteps li::before {
+  font: italic 400 24px / 1 "Instrument Serif", Georgia, serif;
+  color: color-mix(in srgb, var(--ab-learn-s) 85%, #fff);
+}
+.ab-learn-clines li::before {
+  content: counter(ab-learn-line);
+}
+.ab-learn-ch3 {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-cbrief .ab-learn-ch3:first-child {
+  margin-top: 0;
+}
+.ab-learn-cp {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.ab-learn-cabil {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-learn-cabil li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14.5px;
+}
+.ab-learn-cic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid #ffffff17;
+  background: #ffffff0a;
+  color: color-mix(in srgb, var(--ab-learn-s) 80%, #fff);
+}
+.ab-learn-cwhere {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ab-learn-ccm {
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+.ab-learn-cwhere b {
+  display: block;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.ab-learn-cwhere small {
+  font-size: 13px;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-ctags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.ab-learn-ctags span {
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px solid #ffffff22;
+  font-size: 12px;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-cread {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-learn-cread a {
+  display: inline-block;
+  padding: 6px 0;
+  color: var(--ab-learn-s);
+  text-underline-offset: 3px;
+}
+.ab-learn-cread small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-ccheck {
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.25s;
+}
+.ab-learn-ccheck[data-open="true"] {
+  border-color: color-mix(in srgb, var(--ab-learn-s) 45%, transparent);
+}
+.ab-learn-cqa {
+  flex: 1;
+}
+.ab-learn-csteps {
+  counter-reset: ab-learn-step;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-learn-csteps li {
+  counter-increment: ab-learn-step;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ab-learn-csteps[data-kind="numbered"] li::before {
+  content: counter(ab-learn-step);
+}
+.ab-learn-csteps[data-kind="list"] li::before {
+  content: "\203a";
+}
+.ab-learn-cpre {
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ffffff0d;
+  overflow-x: auto;
+  font: 12.5px / 1.5 ui-monospace, Menlo, Consolas, monospace;
+  color: #fff;
+}
+.ab-learn-ctile .ab-learn-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ab-learn-s) 14%, transparent);
+  font-size: 0.86em;
+}
+.ab-learn-cbtn {
+  align-self: flex-start;
+  flex: none;
+  min-height: 46px;
+  margin-top: 12px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ab-learn-s) 40%, transparent);
+  background: color-mix(in srgb, var(--ab-learn-s) 9%, transparent);
+  color: var(--ab-learn-s);
+  cursor: pointer;
+  transition: transform 0.14s var(--ab-learn-ease), background-color 0.2s, border-color 0.2s;
+}
+/* A swap (the answer for the check, the longer explanation for the lines) plays a short blur-in, but only after something was touched: the first picture arrives with its tile and must not animate twice. */
+.ab-learn-ctile[data-touched="true"] .ab-learn-cswap {
+  animation: ab-learn-swap 220ms var(--ab-learn-ease) backwards;
+}
+@keyframes ab-learn-swap {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(4px);
+  }
+}
+.ab-learn-cfoot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.ab-learn-ctime {
+  font-size: 13px;
+}
+/* The scroll boxes: the part of a tile under its heading. It takes the height that is left and scrolls when its words are longer; a thin line in the colour of the subject, and a soft fade at the bottom edge (the padding under the last line keeps it out of the fade). The lists are grids, so they start at the top and do not stretch their rows. The words that swap (the lines or the longer explanation) are the scroll box themselves. */
+.ab-learn-cscroll,
+.ab-learn-clines,
+.ab-learn-cbrief,
+.ab-learn-cabil,
+.ab-learn-cqa {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 10px 24px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ab-learn-s) 55%, transparent) transparent;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.ab-learn-clines,
+.ab-learn-cabil {
+  align-content: start;
+}
+/* The title tile: its scroll box is the whole tile (so a letter that flies in is cut at the edge of the tile, as before) and its line sits 4 px from the edge, away from the number. The words sit at the bottom when they all fit. No fade there. */
+.ab-learn-ctitle .ab-learn-cscroll {
+  display: flex;
+  flex-direction: column;
+  margin: -18px -16px -18px -20px;
+  padding: 18px 16px 18px 20px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.ab-learn-ctitle .ab-learn-cscroll > :first-child {
+  margin-top: auto;
+}
+/* A grid of the page from 900 px wide: the page is as tall as the window (the Learn bar on top keeps its height), the grid takes what is left, the two rows share it (the check row a little taller) and a third row (the Windows note) has a fixed height. */
+@media (min-width: 900px) {
+  .ab-learn:has(> .ab-learn-cardpage) {
+    display: flex;
+    flex-direction: column;
+  }
+  .ab-learn:has(> .ab-learn-cardpage) > .ab-learn-bar {
+    flex: none;
+  }
+  .ab-learn-cardpage {
+    box-sizing: border-box;
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 460px;
+    padding-bottom: 14px;
+  }
+  .ab-learn-cardbar {
+    flex: none;
+    margin: 0 0 12px;
+  }
+  .ab-learn-cgrid {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1fr);
+    grid-auto-rows: clamp(96px, 18vh, 150px);
+  }
+  .ab-learn-cfoot {
+    flex: none;
+    margin-top: 12px;
+  }
+}
+@media (max-width: 899px) {
+  .ab-learn-cgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ab-learn-ctitle,
+  .ab-learn-csrc,
+  .ab-learn-ccheck {
+    grid-column: 1 / -1;
+  }
+  .ab-learn-cgrid {
+    grid-auto-rows: 320px;
+  }
+}
+@media (max-width: 599px) {
+  .ab-learn-cgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ab-learn-ctitle,
+  .ab-learn-csrc,
+  .ab-learn-ccheck,
+  .ab-learn-cwin {
+    grid-column: auto;
+  }
+  .ab-learn-cghost {
+    font-size: 120px;
+  }
+  .ab-learn-cinfo {
+    margin-right: -14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-ctile::before,
+  .ab-learn-ctile:not(.ab-learn-ctitle),
+  .ab-learn-cardbar,
+  .ab-learn-cfoot,
+  .ab-learn-ctitle::after,
+  .ab-learn-ctile[data-touched="true"] .ab-learn-cswap {
+    animation: none;
+  }
+  .ab-learn-sq,
+  .ab-learn-cbtn,
+  .ab-learn-cinfo {
+    transition: none;
+  }
+}
+/* AB:LEARN.CARD-VIEW:END */
+
+/* AB:LEARN.TRANSITION:START */
+/* The move from a tile to the card and back (src/lib/learnTransition.ts, LearnScreen.tsx): the pressed tile and the title tile of the card carry the view-transition-name "itm" one after the other, so the browser grows one into the other. The rest of the page crosses over quickly. Only a browser that has view transitions plays this; with less motion the screen does not start one at all, and these rules shorten it to nothing in case one is started by something else. */
+::view-transition-group(itm) {
+  animation-duration: 0.5s;
+  animation-timing-function: var(--ab-learn-ease);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(itm),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01s;
+  }
+}
+/* AB:LEARN.TRANSITION:END */

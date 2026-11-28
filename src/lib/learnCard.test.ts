@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest"
+import { TIER1_SUBJECTS } from "../data/learn/tier1"
+import { CARD_NO_NEEDS, CARD_NO_TIME, COUNT_UP_MS, countUpValue, itemCard, needChips, stepBlocks, textBlocks, titleSize, type CardBlock } from "./learnCard"
+import { LEARN_INDEX, SEED_ITEM_MINUTES } from "./learnRules"
+
+// What the item card shows (Packet 12B2), worked out from the real content of Tier 1. The words of the content are not guarded here, only how they are cut and joined.
+const allItems = TIER1_SUBJECTS.flatMap((s) => s.regions.flatMap((r) => r.items.map((item) => ({ subject: s.id, item }))))
+
+function stepTexts(block: CardBlock | undefined): string[] {
+  if (block === undefined || block.kind !== "steps") throw new Error("not a list of steps")
+  return block.items.map((parts) => parts.map((p) => p.text).join(""))
+}
+
+describe("countUpValue: the number behind the title counts up", () => {
+  it("starts at 0, ends at the number, and never goes past it", () => {
+    expect(countUpValue(44, 0)).toBe("0")
+    expect(countUpValue(44, COUNT_UP_MS)).toBe("44")
+    expect(countUpValue(44, COUNT_UP_MS * 3)).toBe("44")
+    expect(countUpValue(44, -50)).toBe("0")
+  })
+
+  it("is fast first and slow at the end (an ease out), and only ever goes up", () => {
+    expect(Number(countUpValue(100, COUNT_UP_MS / 2))).toBeGreaterThan(50)
+    let last = -1
+    for (let ms = 0; ms <= COUNT_UP_MS; ms += 20) {
+      const v = Number(countUpValue(37, ms))
+      expect(v).toBeGreaterThanOrEqual(last)
+      expect(Number.isInteger(v)).toBe(true)
+      last = v
+    }
+  })
+})
+
+describe("titleSize: the longer the title, the smaller it is drawn", () => {
+  it("is normal up to 26 characters, long up to 40 and xl above", () => {
+    expect(titleSize("a".repeat(26))).toBe("normal")
+    expect(titleSize("a".repeat(27))).toBe("long")
+    expect(titleSize("a".repeat(40))).toBe("long")
+    expect(titleSize("a".repeat(41))).toBe("xl")
+  })
+})
+
+describe("textBlocks: paragraphs and code blocks", () => {
+  it("cuts paragraphs at a blank line and joins the lines of one paragraph", () => {
+    const blocks = textBlocks("First line\nstill the first.\n\nSecond paragraph.")
+    expect(blocks.map((b) => b.kind)).toEqual(["p", "p"])
+    expect(blocks[0]?.kind === "p" ? blocks[0].parts.map((p) => p.text).join("") : "").toBe("First line still the first.")
+  })
+
+  it("makes the part between lines of three backticks a code block, with the language word and the closing line break left out", () => {
+    const blocks = textBlocks("Run this:\n\n```python\nx = 1\nprint(x)\n```\n\nThen say what it shows.")
+    expect(blocks.map((b) => b.kind)).toEqual(["p", "code", "p"])
+    expect(blocks[1]).toEqual({ kind: "code", text: "x = 1\nprint(x)" })
+  })
+
+  it("marks code between single backticks as code parts, never as html", () => {
+    const [block] = textBlocks("use `range(5)` here")
+    expect(block).toEqual({
+      kind: "p",
+      parts: [
+        { text: "use ", code: false },
+        { text: "range(5)", code: true },
+        { text: " here", code: false },
+      ],
+    })
+  })
+
+  it("gives nothing for an empty text", () => {
+    expect(textBlocks("")).toEqual([])
+    expect(textBlocks("  \n\n ")).toEqual([])
+  })
+})
+
+describe("stepBlocks: a check as numbered steps, an answer as a list", () => {
+  it("cuts a check at a full stop followed by a capital letter, and drops the last full stop", () => {
+    const [block] = stepBlocks("Save a file. Run it. Then say what you see.", true)
+    expect(block?.kind === "steps" && block.numbered).toBe(true)
+    expect(stepTexts(block)).toEqual(["Save a file", "Run it", "Then say what you see"])
+  })
+
+  it("does not cut inside a number or before a small letter", () => {
+    const [block] = stepBlocks("Use version 3.12 or e.g. later. Then run it.", true)
+    expect(stepTexts(block)).toEqual(["Use version 3.12 or e.g. later", "Then run it"])
+  })
+
+  it("cuts an answer at its semicolons, gives each piece a capital letter, and is not numbered", () => {
+    const [block] = stepBlocks("the first run shows `A`; the second shows `5`; the third shows `3`", false)
+    expect(block?.kind === "steps" && block.numbered).toBe(false)
+    expect(stepTexts(block)).toEqual(["The first run shows A", "The second shows 5", "The third shows 3"])
+  })
+
+  it("keeps code in a step as code parts", () => {
+    const [block] = stepBlocks("Print `range(5)`. Then stop.", true)
+    expect(block?.kind === "steps" ? block.items[0]?.some((p) => p.code && p.text === "range(5)") : false).toBe(true)
+  })
+
+  it("is one paragraph when the text gives only one piece", () => {
+    expect(stepBlocks("Say what it prints.", true).map((b) => b.kind)).toEqual(["p"])
+    expect(stepBlocks("just one answer", false).map((b) => b.kind)).toEqual(["p"])
+  })
+
+  it("never cuts a text that holds a code block or a blank line: it is paragraphs and code", () => {
+    const blocks = stepBlocks("Run this. Then that.\n\n```\nx = 1\n```", true)
+    expect(blocks.map((b) => b.kind)).toEqual(["p", "code"])
+  })
+})
+
+describe("needChips: Needs first", () => {
+  it("joins regions of one subject that follow each other with the same reason and strength into one chip", () => {
+    const chips = needChips(LEARN_INDEX, "PY-35")
+    expect(chips.map((c) => [c.label, c.hard, c.href])).toEqual([
+      ["Python A to F", true, "#guide/python"],
+      ["Terminal A", true, "#guide/terminal"],
+      ["Terminal B", true, "#guide/terminal"],
+    ])
+  })
+
+  it("keeps regions with different reasons or strength apart, and says a soft one is not hard", () => {
+    expect(needChips(LEARN_INDEX, "PY-10").map((c) => [c.label, c.hard])).toEqual([
+      ["Python A", true],
+      ["Python B", false],
+    ])
+  })
+
+  it("links a need on an item to that item", () => {
+    expect(needChips(LEARN_INDEX, "TM-7").map((c) => [c.label, c.hard, c.href])).toContainEqual(["PY-1", true, "#guide/python/PY-1"])
+    expect(needChips(LEARN_INDEX, "LA-5").map((c) => [c.label, c.hard, c.href])).toEqual([["NP-21", false, "#guide/numpy/NP-21"]])
+  })
+
+  it("has the reason of the need as words, with code marked", () => {
+    const first = needChips(LEARN_INDEX, "PY-35")[0]
+    expect(first?.why.map((p) => p.text).join("").length).toBeGreaterThan(0)
+  })
+
+  it("is empty for an item with nothing to finish first", () => {
+    expect(needChips(LEARN_INDEX, "PY-1")).toEqual([])
+    expect(CARD_NO_NEEDS).toBe("Nothing to finish first")
+  })
+})
+
+describe("itemCard: one item", () => {
+  it("works out the head of the card for PY-13", () => {
+    const card = itemCard("python", "PY-13")
+    expect(card).not.toBeNull()
+    expect(card?.code).toBe("PY-13")
+    expect(card?.ghost).toBe("13")
+    expect(card?.title).toBe("for and range")
+    expect(card?.titleSize).toBe("normal")
+    expect(card?.subjectName).toBe("Python")
+    expect(card?.crumb).toBe("Python \u00b7 region D Loops \u00b7 item 1 of 5")
+    expect(card?.position).toBe(13)
+    expect(card?.total).toBe(44)
+  })
+
+  it("names the item before and after it in the subject, across a region border, and none at the two ends", () => {
+    expect(itemCard("python", "PY-13")).toMatchObject({ prev: "PY-12", next: "PY-14" })
+    expect(itemCard("python", "PY-5")?.next).toBe("PY-6")
+    expect(itemCard("python", "PY-6")?.prev).toBe("PY-5")
+    expect(itemCard("python", "PY-1")?.prev).toBeNull()
+    expect(itemCard("prob", "PB-15")).toMatchObject({ prev: "PB-14", next: null, position: 15, total: 15 })
+  })
+
+  it("is null for an unknown item and for an item of another subject", () => {
+    expect(itemCard("python", "PY-999")).toBeNull()
+    expect(itemCard("numpy", "PY-1")).toBeNull()
+  })
+
+  it("draws the title without the backtick marks, and sizes a long one smaller", () => {
+    expect(itemCard("python", "PY-5")?.title).toBe("Reading input: input() gives text")
+    expect(itemCard("python", "PY-7")?.titleSize).toBe("xl")
+  })
+
+  it("has the Coursera lesson of a mapped item and none for an item with no lesson", () => {
+    expect(itemCard("python", "PY-13")?.via).toMatchObject({ course: "IBM Python for Data Science, AI and Development", where: "Module 3 \u00b7 3.2 Loops", path: "coursera/ibm-python/m3/3.2" })
+    expect(itemCard("python", "PY-5")?.via).toBeNull()
+  })
+
+  it("has a Windows note only where the content has one, drawn as blocks", () => {
+    expect(itemCard("python", "PY-13")?.windows).toBeNull()
+    const windows = itemCard("python", "PY-1")?.windows
+    expect(windows?.map((b) => b.kind)).toEqual(["p"])
+  })
+
+  it("cuts a check with code blocks into paragraphs and code, never into steps", () => {
+    expect(itemCard("python", "PY-31")?.check.map((b) => b.kind)).toEqual(["p", "code", "code", "code", "code", "p"])
+  })
+
+  it("cuts the check of PY-13 into two numbered steps and its answer into one paragraph", () => {
+    const card = itemCard("python", "PY-13")
+    expect(card?.check).toHaveLength(1)
+    expect(card?.check[0]?.kind === "steps" && card.check[0].items).toHaveLength(2)
+    expect(card?.answer.map((b) => b.kind)).toEqual(["p"])
+  })
+
+  it("says no time is logged, with the seed range as a placeholder", () => {
+    expect(itemCard("python", "PY-13")?.time).toBe(`${CARD_NO_TIME} \u00b7 about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`)
+  })
+
+  it("carries the longer explanation, with the idea of the region first, or none when the item has no brief", () => {
+    const card = itemCard("python", "PY-13")
+    expect(card?.brief?.sections).toHaveLength(6)
+    expect(card?.brief?.idea.map((p) => p.text).join("")).toMatch(/^[A-Z]/)
+    expect(itemCard("python", "PY-13", LEARN_INDEX, undefined, {})?.brief).toBeNull()
+    expect(itemCard("python", "PY-13", LEARN_INDEX, undefined, { "PY-13": [] })?.brief).toBeNull()
+  })
+
+  it("gives the colour of its subject", () => {
+    expect(itemCard("python", "PY-1")?.colour).not.toBe(itemCard("numpy", "NP-1")?.colour)
+  })
+
+  it("draws every one of the 147 items: lines, abilities, a check and an answer, and a plain title", () => {
+    expect(allItems).toHaveLength(147)
+    for (const { subject, item } of allItems) {
+      const card = itemCard(subject, item.id)
+      expect(card, item.id).not.toBeNull()
+      expect(card?.learn.length, item.id).toBeGreaterThan(0)
+      expect(card?.ability.length, item.id).toBeGreaterThan(0)
+      expect(card?.check.length, item.id).toBeGreaterThan(0)
+      expect(card?.answer.length, item.id).toBeGreaterThan(0)
+      expect(card?.title.includes("`"), item.id).toBe(false)
+      expect(card?.ghost, item.id).toMatch(/^\d+$/)
+      expect(card?.brief, item.id).not.toBeNull()
+    }
+  })
+})

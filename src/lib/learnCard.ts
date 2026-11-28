@@ -1,0 +1,196 @@
+// AB:LEARN.CARD:START
+// What the item card shows (Packet 12B2, DECISIONS_LEARN.md 9b rule 8 and 19d): worked out from the content, never drawn here.
+// Pure functions: no screen, no clock, no database. The screen (src/components/LearnItemCard.tsx) only draws what is returned here.
+// Read only for now: there is no Start and no Done yet (Packet 12D), so the time line always says "No time logged" with the placeholder range.
+// The words of the content mark code with backticks; here they become parts (TextPart of src/lib/learnView.ts), never raw HTML.
+//
+// THE CHECK AND THE ANSWER (the same way the layout page ASHBORN_Learn_item_card_layout_CP9.html showed them, nothing is rewritten):
+//   - a check with no code block is cut into its sentences and drawn as numbered steps (a full stop followed by a capital letter ends a step);
+//   - an answer with no code block is cut at its semicolons and drawn as a list;
+//   - a check or note that holds a code block (three backticks) or a blank line is drawn as paragraphs and code blocks, never cut;
+//   - a text that gives only one piece is one paragraph.
+//
+// NEEDS FIRST: the needs of the region and of the item (src/data/learn/needs.ts) as chips. Needs of one subject that follow each other
+// in the order of its regions and have the same reason and the same strength are ONE chip ("Python A to F"). A HARD need is a lock
+// (Packet 12D uses it), a SOFT need is only a hint. Every chip links to the place that is needed.
+// THE MOTION: only the number behind the title is worked out here (countUpValue); everything else that moves is css (src/learn.css) and the move from the tile to the card (src/lib/learnTransition.ts).
+// See CONNECTIONS.md C78.
+import { ITEM_BRIEFS, type BriefSection } from "../data/learn/briefs"
+import { SUBJECT_COLOURS, type SubjectId } from "../data/learn/subjectColours"
+import type { AbilityKind } from "../data/learn/tier1"
+import { LEARN_INDEX, NO_FACTS, SEED_ITEM_MINUTES, needsOfItem, type LearnFacts, type LearnIndex } from "./learnRules"
+import { findSource } from "./learnSources"
+import { capFirst, inlineParts, plainText, regionLetter, type TextPart } from "./learnView"
+import { guideHash } from "./screens"
+
+export type CardBlock =
+  | { kind: "p"; parts: TextPart[] }
+  | { kind: "steps"; numbered: boolean; items: TextPart[][] }
+  | { kind: "code"; text: string }
+
+export type CardNeed = { label: string; why: TextPart[]; hard: boolean; href: string }
+export type CardAbility = { kind: AbilityKind; parts: TextPart[] }
+export type CardVia = { course: string; where: string; tags: string[]; path: string }
+export type CardReading = { title: string; url: string; note: string }
+export type CardBriefSection = { title: string; parts: TextPart[] }
+export type CardBrief = { idea: TextPart[]; sections: CardBriefSection[] }
+export type TitleSize = "normal" | "long" | "xl"
+
+export type ItemCard = {
+  id: string
+  code: string // "PY-13"
+  ghost: string // "13": the big outline number behind the title
+  title: string // without the backtick marks
+  titleSize: TitleSize
+  subject: SubjectId
+  subjectName: string
+  colour: string
+  regionKey: string
+  crumb: string // "Python \u00b7 region D Loops \u00b7 item 1 of 5"
+  position: number // place in the subject, from 1
+  total: number // items in the subject
+  prev: string | null // the item id before it in the subject, or null
+  next: string | null
+  needs: CardNeed[] // empty: nothing to finish first
+  learn: TextPart[][]
+  ability: CardAbility[]
+  via: CardVia | null
+  readings: CardReading[]
+  check: CardBlock[]
+  answer: CardBlock[]
+  windows: CardBlock[] | null
+  time: string
+  brief: CardBrief | null
+}
+
+// The words of the card that are not content.
+export const CARD_NO_NEEDS = "Nothing to finish first"
+export const CARD_NO_VIA = "No Coursera lesson covers this item. Learn it from anywhere, then do the check."
+export const CARD_NO_TIME = "No time logged"
+
+// The ghost number behind the title counts up from 0 to the number of the item over this long (the preview page: 700 ms, slowing at the end).
+export const COUNT_UP_MS = 700
+
+// The number the ghost shows after `elapsedMs`: 0 at the start, `n` from COUNT_UP_MS on, and in between an ease-out (fast first, slow at the end). Always a whole number as text.
+export function countUpValue(n: number, elapsedMs: number): string {
+  const p = Math.min(1, Math.max(0, elapsedMs / COUNT_UP_MS))
+  return String(Math.round(n * (1 - Math.pow(1 - p, 3))))
+}
+
+// A title longer than 26 characters is drawn smaller, longer than 40 smaller still (the layout page).
+export function titleSize(title: string): TitleSize {
+  return title.length > 40 ? "xl" : title.length > 26 ? "long" : "normal"
+}
+
+// ---- Paragraphs, code blocks, steps ----
+// Text with code blocks and blank lines: the pieces between the lines of three backticks are code, the rest is paragraphs.
+export function textBlocks(text: string): CardBlock[] {
+  const blocks: CardBlock[] = []
+  text.split(/```[a-z]*\n?/).forEach((piece, i) => {
+    if (i % 2 === 1) {
+      const code = piece.replace(/\n+$/, "")
+      if (code !== "") blocks.push({ kind: "code", text: code })
+      return
+    }
+    for (const para of piece.trim().split(/\n\s*\n/)) {
+      const words = para.replace(/\s*\n\s*/g, " ").trim()
+      if (words !== "") blocks.push({ kind: "p", parts: inlineParts(words) })
+    }
+  })
+  return blocks
+}
+
+// A check or an answer: steps (numbered or not) when there is no code block and the text gives two pieces or more.
+export function stepBlocks(text: string, numbered: boolean): CardBlock[] {
+  if (text.includes("```")) return textBlocks(text)
+  const pieces = (numbered ? text.replace(/\.\s+(?=[A-Z])/g, ".\u0000").split("\u0000") : text.split(/;\s+/))
+    .map((s) => s.trim().replace(/\.$/, ""))
+    .filter((s) => s !== "")
+  if (pieces.length < 2) return textBlocks(text)
+  return [{ kind: "steps", numbered, items: pieces.map((s) => inlineParts(capFirst(s))) }]
+}
+
+// ---- Needs first ----
+type Chip = { subject: SubjectId; hard: boolean; whyText: string; firstOrder: number; lastOrder: number; first: string; last: string; label: string; href: string }
+
+export function needChips(index: LearnIndex, id: string): CardNeed[] {
+  const chips: Chip[] = []
+  for (const need of needsOfItem(index, id)) {
+    if (need.target.kind === "item") {
+      const at = index.items.get(need.target.id)
+      if (at === undefined) continue
+      chips.push({ subject: at.subject, hard: need.hard, whyText: need.why, firstOrder: -1, lastOrder: -1, first: "", last: "", label: need.target.id, href: guideHash(at.subject, need.target.id) })
+      continue
+    }
+    const at = index.regions.get(need.target.key)
+    if (at === undefined) continue
+    const name = index.subjects.find((s) => s.id === at.subject)?.name ?? at.subject
+    const letter = regionLetter(at.region.id)
+    const before = chips[chips.length - 1]
+    if (before !== undefined && before.firstOrder >= 0 && before.subject === at.subject && before.hard === need.hard && before.whyText === need.why && before.lastOrder + 1 === at.order) {
+      before.lastOrder = at.order
+      before.last = letter
+      before.label = `${name} ${before.first} to ${letter}`
+      continue
+    }
+    chips.push({ subject: at.subject, hard: need.hard, whyText: need.why, firstOrder: at.order, lastOrder: at.order, first: letter, last: letter, label: `${name} ${letter}`, href: guideHash(at.subject) })
+  }
+  return chips.map((c) => ({ label: c.label, why: inlineParts(c.whyText), hard: c.hard, href: c.href }))
+}
+
+// ---- The card ----
+function courseTitle(path: string): string {
+  const course = path.split("/").slice(0, 2).join("/")
+  return findSource(course)?.title ?? "Coursera"
+}
+
+// The card of one item, or null when the item is not in that subject.
+// facts is not used yet: the time line and the state of Start and Done come with Packets 12D and 12G.
+export function itemCard(
+  subject: SubjectId,
+  id: string,
+  index: LearnIndex = LEARN_INDEX,
+  _facts: LearnFacts = NO_FACTS,
+  briefs: Readonly<Record<string, readonly BriefSection[]>> = ITEM_BRIEFS,
+): ItemCard | null {
+  const at = index.items.get(id)
+  if (at === undefined || at.subject !== subject) return null
+  const subjectNode = index.subjects.find((s) => s.id === subject)
+  const regionAt = index.regions.get(at.regionKey)
+  if (subjectNode === undefined || regionAt === undefined) return null
+  const region = regionAt.region
+  const item = at.item
+  const order = index.itemOrder.get(subject) ?? []
+  const title = plainText(item.t)
+  const brief = briefs[id]
+  return {
+    id,
+    code: id,
+    ghost: id.replace(/^\D+-/, ""),
+    title,
+    titleSize: titleSize(title),
+    subject,
+    subjectName: subjectNode.name,
+    colour: SUBJECT_COLOURS[subject],
+    regionKey: at.regionKey,
+    crumb: `${subjectNode.name} \u00b7 region ${regionLetter(region.id)} ${region.n} \u00b7 item ${at.place + 1} of ${region.items.length}`,
+    position: at.order + 1,
+    total: order.length,
+    prev: at.order > 0 ? (order[at.order - 1] ?? null) : null,
+    next: at.order + 1 < order.length ? (order[at.order + 1] ?? null) : null,
+    needs: needChips(index, id),
+    learn: item.learn.map((line) => inlineParts(line)),
+    ability: item.ab.map(([kind, text]) => ({ kind, parts: inlineParts(text) })),
+    via: item.via === undefined ? null : { course: courseTitle(item.via.path), where: item.via.where, tags: [...item.via.tags], path: item.via.path },
+    readings: (item.src ?? []).map((r) => ({ title: r.title, url: r.url, note: r.note })),
+    check: stepBlocks(item.c, true),
+    answer: stepBlocks(item.a, false),
+    windows: item.o === undefined || item.o === "" ? null : textBlocks(item.o),
+    time: `${CARD_NO_TIME} \u00b7 about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`,
+    brief:
+      brief === undefined || brief.length === 0
+        ? null
+        : { idea: inlineParts(capFirst(region.idea)), sections: brief.map((section) => ({ title: section.t, parts: inlineParts(section.x) })) },
+  }
+}
+// AB:LEARN.CARD:END

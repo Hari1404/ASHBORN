@@ -10,19 +10,21 @@ import "../learn.css"
 //  - type: every letter is invisible until its turn (a one step animation), and a cursor blinks after the last letter.
 //  - scramble: the letters show random glyphs and settle one after the other. The glyphs are kept in state and change every SCRAMBLE_TICK_MS until all have settled.
 //  - With reduced motion, or in a browser with no Element.animate (the tests), the title is simply shown.
+//  - still: the title is shown at once with no effect (the item card uses it when a person steps from one item to the next, a thing done again and again).
 // The effect starts in a layout effect, before the browser paints, so the whole word is never seen for one frame before its letters hide. A new text, a new effect or a new start delay plays it again; the plan (and its random starts for pop) is made once for as long as those stay the same.
 // The look (a gradient on each letter, the cursor, the size) is the css with the same tag in learn.css.
 export type LearnTitleProps = {
   text: string
   effect: EffectKind
   baseMs?: number // the effect starts this long after the title is shown
+  still?: boolean // show the title at once, with no effect
 }
 
 type Scrambled = { forPlan: EffectPlan; words: string[][] }
 
-export default function LearnTitle({ text, effect, baseMs = 0 }: LearnTitleProps) {
+export default function LearnTitle({ text, effect, baseMs = 0, still = false }: LearnTitleProps) {
   const [reduced] = useState(prefersReducedMotion)
-  const plan = useMemo(() => effectPlan(effect, text, { reduced, baseMs }), [effect, text, reduced, baseMs])
+  const plan = useMemo(() => effectPlan(effect, text, { reduced: reduced || still, baseMs }), [effect, text, reduced, still, baseMs])
   const rootRef = useRef<HTMLHeadingElement>(null)
   const [scrambled, setScrambled] = useState<Scrambled | null>(null)
 
