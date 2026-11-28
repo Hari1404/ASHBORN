@@ -176,12 +176,13 @@ describe("LearnItemCard: what it draws", () => {
     }
   })
 
-  it("draws a Windows note only where there is one", () => {
+  it("draws a Windows note only where there is one, as a button in the bar and never as a tile", () => {
     show(cardOf("PY-13"))
-    expect(has(".ab-learn-cwin")).toBe(false)
+    expect(has(".ab-learn-cwinbtn")).toBe(false)
+    expect(all(".ab-learn-ctile").length).toBe(5)
     show(cardOf("PY-1"))
-    expect(has(".ab-learn-cwin")).toBe(true)
-    expect(text(".ab-learn-cwin h2")).toBe("Windows note")
+    expect(q(".ab-learn-cardbar").contains(q(".ab-learn-cwinbtn"))).toBe(true)
+    expect(all(".ab-learn-ctile").length).toBe(5)
   })
 
   it("draws the time line", () => {
@@ -306,26 +307,28 @@ describe("LearnItemCard: the hooks of the motion", () => {
     expect(q("h1").dataset.still).toBe("true")
   })
 
-  it("gives every tile its place in the order they come in: the bar 0, the five tiles 1 to 4 and 5, the foot 6", () => {
-    show(cardOf("PY-1"))
-    const place = (el: HTMLElement): string => el.style.getPropertyValue("--ab-learn-n")
-    expect(place(q(".ab-learn-cardbar"))).toBe("0")
-    const tiles = all<HTMLElement>(".ab-learn-ctile:not(.ab-learn-ctitle)")
-    expect(tiles.map(place)).toEqual(["1", "2", "3", "4", "5"])
-    expect(place(q(".ab-learn-cfoot"))).toBe("6")
+  it("gives every tile its place in the order they come in: the bar 0, the four tiles 1 to 4, the foot 6 (the foot keeps the time it always had on the items without a Windows note)", () => {
+    for (const id of ["PY-1", "PY-13"]) {
+      show(cardOf(id))
+      const place = (el: HTMLElement): string => el.style.getPropertyValue("--ab-learn-n")
+      expect(place(q(".ab-learn-cardbar"))).toBe("0")
+      const tiles = all<HTMLElement>(".ab-learn-ctile:not(.ab-learn-ctitle)")
+      expect(tiles.map(place)).toEqual(["1", "2", "3", "4"])
+      expect(place(q(".ab-learn-cfoot"))).toBe("6")
+    }
   })
 
   it("gives every tile the glow, ending with its two layers; the title tile too", () => {
-    show(cardOf("PY-1"))
-    const tiles = all(".ab-learn-ctile")
-    expect(tiles).toHaveLength(6)
-    for (const tile of tiles) {
-      expect(tile.dataset.spot).toBe("glow")
-      expect(tile.lastElementChild?.className).toBe("ab-learn-spe")
-      expect(tile.querySelector(".ab-learn-spl")).not.toBeNull()
+    for (const id of ["PY-1", "PY-13"]) {
+      show(cardOf(id))
+      const tiles = all(".ab-learn-ctile")
+      expect(tiles).toHaveLength(5)
+      for (const tile of tiles) {
+        expect(tile.dataset.spot).toBe("glow")
+        expect(tile.lastElementChild?.className).toBe("ab-learn-spe")
+        expect(tile.querySelector(".ab-learn-spl")).not.toBeNull()
+      }
     }
-    show(cardOf("PY-13"))
-    expect(all(".ab-learn-ctile")).toHaveLength(5)
   })
 
   it("marks a tile as touched only after its switch was used, so the first picture does not swap-animate", () => {
@@ -369,13 +372,7 @@ describe("LearnItemCard: the scroll boxes (the size of the tiles)", () => {
     expect(text(".ab-learn-csrc .ab-learn-cscroll")).toContain(CARD_NO_VIA)
   })
 
-  it("keeps the words of the Windows note in ONE scroll box under its heading", () => {
-    show(cardOf("PY-1"))
-    expect(kids(q(".ab-learn-cwin"))).toBe("ab-learn-ch2 ab-learn-cscroll " + GLOW)
-    expect(text(".ab-learn-cwin .ab-learn-cscroll")).toContain("Windows")
-  })
-
-  it("holds for all items: one scroll box in the title tile and in Where to learn, one in the Windows note where there is one, and the tile of the lines and of the abilities each with their list", () => {
+  it("holds for all items: the same five tiles, one scroll box in the title tile and in Where to learn, the Windows note as a closed button only where there is one, and the tile of the lines and of the abilities each with their list", () => {
     const broken: string[] = []
     let seen = 0
     for (const subject of TIER1_SUBJECTS) {
@@ -387,9 +384,10 @@ describe("LearnItemCard: the scroll boxes (the size of the tiles)", () => {
           const shape = [
             kids(q(".ab-learn-ctitle")) === "ab-learn-cghost ab-learn-cscroll " + GLOW,
             kids(q(".ab-learn-csrc")) === "ab-learn-chead ab-learn-cscroll " + GLOW,
-            has(".ab-learn-cwin") === hasNote,
-            !hasNote || kids(q(".ab-learn-cwin")) === "ab-learn-ch2 ab-learn-cscroll " + GLOW,
-            all(".ab-learn-cscroll").length === (hasNote ? 3 : 2),
+            all(".ab-learn-ctile").length === 5,
+            has(".ab-learn-cwinbtn") === hasNote,
+            has(".ab-learn-cwinpop") === false,
+            all(".ab-learn-cscroll").length === 2,
             kids(q(".ab-learn-clines").parentElement as Element) === "ab-learn-chead ab-learn-clines ab-learn-cswap " + GLOW,
             kids(q(".ab-learn-cabil").parentElement as Element) === "ab-learn-chead ab-learn-cabil " + GLOW,
             kids(q(".ab-learn-cqa").parentElement as Element) === "ab-learn-chead ab-learn-cqa ab-learn-cbtn " + GLOW,
@@ -413,6 +411,185 @@ describe("LearnItemCard: the scroll boxes (the size of the tiles)", () => {
     click(q(".ab-learn-cbtn"))
     expect(has(".ab-learn-ctile > .ab-learn-cqa")).toBe(true)
     expect(has(".ab-learn-cqa > .ab-learn-cswap")).toBe(true)
+  })
+})
+
+describe("LearnItemCard: the Windows note (the red ! button)", () => {
+  // DECISIONS_LEARN.md 19l. The note is no tile: a red ! button in the bar opens a small card. jsdom has no layout and no :hover, so these hold the switches (the mouse, a click, a touch, Escape, a press outside, the focus) and the markup, not the picture.
+  const kids = (el: Element): string => Array.from(el.children).map((c) => c.className || c.tagName.toLowerCase()).join(" ")
+  const noteOf = (id: string): string => {
+    const block = cardOf(id).windows?.[0]
+    if (block === undefined || block.kind !== "p") throw new Error("no one-paragraph note on " + id)
+    return block.parts.map((part) => part.text).join("")
+  }
+  // React makes its pointer enter and leave from the pointerover and pointerout events, and reads pointerType from them.
+  function pointer(el: Element, type: "pointerover" | "pointerout" | "pointerdown", pointerType = "mouse"): void {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, "pointerType", { value: pointerType })
+    act(() => {
+      el.dispatchEvent(event)
+    })
+  }
+  function key(name: string): void {
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }))
+    })
+  }
+  function focusOut(el: Element, to: Element | null): void {
+    act(() => {
+      el.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }))
+    })
+  }
+  const button = (): HTMLButtonElement => q<HTMLButtonElement>(".ab-learn-cwinbtn")
+  const open = (): boolean => has(".ab-learn-cwinpop")
+
+  it("is a round button in the bar, between the space and the position, with the name Windows note, and nothing is shown at first", () => {
+    show(cardOf("PY-1"))
+    expect(kids(q(".ab-learn-cardbar"))).toBe("ab-learn-back ab-learn-sp ab-learn-cwinwrap ab-learn-cap ab-learn-pos ab-learn-sq ab-learn-sq")
+    expect(button().type).toBe("button")
+    expect(button().getAttribute("aria-label")).toBe("Windows note")
+    expect(button().getAttribute("aria-expanded")).toBe("false")
+    expect(button().hasAttribute("aria-controls")).toBe(false)
+    expect(open()).toBe(false)
+    show(cardOf("PY-13"))
+    expect(kids(q(".ab-learn-cardbar"))).toBe("ab-learn-back ab-learn-sp ab-learn-cap ab-learn-pos ab-learn-sq ab-learn-sq")
+  })
+
+  it("opens on a click, names itself Windows note, shows the words of the note and hangs from the bar, not from the grid", () => {
+    show(cardOf("PY-1"))
+    click(button())
+    expect(open()).toBe(true)
+    const pop = q(".ab-learn-cwinpop")
+    expect(button().getAttribute("aria-expanded")).toBe("true")
+    expect(button().getAttribute("aria-controls")).toBe(pop.id)
+    expect(button().getAttribute("data-on")).toBe("true")
+    expect(pop.getAttribute("role")).toBe("group")
+    expect(document.getElementById(pop.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("Windows note")
+    expect(text(".ab-learn-cwinbody")).toBe(noteOf("PY-1"))
+    expect(pop.closest(".ab-learn-cardbar")).not.toBeNull()
+    expect(pop.closest(".ab-learn-cgrid")).toBeNull()
+    expect(all(".ab-learn-ctile").length).toBe(5)
+  })
+
+  it("closes on the next click", () => {
+    show(cardOf("PY-1"))
+    click(button())
+    click(button())
+    expect(open()).toBe(false)
+    expect(button().getAttribute("aria-expanded")).toBe("false")
+    click(button())
+    expect(open()).toBe(true)
+  })
+
+  it("is shown while the mouse is over the button or the note, and goes when the mouse leaves", () => {
+    show(cardOf("PY-1"))
+    pointer(button(), "pointerover")
+    expect(open()).toBe(true)
+    pointer(q(".ab-learn-cwinbody"), "pointerover")
+    expect(open()).toBe(true)
+    pointer(q(".ab-learn-cwinbody"), "pointerout")
+    expect(open()).toBe(false)
+  })
+
+  it("stays when the mouse leaves after a click, until it is closed", () => {
+    show(cardOf("PY-1"))
+    pointer(button(), "pointerover")
+    click(button())
+    pointer(button(), "pointerout")
+    expect(open()).toBe(true)
+    click(button())
+    expect(open()).toBe(false)
+  })
+
+  it("is not opened by a touch alone: the tap is the click, and a touch that leaves does not close it", () => {
+    show(cardOf("PY-1"))
+    pointer(button(), "pointerover", "touch")
+    expect(open()).toBe(false)
+    click(button())
+    expect(open()).toBe(true)
+    pointer(button(), "pointerout", "touch")
+    expect(open()).toBe(true)
+  })
+
+  it("closes with Escape first: the note takes the key, so the screen does not also leave the card", () => {
+    const leaked = vi.fn()
+    window.addEventListener("keydown", leaked)
+    try {
+      show(cardOf("PY-1"))
+      key("Escape")
+      expect(leaked).toHaveBeenCalledTimes(1)
+      click(button())
+      key("Escape")
+      expect(open()).toBe(false)
+      expect(leaked).toHaveBeenCalledTimes(1)
+      key("Escape")
+      expect(leaked).toHaveBeenCalledTimes(2)
+      pointer(button(), "pointerover")
+      expect(open()).toBe(true)
+      key("Escape")
+      expect(open()).toBe(false)
+      expect(leaked).toHaveBeenCalledTimes(2)
+    } finally {
+      window.removeEventListener("keydown", leaked)
+    }
+  })
+
+  it("lets other keys through while it is open", () => {
+    const seen = vi.fn()
+    window.addEventListener("keydown", seen)
+    try {
+      show(cardOf("PY-1"))
+      click(button())
+      key("ArrowRight")
+      expect(seen).toHaveBeenCalledTimes(1)
+      expect(open()).toBe(true)
+    } finally {
+      window.removeEventListener("keydown", seen)
+    }
+  })
+
+  it("closes on a press outside, and stays on a press inside the button or the note", () => {
+    show(cardOf("PY-1"))
+    click(button())
+    pointer(q(".ab-learn-cwinbody"), "pointerdown")
+    pointer(button(), "pointerdown")
+    expect(open()).toBe(true)
+    pointer(q(".ab-learn-ctitle"), "pointerdown")
+    expect(open()).toBe(false)
+  })
+
+  it("closes when the focus goes to another control, and stays when it goes nowhere (a press on the words of the note)", () => {
+    show(cardOf("PY-1"))
+    click(button())
+    focusOut(button(), null)
+    expect(open()).toBe(true)
+    focusOut(button(), q(".ab-learn-back"))
+    expect(open()).toBe(false)
+  })
+
+  it("is closed again when the screen gives the card a new key, which it does for each item", () => {
+    const card = cardOf("PY-1")
+    show(card)
+    click(button())
+    expect(open()).toBe(true)
+    act(() => root?.render(createElement(LearnItemCard, { key: "another-item", card, backRef: createRef<HTMLAnchorElement>() })))
+    expect(open()).toBe(false)
+  })
+
+  it("takes its listeners away when it closes and when the card goes", () => {
+    const add = vi.spyOn(window, "addEventListener")
+    const remove = vi.spyOn(window, "removeEventListener")
+    show(cardOf("PY-1"))
+    click(button())
+    // only the note's own listener counts: it is the one on window, for keydown, in the capture phase (true)
+    const own = (calls: ReadonlyArray<ReadonlyArray<unknown>>): number => calls.filter((call) => call[0] === "keydown" && call[2] === true).length
+    expect(own(add.mock.calls)).toBe(1)
+    click(button())
+    expect(own(remove.mock.calls)).toBe(1)
+    click(button())
+    act(() => root?.unmount())
+    root = null
+    expect(own(remove.mock.calls)).toBe(2)
   })
 })
 

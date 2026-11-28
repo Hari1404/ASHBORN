@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type CSSProperties, type RefObject } from "react"
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { Bug, Crosshair, Eye, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
@@ -11,9 +11,9 @@ import { guideHash } from "@/lib/screens"
 
 // AB:LEARN.CARD-VIEW:START
 // The item card of the Learn screen (Packet 12B2, DECISIONS_LEARN.md 19d and 19j, the layout page ASHBORN_Learn_item_card_layout_CP9.html for the places of the tiles, the preview page ASHBORN_Learn_subjects_item_card.html for the motion): the way back and the arrows, the title, what you will learn
-// (with the (i) button for the longer explanation), what you should be able to do, where to learn it, the check with its answer hidden until opened, the Windows note when there is one, and the time line.
+// (with the (i) button for the longer explanation), what you should be able to do, where to learn it, the check with its answer hidden until opened, the Windows note when there is one (not a tile: a red ! button in the bar that opens a small card, DECISIONS_LEARN.md 19l), and the time line.
 // Read only: there is no Start and no Done yet (Packet 12D). Everything is drawn from the ItemCard that src/lib/learnCard.ts returns; text is drawn as React text, never as raw HTML.
-// The state of the card is three switches: whether the answer is open, whether the longer explanation is open, and whether either was ever touched (data-touched: only then does a swap play its little blur, so the first picture does not animate twice). The screen gives the card a new key for each item, so all start closed.
+// The state of the card is three switches: whether the answer is open, whether the longer explanation is open, and whether either was ever touched (data-touched: only then does a swap play its little blur, so the first picture does not animate twice). The screen gives the card a new key for each item, so all start closed. The Windows note keeps its own switch inside WindowsNote (closed, shown by the mouse, or kept open by a click).
 // THE MOTION (19j). The page says how it arrives with data-enter: "open" (the card was opened from a tile, or from an address: the title letters start 300 ms late so the shared-element move of src/lib/learnTransition.ts can land first, the ghost number counts up, the tiles come in one after the other) or "step" (a person stepped from one item to the next with the arrows: a thing done again and again, so the title is still, the number does not count and the tiles come in quickly).
 // Every tile that comes in carries its place in --ab-learn-n (the bar is 0, the foot is the last); the css turns the place into a delay. The five tiles and the title tile carry data-spot="glow" and end with SpotGlow (CONNECTIONS.md C76). With less motion nothing moves (the css and prefersReducedMotion agree, C76).
 // The look is the part of src/learn.css that has the same tag. See CONNECTIONS.md C78 and C79.
@@ -155,6 +155,77 @@ function StepLink({ href, label, mark, step }: StepLinkProps) {
   )
 }
 
+// THE WINDOWS NOTE (DECISIONS_LEARN.md 19l). It is not a tile: where an item has one, the bar of the card holds a red ! button, and the note shows in a small card that hangs from the bar, so every item has the same five tiles.
+// Three states: closed; "hover" (the mouse is over the button or the note, it closes when the mouse leaves); "pinned" (a click, a tap or Enter: it stays until the button is pressed again, Escape, a press outside, or the focus goes to another control).
+// A touch never opens it by hovering (a tap sends the pointer events and then the click, and the click is the one that counts). Escape closes the note FIRST: while it is open a listener on window, in the capture phase, takes the Escape before LearnScreen.tsx can use it to leave the card.
+// The note is drawn only while it is open. It sits inside the same box as the button, so the pointer can go from the button to the note without the note closing (the css leaves no gap between them).
+type NoteState = "closed" | "hover" | "pinned"
+
+function WindowsNote({ id, blocks }: { id: string; blocks: readonly CardBlock[] }) {
+  const [state, setState] = useState<NoteState>("closed")
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const open = state !== "closed"
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return
+      event.stopImmediatePropagation()
+      setState("closed")
+    }
+    const onPress = (event: Event): void => {
+      const wrap = wrapRef.current
+      if (wrap !== null && event.target instanceof Node && wrap.contains(event.target)) return
+      setState((now) => (now === "pinned" ? "closed" : now))
+    }
+    window.addEventListener("keydown", onKey, true)
+    document.addEventListener("pointerdown", onPress, true)
+    return () => {
+      window.removeEventListener("keydown", onKey, true)
+      document.removeEventListener("pointerdown", onPress, true)
+    }
+  }, [open])
+  const popId = `ab-learn-winpop-${id}`
+  const headId = `ab-learn-winhead-${id}`
+  return (
+    <div
+      ref={wrapRef}
+      className="ab-learn-cwinwrap"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") setState((now) => (now === "closed" ? "hover" : now))
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") setState((now) => (now === "hover" ? "closed" : now))
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget
+        if (next instanceof Node && !event.currentTarget.contains(next)) setState("closed")
+      }}
+    >
+      <button
+        type="button"
+        className="ab-learn-cwinbtn"
+        aria-label="Windows note"
+        aria-expanded={open}
+        aria-controls={open ? popId : undefined}
+        data-on={open ? "true" : undefined}
+        onClick={() => setState((now) => (now === "pinned" ? "closed" : "pinned"))}
+      >
+        !
+      </button>
+      {open ? (
+        <div id={popId} className="ab-learn-cwinpop" role="group" aria-labelledby={headId}>
+          <div id={headId} className="ab-learn-ch2">
+            Windows note
+          </div>
+          <div className="ab-learn-cwinbody">
+            <Blocks blocks={blocks} />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export type LearnItemCardProps = { card: ItemCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter }
 
 export default function LearnItemCard({ card, backRef, enter = "open" }: LearnItemCardProps) {
@@ -177,6 +248,7 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
           {`\u2190 ${card.subjectName}`}
         </a>
         <span className="ab-learn-sp" />
+        {card.windows === null ? null : <WindowsNote id={card.id} blocks={card.windows} />}
         <span className="ab-learn-cap ab-learn-pos">{`${card.position} / ${card.total}`}</span>
         <StepLink href={card.prev === null ? null : guideHash(card.subject, card.prev)} label="Previous item" mark={"\u2039"} step="prev" />
         <StepLink href={card.next === null ? null : guideHash(card.subject, card.next)} label="Next item" mark={"\u203a"} step="next" />
@@ -345,18 +417,6 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
           </button>
           <SpotGlow />
         </section>
-
-        {card.windows === null ? null : (
-          <section className="ab-learn-ctile ab-learn-cwin" data-spot="glow" style={place(5)} aria-labelledby={`ab-learn-win-${card.id}`}>
-            <h2 className="ab-learn-ch2" id={`ab-learn-win-${card.id}`}>
-              Windows note
-            </h2>
-            <div className="ab-learn-cscroll">
-              <Blocks blocks={card.windows} />
-            </div>
-            <SpotGlow />
-          </section>
-        )}
       </div>
       <div className="ab-learn-cfoot" style={place(6)}>
         <span className="ab-learn-cap">Time</span>
