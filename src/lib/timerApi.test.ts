@@ -481,13 +481,18 @@ describe("the calls to the database", () => {
 })
 
 describe("the SQL file says what the app expects (the text of supabase/timer_schema.sql is read)", () => {
-  it("raises every error name of DATABASE_ERRORS, and no other name", () => {
-    const raised = new Set([...schemaSql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))
+  it("raises every error name of DATABASE_ERRORS, and no other name (except the two learn names of timer_start that the app does not read yet)", () => {
+    // Packet B1: timer_start raises LEARN_WITH_TAG and LEARN_BAD_LABEL itself; the other learn errors come from learn_check_label (learn_schema.sql).
+    // The current app never sends a learn label, so it cannot meet them yet. The packet that sends one (the timer picker) moves these names into DATABASE_ERRORS and deletes this list.
+    const LEARN_NAMES_THE_APP_DOES_NOT_READ_YET = ["LEARN_BAD_LABEL", "LEARN_WITH_TAG"]
+    const all = new Set([...schemaSql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))
+    for (const name of LEARN_NAMES_THE_APP_DOES_NOT_READ_YET) expect(all.has(name)).toBe(true)
+    const raised = new Set([...all].filter((name) => !LEARN_NAMES_THE_APP_DOES_NOT_READ_YET.includes(name)))
     expect([...raised].sort()).toEqual([...DATABASE_ERRORS].sort())
   })
 
   it("has the eleven functions the app calls, with the argument names the app sends", () => {
-    for (const signature of ["timer_state()", "timer_day_total(p_day date)", "timer_start(p_tz text, p_tag_id uuid default null)", "timer_pause()", "timer_resume()", "timer_end()", "timer_tag_list()", "timer_tag_add(p_name text)", "timer_tag_rename(p_id uuid, p_name text)", "timer_tag_archive(p_id uuid)", "timer_tag_use()"]) {
+    for (const signature of ["timer_state()", "timer_day_total(p_day date)", "timer_start(p_tz text, p_tag_id uuid default null, p_learn_what text default null, p_learn_via text default null, p_learn_kind text default null)", "timer_pause()", "timer_resume()", "timer_end(p_finished boolean default null)", "timer_tag_list()", "timer_tag_add(p_name text)", "timer_tag_rename(p_id uuid, p_name text)", "timer_tag_archive(p_id uuid)", "timer_tag_use()"]) {
       expect(schemaSql).toContain("create or replace function public." + signature)
     }
   })
@@ -824,7 +829,7 @@ describe("the pause log in the SQL file (Packet 09A)", () => {
   it("writes one entry with from and to at every Resume, closes an open pause at End, and saves both with the session", () => {
     expect(schemaSql).toContain("pauses = r.pauses || jsonb_build_array(jsonb_build_object('from', r.paused_at, 'to', now())),")
     expect(schemaSql).toContain("v_pauses := v_pauses || jsonb_build_array(jsonb_build_object('from', r.paused_at, 'to', v_end));")
-    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id)")
+    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished)")
   })
 
   it("does not send the pause log to the app: the running session keeps its six fields", () => {

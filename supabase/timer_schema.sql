@@ -5,6 +5,7 @@
 -- Quality (meh / solid / deep / flow) is NOT stored; it is worked out from the minutes in the app.
 -- The pause log (Packet 09A): every pause is written down with the server time it began and the server time it ended, and the person's time zone is saved with each session. See 2b.
 -- Session tags (Packet 10A): a person has tags (names for sessions, at most 10 live ones); the tag chosen before Start is saved with the session. No tag = Freestyle. The tag never changes the day score. See 2c and 11b.
+-- Learn labels (Packet B1): a session can carry a learn label (what it works on, the source, the kind: first pass, review or redo), and a saved redo run says whether it was finished. One label per session: a tag or a learn label, never both. The label rule lives in learn_check_label (learn_schema.sql), so run learn_schema.sql AFTER this file. See 2d, timer_start and timer_end.
 
 -- 1. Finished sessions (one row per saved session; sessions under 60 seconds are never saved).
 create table if not exists public.timer_sessions (
@@ -66,6 +67,44 @@ create unique index if not exists timer_tags_user_name_live_idx on public.timer_
 alter table public.timer_running add column if not exists tag_id uuid references public.timer_tags (id);
 alter table public.timer_sessions add column if not exists tag_id uuid references public.timer_tags (id);
 
+-- 2d. Learn labels (Packet B1, DECISIONS_LEARN.md 19g with the changes of 29 Nov 2026). Safe to run again.
+--     learn_what     = the item or the gate: 'item:PY-13' or 'gate:PYG-4' (the gate TAG; learn_gates in learn_schema.sql maps it to the region), or NULL.
+--     learn_via      = the source path ('own', 'coursera/ibm-python/m1/1.3'), or NULL. Only its SHAPE is checked: a new source is never a SQL change.
+--     learn_kind     = 'first' (first pass), 'review' (the item is done, working on it again) or 'redo' (a timed run of a done item or a passed gate). NULL exactly when learn_what is NULL.
+--     learn_finished = a SAVED session only, and only for kind 'redo': true when the person ended the run as Finished, false when he stopped it. NULL otherwise.
+--     One label per session: a timer tag (tag_id) and learn fields never go together. A session saved before this packet has NULL in all of them.
+alter table public.timer_running add column if not exists learn_what text;
+alter table public.timer_running add column if not exists learn_via text;
+alter table public.timer_running add column if not exists learn_kind text;
+alter table public.timer_sessions add column if not exists learn_what text;
+alter table public.timer_sessions add column if not exists learn_via text;
+alter table public.timer_sessions add column if not exists learn_kind text;
+alter table public.timer_sessions add column if not exists learn_finished boolean;
+
+alter table public.timer_running drop constraint if exists timer_running_learn_what_shape;
+alter table public.timer_running add constraint timer_running_learn_what_shape check (learn_what is null or learn_what ~ '^(item:[A-Z]{2}-[0-9]{1,3}|gate:[A-Z]{2}G-[0-9]{1,2})$');
+alter table public.timer_running drop constraint if exists timer_running_learn_via_shape;
+alter table public.timer_running add constraint timer_running_learn_via_shape check (learn_via is null or (char_length(learn_via) <= 80 and learn_via ~ '^[a-z0-9][a-z0-9.-]*(/[a-z0-9][a-z0-9.-]*)*$'));
+alter table public.timer_running drop constraint if exists timer_running_learn_kind_shape;
+alter table public.timer_running add constraint timer_running_learn_kind_shape check (learn_kind is null or learn_kind in ('first', 'review', 'redo'));
+alter table public.timer_running drop constraint if exists timer_running_learn_kind_with_what;
+alter table public.timer_running add constraint timer_running_learn_kind_with_what check ((learn_kind is null) = (learn_what is null));
+alter table public.timer_running drop constraint if exists timer_running_one_label;
+alter table public.timer_running add constraint timer_running_one_label check (tag_id is null or (learn_what is null and learn_via is null));
+
+alter table public.timer_sessions drop constraint if exists timer_sessions_learn_what_shape;
+alter table public.timer_sessions add constraint timer_sessions_learn_what_shape check (learn_what is null or learn_what ~ '^(item:[A-Z]{2}-[0-9]{1,3}|gate:[A-Z]{2}G-[0-9]{1,2})$');
+alter table public.timer_sessions drop constraint if exists timer_sessions_learn_via_shape;
+alter table public.timer_sessions add constraint timer_sessions_learn_via_shape check (learn_via is null or (char_length(learn_via) <= 80 and learn_via ~ '^[a-z0-9][a-z0-9.-]*(/[a-z0-9][a-z0-9.-]*)*$'));
+alter table public.timer_sessions drop constraint if exists timer_sessions_learn_kind_shape;
+alter table public.timer_sessions add constraint timer_sessions_learn_kind_shape check (learn_kind is null or learn_kind in ('first', 'review', 'redo'));
+alter table public.timer_sessions drop constraint if exists timer_sessions_learn_kind_with_what;
+alter table public.timer_sessions add constraint timer_sessions_learn_kind_with_what check ((learn_kind is null) = (learn_what is null));
+alter table public.timer_sessions drop constraint if exists timer_sessions_learn_finished_only_redo;
+alter table public.timer_sessions add constraint timer_sessions_learn_finished_only_redo check (learn_finished is null or coalesce(learn_kind = 'redo', false));
+alter table public.timer_sessions drop constraint if exists timer_sessions_one_label;
+alter table public.timer_sessions add constraint timer_sessions_one_label check (tag_id is null or (learn_what is null and learn_via is null));
+
 -- 3. Row-level security: everyone sees only their own rows. The app can read the three tables (sessions, running, tags) and
 --    delete its own finished sessions; everything else goes through the functions below.
 alter table public.timer_sessions enable row level security;
@@ -105,7 +144,7 @@ as $$
   select (((p_started at time zone p_tz)::date + 1)::timestamp) at time zone p_tz
 $$;
 
--- 5. Helper: one running row as JSON: the six fields of the session and, since Packet 10C1, the key tag: null for Freestyle (no tag), otherwise {id, name} of the tag of the session with the name it has now (also when the tag was archived or renamed during the session).
+-- 5. Helper: one running row as JSON: the six fields of the session and, since Packet 10C1, the key tag: null for Freestyle (no tag), otherwise {id, name} of the tag of the session with the name it has now (also when the tag was archived or renamed during the session). Since Packet B1 also the key learn: null when the session has no learn label and no source, otherwise {what, via, kind} (what and kind are null for a source-only session).
 create or replace function public.timer_row_json(r public.timer_running)
 returns jsonb
 language sql
@@ -119,7 +158,8 @@ as $$
     'paused_at', r.paused_at,
     'paused_seconds', r.paused_seconds,
     'cap_at', public.timer_cap_at(r.started_at, r.tz),
-    'tag', (select jsonb_build_object('id', t.id, 'name', t.name) from public.timer_tags t where t.id = r.tag_id and t.user_id = r.user_id)
+    'tag', (select jsonb_build_object('id', t.id, 'name', t.name) from public.timer_tags t where t.id = r.tag_id and t.user_id = r.user_id),
+    'learn', case when r.learn_what is null and r.learn_via is null then null else jsonb_build_object('what', r.learn_what, 'via', r.learn_via, 'kind', r.learn_kind) end
   )
 $$;
 
@@ -153,13 +193,18 @@ as $$
   where user_id = (select auth.uid()) and day = p_day
 $$;
 
--- 8. timer_start(tz, tag): begin a session now. Error ALREADY_RUNNING if one exists.
+-- 8. timer_start(tz, tag, learn_what, learn_via, learn_kind): begin a session now. Error ALREADY_RUNNING if one exists.
 --    The second argument is the tag chosen before Start (Packet 10A); leave it out (or null) for Freestyle.
 --    A tag that is not the person's own, or is archived: error TAG_NOT_FOUND.
---    The old version with one argument is dropped: two versions would make a call with one argument ambiguous.
---    A call with one argument still works, because the tag has a default.
+--    The last three arguments are the learn label (Packet B1): the item or gate ('item:PY-13', 'gate:PYG-4'), the source path ('own') and the kind ('first', 'review', 'redo').
+--    All three have a default, so a call with one or two arguments still works. A tag together with a learn label (what or source): error LEARN_WITH_TAG.
+--    A bad shape, a kind with no item, or an item with no kind: error LEARN_BAD_LABEL (the same check as learn_relabel).
+--    The rule of the kind (the item must be started, or done, ...) is learn_check_label in learn_schema.sql: LEARN_BAD_GATE, LEARN_NOT_STARTED, LEARN_ALREADY_DONE, LEARN_GATE_PASSED, LEARN_NOT_FINISHED.
+--    It is asked only when there is a learn item, so a Start with no learn item (the one the app sends today) never needs learn_schema.sql: it works even before that file has been run.
+--    The old versions with one argument and with two arguments are dropped: more than one version would make a short call ambiguous.
 drop function if exists public.timer_start(text);
-create or replace function public.timer_start(p_tz text, p_tag_id uuid default null)
+drop function if exists public.timer_start(text, uuid);
+create or replace function public.timer_start(p_tz text, p_tag_id uuid default null, p_learn_what text default null, p_learn_via text default null, p_learn_kind text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -174,14 +219,26 @@ begin
   if p_tz is null or not exists (select 1 from pg_catalog.pg_timezone_names where name = p_tz) then
     raise exception 'BAD_TIMEZONE';
   end if;
+  if p_tag_id is not null and (p_learn_what is not null or p_learn_via is not null) then
+    raise exception 'LEARN_WITH_TAG';
+  end if;
   if p_tag_id is not null and not exists (
     select 1 from public.timer_tags
     where id = p_tag_id and user_id = auth.uid() and archived_at is null
   ) then
     raise exception 'TAG_NOT_FOUND';
   end if;
-  insert into public.timer_running (user_id, tz, tag_id)
-  values (auth.uid(), p_tz, p_tag_id)
+  if (p_learn_what is null) <> (p_learn_kind is null)
+     or (p_learn_what is not null and p_learn_what !~ '^(item:[A-Z]{2}-[0-9]{1,3}|gate:[A-Z]{2}G-[0-9]{1,2})$')
+     or (p_learn_kind is not null and p_learn_kind not in ('first', 'review', 'redo'))
+     or (p_learn_via is not null and (char_length(p_learn_via) > 80 or p_learn_via !~ '^[a-z0-9][a-z0-9.-]*(/[a-z0-9][a-z0-9.-]*)*$')) then
+    raise exception 'LEARN_BAD_LABEL';
+  end if;
+  if p_learn_what is not null then
+    perform public.learn_check_label(auth.uid(), p_learn_what, p_learn_kind);
+  end if;
+  insert into public.timer_running (user_id, tz, tag_id, learn_what, learn_via, learn_kind)
+  values (auth.uid(), p_tz, p_tag_id, p_learn_what, p_learn_via, p_learn_kind)
   on conflict (user_id) do nothing
   returning * into r;
   if r.user_id is null then
@@ -262,7 +319,11 @@ $$;
 --     The pause log is saved with the session (pauses), and the time zone with it (tz). A pause that is still open
 --     at the end is closed at the end moment (Packet 09A). The answer has no new key: the app reads the same keys as before.
 --     The tag of the running session is saved with the session (tag_id, Packet 10A), also when the tag was archived while the session ran.
-create or replace function public.timer_end()
+--     Since Packet B1 the learn label of the running session is saved with it too (learn_what, learn_via, learn_kind), and timer_end takes ONE optional argument,
+--     p_finished: for a session of kind 'redo' it is saved as learn_finished (true = the person ended the run as Finished; false or left out = Stopped).
+--     For any other kind (or none) learn_finished stays NULL and p_finished is ignored. The old version with no argument is dropped; a call with no argument still works.
+drop function if exists public.timer_end();
+create or replace function public.timer_end(p_finished boolean default null)
 returns jsonb
 language plpgsql
 security definer
@@ -296,8 +357,9 @@ begin
   end if;
   delete from public.timer_running where user_id = r.user_id;
   if v_active >= 60 and v_end > r.started_at then
-    insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id)
-    values (r.user_id, (r.started_at at time zone r.tz)::date, r.started_at, v_end, v_active, v_pauses, r.tz, r.tag_id)
+    insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished)
+    values (r.user_id, (r.started_at at time zone r.tz)::date, r.started_at, v_end, v_active, v_pauses, r.tz, r.tag_id, r.learn_what, r.learn_via, r.learn_kind,
+            case when r.learn_kind = 'redo' then coalesce(p_finished, false) else null end)
     returning * into s;
     return jsonb_build_object(
       'server_now', now(),
@@ -452,18 +514,18 @@ revoke all on function public.timer_cap_at(timestamptz, text) from public, anon;
 revoke all on function public.timer_row_json(public.timer_running) from public, anon;
 revoke all on function public.timer_state() from public, anon;
 revoke all on function public.timer_day_total(date) from public, anon;
-revoke all on function public.timer_start(text, uuid) from public, anon;
+revoke all on function public.timer_start(text, uuid, text, text, text) from public, anon;
 revoke all on function public.timer_pause() from public, anon;
 revoke all on function public.timer_resume() from public, anon;
-revoke all on function public.timer_end() from public, anon;
+revoke all on function public.timer_end(boolean) from public, anon;
 grant execute on function public.timer_cap_at(timestamptz, text) to authenticated;
 grant execute on function public.timer_row_json(public.timer_running) to authenticated;
 grant execute on function public.timer_state() to authenticated;
 grant execute on function public.timer_day_total(date) to authenticated;
-grant execute on function public.timer_start(text, uuid) to authenticated;
+grant execute on function public.timer_start(text, uuid, text, text, text) to authenticated;
 grant execute on function public.timer_pause() to authenticated;
 grant execute on function public.timer_resume() to authenticated;
-grant execute on function public.timer_end() to authenticated;
+grant execute on function public.timer_end(boolean) to authenticated;
 revoke all on function public.timer_tag_list() from public, anon;
 revoke all on function public.timer_tag_add(text) from public, anon;
 revoke all on function public.timer_tag_rename(uuid, text) from public, anon;
@@ -475,5 +537,5 @@ grant execute on function public.timer_tag_rename(uuid, text) to authenticated;
 grant execute on function public.timer_tag_archive(uuid) to authenticated;
 grant execute on function public.timer_tag_use() to authenticated;
 
--- 13. Tell the API layer to read the new function list now (the two-argument timer_start and the tag functions).
+-- 13. Tell the API layer to read the new function list now (timer_start with the learn arguments, timer_end with its argument, and the tag functions).
 notify pgrst, 'reload schema';

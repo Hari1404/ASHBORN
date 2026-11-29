@@ -9,7 +9,7 @@ import { DATABASE_ERRORS } from "@/lib/timerApi"
 // Tests of the session tags in the SQL files (Packet 10A). Run them with: npm test
 // Like the tests of the pause log, these read the TEXT of the SQL files: npm test cannot run SQL.
 // The behaviour itself (the limit, the names, the bring-back, who sees what) is checked by the owner with supabase/timer_verify.sql
-// in the Supabase SQL Editor (18 rows), see CONNECTIONS.md C55 and C58. The rules are labelled DEFAULT in PACKET_10A: a number written here must match the SQL file.
+// in the Supabase SQL Editor (24 rows since Packet B1), see CONNECTIONS.md C55 and C58. The rules are labelled DEFAULT in PACKET_10A: a number written here must match the SQL file.
 
 const TAG_ERRORS = ["BAD_TAG_NAME", "TAG_NAME_TAKEN", "TAG_LIMIT", "TAG_NOT_FOUND"]
 
@@ -65,20 +65,35 @@ describe("the session tags in the SQL file (Packet 10A)", () => {
   })
 
   it("timer_start: one version only (the one-argument one is dropped), the tag must be the person's own and live, and it goes into the running row", () => {
+    // Packet B1: the two older versions (one and two arguments) are dropped; the new one has the three learn arguments, all with a default
     expect(schemaSql).toContain("drop function if exists public.timer_start(text);")
-    expect(schemaSql).toContain("create or replace function public.timer_start(p_tz text, p_tag_id uuid default null)")
+    expect(schemaSql).toContain("drop function if exists public.timer_start(text, uuid);")
+    expect(schemaSql).toContain("create or replace function public.timer_start(p_tz text, p_tag_id uuid default null, p_learn_what text default null, p_learn_via text default null, p_learn_kind text default null)")
     expect(schemaSql).not.toContain("create or replace function public.timer_start(p_tz text)")
+    expect(schemaSql).not.toContain("create or replace function public.timer_start(p_tz text, p_tag_id uuid default null)")
     expect(schemaSql).toContain("where id = p_tag_id and user_id = auth.uid() and archived_at is null")
-    expect(schemaSql).toContain("insert into public.timer_running (user_id, tz, tag_id)")
-    expect(schemaSql).toContain("values (auth.uid(), p_tz, p_tag_id)")
-    expect(schemaSql).toContain("revoke all on function public.timer_start(text, uuid) from public, anon;")
-    expect(schemaSql).toContain("grant execute on function public.timer_start(text, uuid) to authenticated;")
+    expect(schemaSql).toContain("insert into public.timer_running (user_id, tz, tag_id, learn_what, learn_via, learn_kind)")
+    expect(schemaSql).toContain("values (auth.uid(), p_tz, p_tag_id, p_learn_what, p_learn_via, p_learn_kind)")
+    expect(schemaSql).toContain("revoke all on function public.timer_start(text, uuid, text, text, text) from public, anon;")
+    expect(schemaSql).toContain("grant execute on function public.timer_start(text, uuid, text, text, text) to authenticated;")
+    // a tag and a learn label never go together; the rule of the kind is learn_check_label (learn_schema.sql)
+    expect(schemaSql).toContain("if p_tag_id is not null and (p_learn_what is not null or p_learn_via is not null) then")
+    expect(schemaSql).toContain("raise exception 'LEARN_WITH_TAG';")
+    expect(schemaSql).toContain("perform public.learn_check_label(auth.uid(), p_learn_what, p_learn_kind);")
+    // the rule is asked only when there is a learn item, so a plain Start works even before learn_schema.sql has been run
+    // (a pattern with \s+ and not a text with \n: the SQL file may have Windows line endings, CRLF)
+    expect(schemaSql).toMatch(/if p_learn_what is not null then\s+perform public\.learn_check_label\(/)
   })
 
   it("timer_end saves the tag of the running session with the session, and does not look at the tag again", () => {
-    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id)")
-    expect(schemaSql).toContain("r.started_at, v_end, v_active, v_pauses, r.tz, r.tag_id)")
-    const body = schemaSql.split("create or replace function public.timer_end()")[1].split("$$;")[0]
+    // Packet B1: the insert also copies the learn label; learn_finished is saved for kind redo only (left out = Stopped)
+    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished)")
+    expect(schemaSql).toContain("r.started_at, v_end, v_active, v_pauses, r.tz, r.tag_id, r.learn_what, r.learn_via, r.learn_kind,")
+    expect(schemaSql).toContain("case when r.learn_kind = 'redo' then coalesce(p_finished, false) else null end)")
+    expect(schemaSql).toContain("drop function if exists public.timer_end();")
+    expect(schemaSql).toContain("revoke all on function public.timer_end(boolean) from public, anon;")
+    expect(schemaSql).toContain("grant execute on function public.timer_end(boolean) to authenticated;")
+    const body = schemaSql.split("create or replace function public.timer_end(p_finished boolean default null)")[1].split("$$;")[0]
     expect(body).not.toContain("timer_tags")
   })
 
@@ -87,8 +102,12 @@ describe("the session tags in the SQL file (Packet 10A)", () => {
     expect(rowJson).toContain("'tag', (select jsonb_build_object('id', t.id, 'name', t.name) from public.timer_tags t where t.id = r.tag_id and t.user_id = r.user_id)")
     expect(rowJson.split("'tag'")).toHaveLength(2)
     expect(rowJson).not.toContain("'tag_id'")
-    const end = schemaSql.split("create or replace function public.timer_end()")[1].split("$$;")[0]
+    // Packet B1: one more key, learn: null with no label and no source, otherwise {what, via, kind}
+    expect(rowJson).toContain("'learn', case when r.learn_what is null and r.learn_via is null then null else jsonb_build_object('what', r.learn_what, 'via', r.learn_via, 'kind', r.learn_kind) end")
+    expect(rowJson.split("'learn'")).toHaveLength(2)
+    const end = schemaSql.split("create or replace function public.timer_end(p_finished boolean default null)")[1].split("$$;")[0]
     expect(end).not.toContain("'tag")
+    expect(end).not.toContain("'learn")
   })
 
   it("checks the name the same way in add and in rename: cut the spaces, 1 to 20 characters, no control character, Freestyle reserved", () => {
@@ -129,9 +148,9 @@ describe("the session tags in the SQL file (Packet 10A)", () => {
     }
   })
 
-  it("has a verify file of 18 rows that checks the tag parts, the two-argument timer_start, the tag key of timer_row_json and the function timer_tag_use", () => {
-    expect(verifySql).toContain("Expected result: 18 rows")
-    expect(verifySql.match(/^select '/gm)?.length).toBe(18)
+  it("has a verify file of 24 rows that checks the tag parts, the five-argument timer_start, the tag key of timer_row_json, the function timer_tag_use and (Packet B1) the learn parts", () => {
+    expect(verifySql).toContain("Expected result: 24 rows")
+    expect(verifySql.match(/^select '/gm)?.length).toBe(24)
     for (const name of [
       "tag_table_with_row_level_security",
       "tag_id_columns",
@@ -145,10 +164,18 @@ describe("the session tags in the SQL file (Packet 10A)", () => {
       "anonymous_cannot_read_tag_use",
       "signed_in_can_read_tag_use",
       "tag_use_answers_a_list",
+      "one_end_function",
+      "anonymous_cannot_end",
+      "signed_in_can_end",
+      "learn_columns",
+      "learn_label_checks",
+      "row_json_sends_learn",
     ]) {
       expect(verifySql).toContain("'" + name + "'")
     }
-    expect(verifySql).toContain("'public.timer_start(text, uuid)'")
+    expect(verifySql).toContain("'public.timer_start(text, uuid, text, text, text)'")
+    expect(verifySql).not.toContain("'public.timer_start(text, uuid)'")
+    expect(verifySql).toContain("'public.timer_end(boolean)'")
     expect(verifySql).not.toContain("'public.timer_start(text)'")
     expect(verifySql).toContain("select 'tag_use_function_exists', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'timer_tag_use')::text, '1'")
     expect(verifySql).toContain("select 'anonymous_cannot_read_tag_use', has_function_privilege('anon', 'public.timer_tag_use()', 'execute')::text, 'false'")
