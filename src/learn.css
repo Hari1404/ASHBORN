@@ -74,6 +74,23 @@
     animation: none;
   }
 }
+/* While the terminal title is typed, the cursor sits right behind the letter typed last: LearnTitle.tsx sets --ab-learn-cur to 1 on that letter for one step. */
+.ab-learn-title[data-effect="type"] .ab-learn-ch {
+  --ab-learn-cur: 0;
+  position: relative;
+}
+.ab-learn-title[data-effect="type"] .ab-learn-ch::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  bottom: 0.1em;
+  width: 0.5em;
+  height: 0.9em;
+  margin-left: 0.1em;
+  background: var(--ab-learn-s);
+  opacity: var(--ab-learn-cur);
+  pointer-events: none;
+}
 /* AB:LEARN.TITLE:END */
 
 /* AB:LEARN.SPOT:START */
@@ -626,6 +643,8 @@
 /* The title tile. A soft light crosses it once, a moment after it has landed (not for a step). */
 .ab-learn-ctitle {
   background: linear-gradient(140deg, color-mix(in srgb, var(--ab-learn-s) 24%, #0b090e), #0b090eec 75%);
+  /* The title takes its size from the width of its own tile (cqi below), so a title never needs a third line. */
+  container-type: inline-size;
 }
 .ab-learn-ctitle::after {
   content: "";
@@ -666,14 +685,14 @@
   position: relative;
   margin: 6px 0 8px;
   padding-right: 40px;
-  font-size: clamp(24px, 5vh, 40px);
+  font-size: clamp(24px, min(10.5cqi, 5vh), 40px);
   line-height: 1.04;
 }
 .ab-learn-ctitle[data-size="long"] .ab-learn-title {
-  font-size: clamp(22px, 4.2vh, 34px);
+  font-size: clamp(22px, min(8.3cqi, 4.2vh), 34px);
 }
 .ab-learn-ctitle[data-size="xl"] .ab-learn-title {
-  font-size: clamp(20px, 3.6vh, 29px);
+  font-size: clamp(20px, min(6.6cqi, 3.6vh), 29px);
 }
 .ab-learn-ccrumb {
   position: relative;
@@ -715,6 +734,14 @@
   color: inherit;
   font-size: 12.5px;
   text-decoration: none;
+}
+/* The 44 px height is a touch target. A mouse needs less, so the chips are slimmer there (28 px, above the 24 px that WCAG 2.2 asks for) and more of them fit in the title tile. */
+@media (pointer: fine) {
+  .ab-learn-cneed {
+    min-height: 28px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
 }
 .ab-learn-cneed b {
   font-weight: 500;
@@ -1135,6 +1162,19 @@
   .ab-learn-cfoot {
     flex: none;
     margin-top: 12px;
+  }
+}
+/* A short laptop window (800 px high or less): the title tile is only about 200 px high there, so its inside is a little tighter and more of the Needs first chips stay in view. The first line is NOT moved: it stays level with the headings of the other tiles. A tall window keeps the spacing as it was. */
+@media (min-width: 900px) and (max-height: 800px) {
+  .ab-learn-ctitle .ab-learn-title {
+    margin: 4px 0 6px;
+  }
+  .ab-learn-cneeds {
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .ab-learn-ctitle .ab-learn-cscroll {
+    padding-bottom: 12px;
   }
 }
 @media (max-width: 899px) {

@@ -182,18 +182,39 @@ describe("LearnTitle: the effects that move the letters (blur, rise, drop, skew,
 })
 
 describe("LearnTitle: the typing effect (terminal)", () => {
-  it("makes every letter invisible until its turn with a one step animation, one letter every 80 ms", () => {
+  it("keeps every letter hidden until its turn, one letter every 80 ms, and puts the cursor behind the letter typed last", () => {
     show({ text: "Hi Go", effect: "type" })
-    expect(played).toHaveLength(4)
-    played.forEach((p, i) => {
-      expect(p.frames).toEqual([{ opacity: 0 }, { opacity: 1 }])
-      expect(p.options).toEqual({ duration: 1, delay: i * TYPE_STEP_MS, easing: "steps(1)", fill: "both" })
-    })
+    expect(played).toHaveLength(9) // 4 letters, two animations each, and the cursor after the last letter
+    for (let i = 0; i < 4; i += 1) {
+      const hidden = played[2 * i]
+      const behind = played[2 * i + 1]
+      expect(hidden?.frames).toEqual([{ opacity: 0 }, { opacity: 0 }])
+      expect(hidden?.options).toEqual({ duration: i * TYPE_STEP_MS })
+      expect(behind?.frames).toEqual([{ "--ab-learn-cur": 1 }, { "--ab-learn-cur": 1 }])
+      expect(behind?.options).toEqual({ delay: i * TYPE_STEP_MS, duration: TYPE_STEP_MS })
+      expect(hidden?.target).toBe(behind?.target)
+    }
+  })
+
+  it("keeps the cursor after the last letter hidden until the typing is done", () => {
+    show({ text: "Hi Go", effect: "type" })
+    const last = played[8]
+    expect(last?.target).toBe(cursor())
+    expect(last?.frames).toEqual([{ opacity: 0 }, { opacity: 0 }])
+    expect(last?.options).toEqual({ duration: 4 * TYPE_STEP_MS })
   })
 
   it("starts later by baseMs", () => {
     show({ text: "Hi", effect: "type", baseMs: 500 })
-    expect(played.map((p) => (p.options as { delay: number }).delay)).toEqual([500, 500 + TYPE_STEP_MS])
+    const hidden = played.filter((p) => (p.frames as { opacity?: number }[])[0]?.opacity === 0 && p.target !== cursor())
+    expect(hidden.map((p) => (p.options as { duration: number }).duration)).toEqual([500, 500 + TYPE_STEP_MS])
+    const behind = played.filter((p) => "--ab-learn-cur" in (p.frames as object[])[0]!)
+    expect(behind.map((p) => (p.options as { delay: number }).delay)).toEqual([500, 500 + TYPE_STEP_MS])
+  })
+
+  it("tells the css which effect plays, so only the typed title draws a cursor behind its letters", () => {
+    show({ text: "Hi Go", effect: "type" })
+    expect(title().getAttribute("data-effect")).toBe("type")
   })
 
   it("puts a cursor, hidden from a screen reader, after the last letter", () => {

@@ -37,12 +37,21 @@ export default function LearnTitle({ text, effect, baseMs = 0, still = false }: 
       root.querySelectorAll<HTMLElement>("[data-letter]").forEach((letter, i) => {
         if (typeof letter.animate !== "function") return
         const delay = plan.delays[i] ?? 0
-        running.push(
-          plan.mode === "type"
-            ? letter.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay, easing: "steps(1)", fill: "both" })
-            : letter.animate([...plan.frames], { duration: plan.durationMs, delay, easing: plan.easing, fill: "backwards" }),
-        )
+        if (plan.mode === "type") {
+          // Hidden until its turn, then simply normal. (A one millisecond step animation with fill "both" left most letters hidden for good.)
+          running.push(letter.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay }))
+          // The cursor sits behind the letter that was typed last: its box shows the cursor for one step (the css draws it).
+          running.push(letter.animate([{ "--ab-learn-cur": 1 }, { "--ab-learn-cur": 1 }], { delay, duration: plan.stepMs }))
+        } else {
+          running.push(letter.animate([...plan.frames], { duration: plan.durationMs, delay, easing: plan.easing, fill: "backwards" }))
+        }
       })
+      if (plan.mode === "type") {
+        // The cursor after the last letter stays hidden until the typing is done, then it blinks.
+        const cursor = root.querySelector<HTMLElement>(".ab-learn-cursor")
+        const typedAt = plan.delays.length === 0 ? 0 : Math.max(...plan.delays) + plan.stepMs
+        if (cursor !== null && typeof cursor.animate === "function") running.push(cursor.animate([{ opacity: 0 }, { opacity: 0 }], { duration: typedAt }))
+      }
       return () => running.forEach((animation) => animation.cancel())
     }
 
@@ -77,7 +86,7 @@ export default function LearnTitle({ text, effect, baseMs = 0, still = false }: 
   const words = scrambled !== null && scrambled.forPlan === plan ? scrambled.words : plan.words
 
   return (
-    <h1 ref={rootRef} className="ab-learn-title" aria-label={text}>
+    <h1 ref={rootRef} className="ab-learn-title" aria-label={text} data-effect={plan.mode}>
       {words.map((word, w) => (
         <Fragment key={w}>
           {w > 0 ? " " : null}
