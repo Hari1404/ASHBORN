@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
-import { CARD_NO_NEEDS, CARD_NO_TIME, COUNT_UP_MS, countUpValue, itemCard, needChips, stepBlocks, textBlocks, titleSize, type CardBlock } from "./learnCard"
+import { CARD_NO_NEEDS, CARD_NO_TIME, COUNT_UP_MS, countUpValue, gateCard, itemCard, needChips, stepBlocks, textBlocks, titleSize, type CardBlock } from "./learnCard"
 import { LEARN_INDEX, SEED_ITEM_MINUTES } from "./learnRules"
+import { gateTagMap } from "./learnView"
 
 // What the item card shows (Packet 12B2), worked out from the real content of Tier 1. The words of the content are not guarded here, only how they are cut and joined.
 const allItems = TIER1_SUBJECTS.flatMap((s) => s.regions.flatMap((r) => r.items.map((item) => ({ subject: s.id, item }))))
@@ -152,12 +153,46 @@ describe("itemCard: one item", () => {
     expect(card?.total).toBe(44)
   })
 
-  it("names the item before and after it in the subject, across a region border, and none at the two ends", () => {
-    expect(itemCard("python", "PY-13")).toMatchObject({ prev: "PY-12", next: "PY-14" })
-    expect(itemCard("python", "PY-5")?.next).toBe("PY-6")
-    expect(itemCard("python", "PY-6")?.prev).toBe("PY-5")
+  it("names the item before and after it inside its region, the gate after the last item, and nothing across a region border", () => {
+    expect(itemCard("python", "PY-14")).toMatchObject({ prev: "PY-13", next: "PY-15", nextIsGate: false })
+    expect(itemCard("python", "PY-13")?.prev).toBeNull()
+    expect(itemCard("python", "PY-5")).toMatchObject({ prev: "PY-4", next: "PYG-1", nextIsGate: true })
+    expect(itemCard("python", "PY-6")?.prev).toBeNull()
     expect(itemCard("python", "PY-1")?.prev).toBeNull()
-    expect(itemCard("prob", "PB-15")).toMatchObject({ prev: "PB-14", next: null, position: 15, total: 15 })
+    expect(itemCard("prob", "PB-15")).toMatchObject({ next: "PBG-4", nextIsGate: true, position: 15, total: 15 })
+  })
+
+  it("greys the arrow to a gate while the gate is locked, and frees it when the items of the region are done", () => {
+    const five = ["PY-1", "PY-2", "PY-3", "PY-4", "PY-5"]
+    const facts = { items: Object.fromEntries(five.map((id) => [id, { startedDay: "2026-11-01", doneDay: "2026-11-02" }])), regions: {} }
+    expect(itemCard("python", "PY-5")).toMatchObject({ next: "PYG-1", nextIsGate: true, nextLocked: true })
+    expect(itemCard("python", "PY-5", LEARN_INDEX, facts)).toMatchObject({ next: "PYG-1", nextIsGate: true, nextLocked: false })
+    expect(itemCard("python", "PY-4", LEARN_INDEX, facts)).toMatchObject({ next: "PY-5", nextIsGate: false, nextLocked: false })
+  })
+
+  it("never leads out of its region: every arrow stays in the region or goes to its gate", () => {
+    for (const s of LEARN_INDEX.subjects) {
+      for (const r of s.regions) {
+        const tag = gateTagMap().byKey.get(r.key)
+        for (const item of r.items) {
+          const card = itemCard(s.id, item.id)
+          const ids = r.items.map((i) => i.id)
+          if (card?.prev != null) expect(ids).toContain(card.prev)
+          if (card?.next != null) expect([...ids, tag]).toContain(card.next)
+        }
+      }
+    }
+  })
+
+  it("makes the empty gate page of a gate tag, and nothing for a tag of another subject or an unknown one", () => {
+    const gate = gateCard("python", "PYG-1")
+    expect(gate).toMatchObject({ id: "PYG-1", code: "PYG-1", ghost: "1", subject: "python", subjectName: "Python", regionKey: "python/A", prev: "PY-5" })
+    expect(gate?.crumb.startsWith("Python \u00b7 region A ")).toBe(true)
+    expect(gate?.crumb.endsWith(" \u00b7 gate")).toBe(true)
+    expect(gateCard("python", "PYG-11")?.ghost).toBe("11")
+    expect(gateCard("numpy", "PYG-1")).toBeNull()
+    expect(gateCard("python", "PYG-99")).toBeNull()
+    expect(gateCard("python", "PY-1")).toBeNull()
   })
 
   it("is null for an unknown item and for an item of another subject", () => {

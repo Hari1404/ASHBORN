@@ -30,4 +30,12 @@ export const FROZEN_REGION_KEYS: readonly string[] = [
   "pandas/PD-K", "terminal/TA", "terminal/TB", "git/A", "git/B", "git/C", "git/D", "la/A", "la/B", "la/C",
   "prob/A", "prob/B", "prob/C", "prob/D"
 ]
+// 36 gate tags (Packet 12G1): the gate of a region has its own tag, as an item has its id. It is the prefix of the items of the subject, a G, a dash and the number of the region in its subject, from 1 (PYG-1 is the gate of python/A). One tag for each region key, in the order of FROZEN_REGION_KEYS. A test checks that the tags worked out from the content (gateTagMap in src/lib/learnView.ts) are exactly these. NEVER remove or change one.
+export const FROZEN_GATE_TAGS: readonly string[] = [
+  "PYG-1", "PYG-2", "PYG-3", "PYG-4", "PYG-5", "PYG-6", "PYG-7", "PYG-8",
+  "PYG-9", "PYG-10", "PYG-11", "NPG-1", "NPG-2", "NPG-3", "NPG-4", "NPG-5",
+  "NPG-6", "PDG-1", "PDG-2", "PDG-3", "PDG-4", "PDG-5", "PDG-6", "TMG-1",
+  "TMG-2", "GTG-1", "GTG-2", "GTG-3", "GTG-4", "LAG-1", "LAG-2", "LAG-3",
+  "PBG-1", "PBG-2", "PBG-3", "PBG-4"
+]
 // AB:LEARN.FROZEN:END

@@ -11,18 +11,18 @@ import {
   type RefObject,
 } from "react"
 import { flushSync } from "react-dom"
-import LearnItemCard, { type CardEnter } from "@/components/LearnItemCard"
+import LearnItemCard, { LearnGatePage, type CardEnter } from "@/components/LearnItemCard"
 import LearnScene from "@/components/LearnScene"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
 import { SUBJECT_COLOURS, type SubjectId } from "@/data/learn/subjectColours"
-import { itemCard } from "@/lib/learnCard"
+import { gateCard, itemCard } from "@/lib/learnCard"
 import { HUB_EFFECT, SUBJECT_EFFECT } from "@/lib/learnEffects"
 import { prefersReducedMotion } from "@/lib/learnMotion"
 import { LEARN_INDEX, NO_FACTS, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
 import { HOME_SCENE_COLOUR, type SceneId } from "@/lib/learnScenes"
 import { canMove, cardMove, enterOf, nameForMove, playMove, unnameForMove } from "@/lib/learnTransition"
-import { hubTiles, resolveGuideAddress, subjectView, tierClosedMessage, tierTabs, type HubTile, type SubjectView, type TierTab } from "@/lib/learnView"
+import { guideOrder, hubTiles, resolveGuideAddress, subjectView, tierClosedMessage, tierTabs, type HubTile, type SubjectView, type TierTab } from "@/lib/learnView"
 import type { LiteLevel } from "@/lib/lite"
 import { guideHash, type GuideAddress } from "@/lib/screens"
 import { useLearnSpotlight } from "@/lib/useLearnSpotlight"
@@ -102,6 +102,21 @@ function SubjectPage({ view, notice, backRef }: SubjectPageProps) {
                 <SpotGlow />
               </a>
             ))}
+            <a
+              key={region.gate.tag}
+              className="ab-learn-tile ab-learn-item ab-learn-gate"
+              href={region.gate.href}
+              data-spot="tilt"
+              data-item={region.gate.tag}
+              data-gate={region.gate.status}
+              aria-label={`Gate ${region.gate.tag} ${region.gate.title}, ${region.gate.status}${region.gate.reason === null ? "" : `, ${region.gate.reason}`}`}
+            >
+              <span className="ab-learn-tc">{region.gate.tag}</span>
+              <span className="ab-learn-tname">{region.gate.title}</span>
+              {region.gate.reason === null ? null : <span className="ab-learn-tline">{region.gate.reason}</span>}
+              {region.gate.status === "passed" ? <CheckBadge /> : null}
+              <SpotGlow />
+            </a>
           </div>
         </section>
       ))}
@@ -262,6 +277,7 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
   const itemId = resolved.view === "subject" ? resolved.item : null
   const view = useMemo(() => (subjectId === null ? null : subjectView(subjectId, index, facts)), [subjectId, index, facts])
   const card = useMemo(() => (subjectId === null || itemId === null ? null : itemCard(subjectId, itemId, index, facts)), [subjectId, itemId, index, facts])
+  const gate = useMemo(() => (subjectId === null || itemId === null || card !== null ? null : gateCard(subjectId, itemId, index)), [subjectId, itemId, card, index])
 
   useLearnSpotlight(rootRef)
 
@@ -346,8 +362,8 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
       root.scrollTop = 0
       let keep: HTMLElement | null = null
       if (before.subject === subjectId && before.item !== null) {
-        const from = index.items.get(before.item)?.order ?? 0
-        const to = index.items.get(itemId)?.order ?? 0
+        const from = guideOrder(index, before.item)
+        const to = guideOrder(index, itemId)
         keep = root.querySelector<HTMLElement>(`a[data-step="${to > from ? "next" : "prev"}"]`)
       }
       ;(keep ?? backRef.current)?.focus({ preventScroll: true })
@@ -418,6 +434,8 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
         <HubPage tabs={tabs} tiles={tiles} notice={resolved.notice} onPreview={setPreview} />
       ) : card !== null ? (
         <LearnItemCard key={card.id} card={card} backRef={backRef} enter={shown.enter} />
+      ) : gate !== null ? (
+        <LearnGatePage key={gate.id} gate={gate} backRef={backRef} enter={shown.enter} />
       ) : (
         <SubjectPage view={view} notice={resolved.notice} backRef={backRef} />
       )}

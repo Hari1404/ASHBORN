@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { FROZEN_GATE_TAGS, FROZEN_REGION_KEYS } from "../data/learn/frozenIds"
 import { SUBJECT_COLOURS, SUBJECT_IDS } from "../data/learn/subjectColours"
 import type { LearnItem, LearnRegion, LearnSubject } from "../data/learn/tier1"
 import { LEARN_INDEX, NO_FACTS, buildLearnIndex, type LearnFacts } from "./learnRules"
@@ -7,6 +8,9 @@ import {
   OPEN_TIER,
   TIER_COUNT,
   capFirst,
+  gateReason,
+  gateTagMap,
+  guideOrder,
   hubTiles,
   inlineParts,
   plainText,
@@ -217,7 +221,7 @@ describe("the subject view", () => {
   it("counts done items per region and finishes a region", () => {
     const v = subjectView("python", SMALL_INDEX, factsDone("PY-1", "PY-2"))
     expect(v?.done).toBe(2)
-    expect(v?.regions[0]).toMatchObject({ done: 2, total: 2, finished: true, progress: 1, count: "Region finished" })
+    expect(v?.regions[0]).toMatchObject({ done: 2, total: 2, finished: true, progress: 1, count: "Region finished \u2726", gate: { tag: "PYG-1", status: "open", href: "#guide/python/PYG-1" } })
     expect(v?.regions[1]).toMatchObject({ done: 0, total: 1, finished: false, progress: 0, count: "0 / 1 finished" })
     expect(v?.regions[0].items.map((i) => i.done)).toEqual([true, true])
   })
@@ -345,5 +349,65 @@ describe("no facts", () => {
     expect(tierTabs()).toEqual(tierTabs(LEARN_INDEX, NO_FACTS))
     expect(hubTiles()).toEqual(hubTiles(LEARN_INDEX, NO_FACTS))
     expect(subjectView("python")).toEqual(subjectView("python", LEARN_INDEX, NO_FACTS))
+  })
+})
+
+// The gate tags (Packet 12G1): one tag for each region, worked out from the content and frozen.
+describe("the gate tags", () => {
+  it("are the 36 frozen tags, one for each region key, in the order of the region keys", () => {
+    const tags = gateTagMap()
+    expect(FROZEN_GATE_TAGS).toHaveLength(36)
+    expect(new Set(FROZEN_GATE_TAGS).size).toBe(36)
+    expect(FROZEN_REGION_KEYS.map((key) => tags.byKey.get(key))).toEqual([...FROZEN_GATE_TAGS])
+    expect(tags.byTag.size).toBe(36)
+  })
+
+  it("are the prefix of the items of the subject, a G, a dash and the place of the region, from 1", () => {
+    const tags = gateTagMap()
+    expect(tags.byKey.get("python/A")).toBe("PYG-1")
+    expect(tags.byKey.get("python/K")).toBe("PYG-11")
+    expect(tags.byKey.get("numpy/NP-F")).toBe("NPG-6")
+    expect(tags.byKey.get("pandas/PD-F")).toBe("PDG-1")
+    expect(tags.byKey.get("terminal/TB")).toBe("TMG-2")
+    expect(tags.byKey.get("git/D")).toBe("GTG-4")
+    expect(tags.byKey.get("la/C")).toBe("LAG-3")
+    expect(tags.byKey.get("prob/D")).toBe("PBG-4")
+  })
+
+  it("never look like an item id, so an address can tell a gate from an item", () => {
+    for (const tag of FROZEN_GATE_TAGS) expect(LEARN_INDEX.items.has(tag)).toBe(false)
+  })
+
+  it("sit just after the last item of their region in the order of the subject", () => {
+    expect(guideOrder(LEARN_INDEX, "PY-5")).toBe(4)
+    expect(guideOrder(LEARN_INDEX, "PYG-1")).toBe(4.5)
+    expect(guideOrder(LEARN_INDEX, "PY-6")).toBe(5)
+  })
+
+  it("make every region carry its gate tile, locked while its items are open, then open, with the address of the gate", () => {
+    const v = subjectView("python")
+    expect(v?.regions[0]?.gate).toMatchObject({ tag: "PYG-1", status: "locked", href: "#guide/python/PYG-1" })
+    expect(v?.regions.every((r) => r.gate.tag !== "" && r.gate.title !== "")).toBe(true)
+    const done = subjectView("python", LEARN_INDEX, { items: Object.fromEntries(["PY-1", "PY-2", "PY-3", "PY-4", "PY-5"].map((id) => [id, { startedDay: "2026-11-01", doneDay: "2026-11-02" }])), regions: {} })
+    expect(done?.regions[0]?.gate.status).toBe("open")
+    const passed = subjectView("python", LEARN_INDEX, { items: done === null ? {} : {}, regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: "2026-11-05" } } })
+    expect(passed?.regions[0]?.gate.status).toBe("passed")
+  })
+
+  it("say why a locked gate is locked: the items still to finish, first not done to last, and nothing once it is open or passed", () => {
+    const done = (ids: string[]): LearnFacts => ({ items: Object.fromEntries(ids.map((id) => [id, { startedDay: "2026-11-01", doneDay: "2026-11-02" }])), regions: {} })
+    expect(gateReason(LEARN_INDEX, "python/A")).toBe("Finish PY-1 to PY-5 first")
+    expect(gateReason(LEARN_INDEX, "python/A", done(["PY-1", "PY-2", "PY-3"]))).toBe("Finish PY-4 to PY-5 first")
+    expect(gateReason(LEARN_INDEX, "python/A", done(["PY-1", "PY-2", "PY-3", "PY-4"]))).toBe("Finish PY-5 first")
+    expect(gateReason(LEARN_INDEX, "python/A", done(["PY-1", "PY-2", "PY-3", "PY-4", "PY-5"]))).toBeNull()
+    expect(gateReason(LEARN_INDEX, "python/A", { items: {}, regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: "2026-11-05" } } })).toBeNull()
+    expect(subjectView("python")?.regions[0]?.gate.reason).toBe("Finish PY-1 to PY-5 first")
+    expect(subjectView("python", LEARN_INDEX, done(["PY-1", "PY-2", "PY-3", "PY-4", "PY-5"]))?.regions[0]?.gate.reason).toBeNull()
+  })
+
+  it("open from an address: a gate tag of the subject names the gate, in any letters; another subject's tag does not", () => {
+    expect(resolveGuideAddress({ subject: "python", item: "pyg-1" })).toEqual({ view: "subject", subject: "python", item: "PYG-1", hash: "#guide/python/PYG-1", notice: null })
+    expect(resolveGuideAddress({ subject: "numpy", item: "PYG-1" })).toMatchObject({ view: "subject", subject: "numpy", item: null })
+    expect(resolveGuideAddress({ subject: "python", item: "PYG-99" })).toMatchObject({ item: null })
   })
 })

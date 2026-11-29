@@ -18,9 +18,9 @@
 import { ITEM_BRIEFS, type BriefSection } from "../data/learn/briefs"
 import { SUBJECT_COLOURS, type SubjectId } from "../data/learn/subjectColours"
 import type { AbilityKind } from "../data/learn/tier1"
-import { LEARN_INDEX, NO_FACTS, SEED_ITEM_MINUTES, needsOfItem, type LearnFacts, type LearnIndex } from "./learnRules"
+import { LEARN_INDEX, NO_FACTS, SEED_ITEM_MINUTES, gateStatus, needsOfItem, type LearnFacts, type LearnIndex } from "./learnRules"
 import { findSource } from "./learnSources"
-import { capFirst, inlineParts, plainText, regionLetter, type TextPart } from "./learnView"
+import { capFirst, gateTagMap, inlineParts, plainText, regionLetter, type TextPart } from "./learnView"
 import { guideHash } from "./screens"
 
 export type CardBlock =
@@ -49,8 +49,10 @@ export type ItemCard = {
   crumb: string // "Python \u00b7 region D Loops \u00b7 item 1 of 5"
   position: number // place in the subject, from 1
   total: number // items in the subject
-  prev: string | null // the item id before it in the subject, or null
-  next: string | null
+  prev: string | null // the item id before it in its region, or null on the first item of the region
+  next: string | null // the item id after it in its region; on the last item the tag of the gate of the region
+  nextIsGate: boolean // true on the last item of a region: the arrow leads to the gate
+  nextLocked: boolean // true when that gate is still locked: the arrow is drawn greyed, not as a link
   needs: CardNeed[] // empty: nothing to finish first
   learn: TextPart[][]
   ability: CardAbility[]
@@ -145,12 +147,12 @@ function courseTitle(path: string): string {
 }
 
 // The card of one item, or null when the item is not in that subject.
-// facts is not used yet: the time line and the state of Start and Done come with Packets 12D and 12G.
+// facts is used only for the arrow to a gate (greyed while the gate is locked); the time line and the state of Start and Done come with Packets 12D and 12G.
 export function itemCard(
   subject: SubjectId,
   id: string,
   index: LearnIndex = LEARN_INDEX,
-  _facts: LearnFacts = NO_FACTS,
+  facts: LearnFacts = NO_FACTS,
   briefs: Readonly<Record<string, readonly BriefSection[]>> = ITEM_BRIEFS,
 ): ItemCard | null {
   const at = index.items.get(id)
@@ -176,8 +178,11 @@ export function itemCard(
     crumb: `${subjectNode.name} \u00b7 region ${regionLetter(region.id)} ${region.n} \u00b7 item ${at.place + 1} of ${region.items.length}`,
     position: at.order + 1,
     total: order.length,
-    prev: at.order > 0 ? (order[at.order - 1] ?? null) : null,
-    next: at.order + 1 < order.length ? (order[at.order + 1] ?? null) : null,
+    // The arrows stay inside the region (Hari, 29 Nov): the last item leads to the gate of its region, and nothing leads on from the gate.
+    prev: at.place > 0 ? (region.items[at.place - 1]?.id ?? null) : null,
+    next: at.place + 1 < region.items.length ? (region.items[at.place + 1]?.id ?? null) : (gateTagMap(index).byKey.get(at.regionKey) ?? null),
+    nextIsGate: at.place + 1 >= region.items.length,
+    nextLocked: at.place + 1 >= region.items.length && gateStatus(index, at.regionKey, facts) === "locked",
     needs: needChips(index, id),
     learn: item.learn.map((line) => inlineParts(line)),
     ability: item.ab.map(([kind, text]) => ({ kind, parts: inlineParts(text) })),
@@ -191,6 +196,43 @@ export function itemCard(
       brief === undefined || brief.length === 0
         ? null
         : { idea: inlineParts(capFirst(region.idea)), sections: brief.map((section) => ({ title: section.t, parts: inlineParts(section.x) })) },
+  }
+}
+// ---- The gate page (Packet 12G1) ----
+// The gate has its tile in the grid of its region and its own tag (PYG-1). Its page is EMPTY on purpose: what a gate page shows is planned later. It only says which gate it is.
+export type GateCard = {
+  id: string // the gate tag, PYG-1
+  code: string
+  ghost: string // the place of the region in its subject, from 1
+  title: string // the title of the region task
+  titleSize: TitleSize
+  subject: SubjectId
+  subjectName: string
+  colour: string
+  regionKey: string
+  crumb: string
+  prev: string | null // the last item of the region
+}
+
+// The page of one gate, or null when the tag is not a gate of that subject.
+export function gateCard(subject: SubjectId, tag: string, index: LearnIndex = LEARN_INDEX): GateCard | null {
+  const key = gateTagMap(index).byTag.get(tag)
+  const at = key === undefined ? undefined : index.regions.get(key)
+  const subjectNode = index.subjects.find((s) => s.id === subject)
+  if (at === undefined || subjectNode === undefined || at.subject !== subject) return null
+  const title = plainText(at.region.task.t)
+  return {
+    id: tag,
+    code: tag,
+    ghost: String(at.order + 1),
+    title,
+    titleSize: titleSize(title),
+    subject,
+    subjectName: subjectNode.name,
+    colour: SUBJECT_COLOURS[subject],
+    regionKey: at.region.key,
+    crumb: `${subjectNode.name} \u00b7 region ${regionLetter(at.region.id)} ${at.region.n} \u00b7 gate`,
+    prev: at.itemIds[at.itemIds.length - 1] ?? null,
   }
 }
 // AB:LEARN.CARD:END

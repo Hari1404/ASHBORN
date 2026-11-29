@@ -378,7 +378,7 @@ describe("LearnScreen: a subject", () => {
 
   it("shows every item of the subject as a tile, in the order of the content", () => {
     show(subject("python"))
-    const tiles = all<HTMLAnchorElement>(".ab-learn-item")
+    const tiles = all<HTMLAnchorElement>(".ab-learn-item:not(.ab-learn-gate)")
     expect(tiles).toHaveLength(44)
     expect(tiles.map((t) => t.dataset.item)).toEqual(itemIds("python"))
     expect(tiles[0]?.getAttribute("href")).toBe("#guide/python/PY-1")
@@ -388,8 +388,45 @@ describe("LearnScreen: a subject", () => {
 
   it("puts the items of each region in its own grid", () => {
     show(subject("git"))
-    const counts = all("section.ab-learn-region").map((s) => s.querySelectorAll(".ab-learn-item").length)
-    expect(counts).toEqual([6, 4, 5, 5])
+    const regions = all("section.ab-learn-region")
+    expect(regions.map((s) => s.querySelectorAll(".ab-learn-item:not(.ab-learn-gate)").length)).toEqual([6, 4, 5, 5])
+    expect(regions.map((s) => s.querySelectorAll(".ab-learn-gate").length)).toEqual([1, 1, 1, 1])
+  })
+
+  it("ends the grid of every region with the tile of its gate: its tag, its title, the double edge, locked, a real address", () => {
+    show(subject("git"))
+    const regions = all("section.ab-learn-region")
+    expect(regions).toHaveLength(4)
+    regions.forEach((section, i) => {
+      const gate = section.querySelector<HTMLAnchorElement>(".ab-learn-grid > .ab-learn-gate:last-of-type")
+      expect(gate).not.toBeNull()
+      expect(gate?.dataset.item).toBe(`GTG-${i + 1}`)
+      expect(gate?.dataset.gate).toBe("locked")
+      expect(gate?.dataset.spot).toBe("tilt")
+      expect(gate?.getAttribute("href")).toBe(`#guide/git/GTG-${i + 1}`)
+      expect(gate?.querySelector(".ab-learn-tc")?.textContent).toBe(`GTG-${i + 1}`)
+      expect(gate?.querySelector(".ab-learn-tname")?.textContent?.length ?? 0).toBeGreaterThan(0)
+      expect(gate?.lastElementChild?.className).toBe("ab-learn-spe")
+      expect(gate?.nextElementSibling).toBeNull()
+    })
+  })
+
+  it("says on a locked gate tile why it is locked, and says nothing once the gate is open or passed", () => {
+    show(subject("python"))
+    expect(q('[data-item="PYG-1"] .ab-learn-tline').textContent).toBe("Finish PY-1 to PY-5 first")
+    expect(q('[data-item="PYG-1"]').getAttribute("aria-label")).toMatch(/, locked, Finish PY-1 to PY-5 first$/)
+    expect(all('[data-item="PYG-1"] .ab-learn-tline')).toHaveLength(1)
+    again(subject("python"), { facts: doneFacts(itemIds("python", "python/A")) })
+    expect(q('[data-item="PYG-1"]').dataset.gate).toBe("open")
+    expect(has('[data-item="PYG-1"] .ab-learn-tline')).toBe(false)
+    expect(q('[data-item="PYG-2"] .ab-learn-tline').textContent).toBe("Finish PY-6 to PY-9 first")
+  })
+
+  it("opens the gate when all items of the region are done, and ticks it when it is passed", () => {
+    show(subject("python"), { facts: { items: doneFacts(itemIds("python", "python/A")).items, regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: "2026-11-05" }, "python/B": { startedDay: "2026-11-06", gatePassedDay: null } } } })
+    expect(q('[data-item="PYG-1"]').dataset.gate).toBe("passed")
+    expect(q('[data-item="PYG-1"]').querySelector("svg")).not.toBeNull()
+    expect(q('[data-item="PYG-2"]').dataset.gate).toBe("locked")
   })
 
   it("shows the code of an idea line in a code font, never as raw html", () => {
@@ -404,7 +441,7 @@ describe("LearnScreen: a subject", () => {
   it("makes every item tile a tilting tile that ends with the glow", () => {
     show(subject("numpy"))
     const tiles = all(".ab-learn-item")
-    expect(tiles).toHaveLength(23)
+    expect(tiles).toHaveLength(29)
     for (const tile of tiles) {
       expect(tile.dataset.spot).toBe("tilt")
       expect(tile.lastElementChild?.className).toBe("ab-learn-spe")
@@ -532,6 +569,30 @@ describe("LearnScreen: the item card that the address names", () => {
     show(subject("python"))
     expect(has("[data-marked]")).toBe(false)
     expect(has("[aria-current]")).toBe(false)
+    expect(has("[data-card]")).toBe(false)
+  })
+})
+
+describe("LearnScreen: the gate page that the address names", () => {
+  it("shows the empty gate page for a gate tag, with the title tile, the way back and the arrow to the last item", () => {
+    show(subject("python", "PYG-1"))
+    expect(has("[data-card=PYG-1]")).toBe(true)
+    expect(has(".ab-learn-region")).toBe(false)
+    expect(q(".ab-learn-ctitle .ab-learn-ccode").textContent).toBe("PYG-1")
+    expect(q(".ab-learn-ccrumb").textContent?.endsWith(" \u00b7 gate")).toBe(true)
+    expect(q(".ab-learn-back").getAttribute("href")).toBe("#guide/python")
+    expect(q("a[data-step=prev]").getAttribute("href")).toBe("#guide/python/PY-5")
+    expect(q("[data-step=next]").tagName).toBe("SPAN")
+    expect(has(".ab-learn-cneeds")).toBe(false)
+  })
+
+  it("comes back to the subject from the gate page, and the last item of the region shows the arrow to the gate once it is open", () => {
+    show(subject("python", "PY-5"))
+    expect(q("[data-step=next]").tagName).toBe("SPAN")
+    again(subject("python", "PY-5"), { facts: doneFacts(itemIds("python", "python/A")) })
+    expect(q("a[data-step=next]").getAttribute("href")).toBe("#guide/python/PYG-1")
+    again(subject("python"))
+    expect(has(".ab-learn-region")).toBe(true)
     expect(has("[data-card]")).toBe(false)
   })
 })
@@ -872,12 +933,13 @@ describe("LearnScreen: what is finished", () => {
     const done = itemIds("git", "git/A")
     show(subject("git"), { facts: doneFacts(done) })
     const [first, second] = all("section.ab-learn-region")
-    expect(first?.querySelector(".ab-learn-rcount")?.textContent).toBe("Region finished")
+    expect(first?.querySelector(".ab-learn-rcount")?.textContent).toBe("Region finished \u2726")
     expect(first?.querySelector<HTMLElement>(".ab-learn-rcount")?.dataset.done).toBe("true")
     expect(first?.querySelector<HTMLElement>(".ab-learn-pbr")?.dataset.all).toBe("true")
     expect(first?.querySelector(".ab-learn-pbr i")?.getAttribute("style")).toContain("scaleX(1)")
-    const tiles = Array.from(first?.querySelectorAll<HTMLElement>(".ab-learn-item") ?? [])
+    const tiles = Array.from(first?.querySelectorAll<HTMLElement>(".ab-learn-item:not(.ab-learn-gate)") ?? [])
     expect(tiles).toHaveLength(6)
+    expect(first?.querySelector<HTMLElement>(".ab-learn-gate")?.dataset.gate).toBe("open")
     for (const tile of tiles) {
       expect(tile.dataset.done).toBe("true")
       expect(tile.querySelector(".ab-learn-bdg")).not.toBeNull()
@@ -947,6 +1009,6 @@ describe("LearnScreen: the shape of the page", () => {
     show(HUB)
     for (const tile of all<HTMLAnchorElement>(".ab-learn-subj")) expect(tile.getAttribute("href")).toMatch(/^#guide\/[a-z]+$/)
     again(subject("python"))
-    for (const tile of all<HTMLAnchorElement>(".ab-learn-item")) expect(tile.getAttribute("href")).toMatch(/^#guide\/python\/PY-\d+$/)
+    for (const tile of all<HTMLAnchorElement>(".ab-learn-item")) expect(tile.getAttribute("href")).toMatch(/^#guide\/python\/(PY-\d+|PYG-\d+)$/)
   })
 })

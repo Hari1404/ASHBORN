@@ -4,7 +4,7 @@ import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
 import type { AbilityKind } from "@/data/learn/tier1"
 import { SUBJECT_EFFECT } from "@/lib/learnEffects"
-import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, countUpValue, type CardBlock, type ItemCard } from "@/lib/learnCard"
+import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, countUpValue, type CardBlock, type GateCard, type ItemCard } from "@/lib/learnCard"
 import { prefersReducedMotion } from "@/lib/learnMotion"
 import type { TextPart } from "@/lib/learnView"
 import { guideHash } from "@/lib/screens"
@@ -251,7 +251,7 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
         {card.windows === null ? null : <WindowsNote id={card.id} blocks={card.windows} />}
         <span className="ab-learn-cap ab-learn-pos">{`${card.position} / ${card.total}`}</span>
         <StepLink href={card.prev === null ? null : guideHash(card.subject, card.prev)} label="Previous item" mark={"\u2039"} step="prev" />
-        <StepLink href={card.next === null ? null : guideHash(card.subject, card.next)} label="Next item" mark={"\u203a"} step="next" />
+        <StepLink href={card.next === null || card.nextLocked ? null : guideHash(card.subject, card.next)} label={card.nextIsGate ? (card.nextLocked ? "Gate, locked" : "Gate") : "Next item"} mark={"\u203a"} step="next" />
       </div>
       <div className="ab-learn-cgrid">
         <section className="ab-learn-ctile ab-learn-ctitle" data-size={card.titleSize} data-spot="glow" aria-label="This item">
@@ -421,6 +421,34 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
       <div className="ab-learn-cfoot" style={place(6)}>
         <span className="ab-learn-cap">Time</span>
         <span className="ab-learn-ctime">{card.time}</span>
+      </div>
+    </div>
+  )
+}
+// THE GATE PAGE (Packet 12G1). A gate has its tile in the grid of its region and its own tag (PYG-1). Its page is EMPTY on purpose: it says which gate it is and nothing else, because what a gate page shows is planned later. It uses the same title tile as an item card (class ab-learn-ctitle), so the card opens and closes with the same move.
+export type LearnGatePageProps = { gate: GateCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter }
+
+export function LearnGatePage({ gate, backRef, enter = "open" }: LearnGatePageProps) {
+  return (
+    <div className="ab-learn-page ab-learn-cardpage" data-card={gate.id} data-enter={enter}>
+      <div className="ab-learn-cardbar" style={place(0)}>
+        <a ref={backRef} className="ab-learn-back" href={guideHash(gate.subject)}>
+          {`\u2190 ${gate.subjectName}`}
+        </a>
+        <span className="ab-learn-sp" />
+        <StepLink href={gate.prev === null ? null : guideHash(gate.subject, gate.prev)} label="Previous item" mark={"\u2039"} step="prev" />
+        <StepLink href={null} label="Next item" mark={"\u203a"} step="next" />
+      </div>
+      <div className="ab-learn-cgrid">
+        <section className="ab-learn-ctile ab-learn-ctitle" data-size={gate.titleSize} data-spot="glow" aria-label="This gate">
+          <Ghost value={gate.ghost} play={enter === "open"} />
+          <div className="ab-learn-cscroll">
+            <div className="ab-learn-ccode">{gate.code}</div>
+            <LearnTitle text={gate.title} effect={SUBJECT_EFFECT[gate.subject]} baseMs={enter === "open" ? TITLE_START_MS : 0} still={enter === "step"} />
+            <div className="ab-learn-ccrumb">{gate.crumb}</div>
+          </div>
+          <SpotGlow />
+        </section>
       </div>
     </div>
   )

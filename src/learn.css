@@ -440,6 +440,17 @@
 .ab-learn-item {
   scroll-margin: 72px 0;
 }
+/* The gate is the last tile of the grid of its region (Packet 12G1). It is an item tile with a double edge (the Overview marks a gate with a double edge too). The look follows its state, written as an attribute: locked (not all items done yet) is dimmer, passed is the colour of the subject. */
+.ab-learn-gate {
+  box-shadow: inset 0 0 0 4px #0a0a0a, inset 0 0 0 5px color-mix(in srgb, var(--ab-learn-s) 55%, transparent);
+}
+.ab-learn-gate[data-gate="locked"] .ab-learn-tc,
+.ab-learn-gate[data-gate="locked"] .ab-learn-tname {
+  opacity: 0.6;
+}
+.ab-learn-gate[data-gate="passed"] .ab-learn-tc {
+  color: var(--ab-learn-s);
+}
 .ab-learn-rn {
   display: flex;
   align-items: baseline;

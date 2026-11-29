@@ -9,7 +9,7 @@ import type { SubjectId } from "../data/learn/subjectColours"
 import { SUBJECT_COLOURS } from "../data/learn/subjectColours"
 import type { GuideAddress } from "./screens"
 import { guideHash } from "./screens"
-import { LEARN_INDEX, NO_FACTS, subjectProgress, type LearnFacts, type LearnIndex } from "./learnRules"
+import { LEARN_INDEX, NO_FACTS, gateStatus, subjectProgress, type GateStatus, type LearnFacts, type LearnIndex } from "./learnRules"
 
 // ---- The tiers ----
 // Six tiers. Only Tier 1 has content and is open. The others are closed on purpose: they open "only when you say so".
@@ -135,6 +135,51 @@ export function hubTiles(index: LearnIndex = LEARN_INDEX, facts: LearnFacts = NO
 // ---- The subject view: regions, each with its item tiles ----
 export type ItemTile = { id: string; code: string; title: string; done: boolean }
 
+// ---- The gate tags (Packet 12G1) ----
+// The gate of a region has its own tag: the prefix of the items of the subject, a G, a dash and the place of the region in its subject, from 1 (PYG-1 is the gate of python/A). The tags are worked out from the content and the frozen list FROZEN_GATE_TAGS (src/data/learn/frozenIds.ts) says they never change.
+export type GateTile = { tag: string; title: string; status: GateStatus; reason: string | null; href: string } // reason: why it is locked, null when it is not
+export type GateTags = { byTag: ReadonlyMap<string, string>; byKey: ReadonlyMap<string, string> }
+
+const GATE_TAGS = new WeakMap<LearnIndex, GateTags>()
+
+export function gateTagMap(index: LearnIndex = LEARN_INDEX): GateTags {
+  const cached = GATE_TAGS.get(index)
+  if (cached !== undefined) return cached
+  const byTag = new Map<string, string>()
+  const byKey = new Map<string, string>()
+  for (const at of index.regions.values()) {
+    const first = at.itemIds[0]
+    if (first === undefined) continue
+    const tag = `${first.replace(/-\d+$/, "")}G-${at.order + 1}`
+    byTag.set(tag, at.region.key)
+    byKey.set(at.region.key, tag)
+  }
+  const made: GateTags = { byTag, byKey }
+  GATE_TAGS.set(index, made)
+  return made
+}
+
+// Why a gate is locked, in words: the items still to finish, from the first one that is not done to the last one of the region ("Finish PY-1 to PY-5 first", "Finish PY-5 first"). null when the gate is not locked (open or passed).
+export function gateReason(index: LearnIndex, key: string, facts: LearnFacts = NO_FACTS): string | null {
+  if (gateStatus(index, key, facts) !== "locked") return null
+  const at = index.regions.get(key)
+  if (at === undefined) return null
+  const first = at.itemIds.find((id) => facts.items[id]?.doneDay == null)
+  const last = at.itemIds[at.itemIds.length - 1]
+  if (first === undefined || last === undefined) return null
+  return first === last ? `Finish ${last} first` : `Finish ${first} to ${last} first`
+}
+
+// The place of an item, or of a gate (just after the last item of its region), in the order of the subject. Only used to tell a step forward from a step back.
+export function guideOrder(index: LearnIndex, id: string): number {
+  const item = index.items.get(id)
+  if (item !== undefined) return item.order
+  const key = gateTagMap(index).byTag.get(id)
+  const at = key === undefined ? undefined : index.regions.get(key)
+  const last = at === undefined ? undefined : at.itemIds[at.itemIds.length - 1]
+  return (last === undefined ? 0 : (index.items.get(last)?.order ?? 0)) + 0.5
+}
+
 export type RegionSection = {
   key: string
   letter: string // "A"
@@ -145,8 +190,9 @@ export type RegionSection = {
   total: number
   finished: boolean
   progress: number // 0 to 1
-  count: string // "0 / 5 finished" or "Region finished"
+  count: string // "0 / 5 finished" or "Region finished \u2726"
   items: ItemTile[]
+  gate: GateTile // the tile after the last item
 }
 
 export type SubjectView = {
@@ -176,6 +222,7 @@ export function subjectView(subject: SubjectId, index: LearnIndex = LEARN_INDEX,
     done += regionDone
     total += items.length
     const letter = regionLetter(r.id)
+    const tag = gateTagMap(index).byKey.get(r.key) ?? ""
     return {
       key: r.key,
       letter,
@@ -186,8 +233,15 @@ export function subjectView(subject: SubjectId, index: LearnIndex = LEARN_INDEX,
       total: items.length,
       finished,
       progress: items.length === 0 ? 0 : regionDone / items.length,
-      count: finished ? "Region finished" : `${regionDone} / ${items.length} finished`,
+      count: finished ? "Region finished \u2726" : `${regionDone} / ${items.length} finished`,
       items,
+      gate: {
+        tag: tag,
+        title: plainText(r.task.t),
+        status: gateStatus(index, r.key, facts),
+        reason: gateReason(index, r.key, facts),
+        href: guideHash(s.id, tag),
+      },
     }
   })
   return { id: s.id, code: s.code, name: s.name, colour: SUBJECT_COLOURS[s.id], done, total, regions }
@@ -220,6 +274,10 @@ export function resolveGuideAddress(address: GuideAddress, index: LearnIndex = L
   }
   const id = address.item.toUpperCase()
   const found = index.items.get(id)
+  const gateKey = gateTagMap(index).byTag.get(id)
+  if (found === undefined && gateKey !== undefined && index.regions.get(gateKey)?.subject === subject.id) {
+    return { view: "subject", subject: subject.id, item: id, hash: guideHash(subject.id, id), notice: null }
+  }
   if (found === undefined || found.subject !== subject.id) {
     return {
       view: "subject",

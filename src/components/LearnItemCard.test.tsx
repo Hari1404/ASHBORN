@@ -17,15 +17,16 @@ vi.mock("@/lib/learnMotion", () => ({ prefersReducedMotion: () => motion.reduced
 import { TIER1_SUBJECTS } from "@/data/learn/tier1"
 import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, itemCard, type ItemCard } from "@/lib/learnCard"
 import { SUBJECT_EFFECT } from "@/lib/learnEffects"
+import { LEARN_INDEX, NO_FACTS, type LearnFacts } from "@/lib/learnRules"
 import LearnItemCard, { TITLE_START_MS, type CardEnter } from "./LearnItemCard"
 
 // The item card (Packet 12B2), drawn into jsdom from the real content. What is worked out is tested in learnCard.test.ts; here it is only DRAWN: the places, the two switches, the arrows and the hooks of the motion.
 let root: Root | null = null
 let container: HTMLElement | null = null
 
-function cardOf(id: string): ItemCard {
+function cardOf(id: string, facts: LearnFacts = NO_FACTS): ItemCard {
   const subject = TIER1_SUBJECTS.find((s) => s.regions.some((r) => r.items.some((i) => i.id === id)))
-  const card = subject === undefined ? null : itemCard(subject.id, id)
+  const card = subject === undefined ? null : itemCard(subject.id, id, LEARN_INDEX, facts)
   if (card === null) throw new Error("no card " + id)
   return card
 }
@@ -199,11 +200,28 @@ describe("LearnItemCard: what it draws", () => {
 })
 
 describe("LearnItemCard: the arrows", () => {
-  it("links to the item before and after it, by address", () => {
-    show(cardOf("PY-13"))
-    expect(q("a[data-step=prev]").getAttribute("href")).toBe("#guide/python/PY-12")
-    expect(q("a[data-step=next]").getAttribute("href")).toBe("#guide/python/PY-14")
-    expect(text(".ab-learn-pos")).toBe("13 / 44")
+  it("links to the item before and after it inside its region, by address", () => {
+    show(cardOf("PY-14"))
+    expect(q("a[data-step=prev]").getAttribute("href")).toBe("#guide/python/PY-13")
+    expect(q("a[data-step=next]").getAttribute("href")).toBe("#guide/python/PY-15")
+    expect(q("a[data-step=next]").getAttribute("aria-label")).toBe("Next item")
+    expect(text(".ab-learn-pos")).toBe("14 / 44")
+  })
+
+  it("leads from the last item of a region to its gate once the gate is open, and calls that arrow Gate", () => {
+    const five = ["PY-1", "PY-2", "PY-3", "PY-4", "PY-5"]
+    show(cardOf("PY-5", { items: Object.fromEntries(five.map((id) => [id, { startedDay: "2026-11-01", doneDay: "2026-11-02" }])), regions: {} }))
+    expect(q("a[data-step=next]").getAttribute("href")).toBe("#guide/python/PYG-1")
+    expect(q("a[data-step=next]").getAttribute("aria-label")).toBe("Gate")
+  })
+
+  it("draws the arrow to a locked gate as a greyed mark, not a link, and says it is locked", () => {
+    show(cardOf("PY-5"))
+    const next = q("[data-step=next]")
+    expect(next.tagName).toBe("SPAN")
+    expect(next.getAttribute("aria-disabled")).toBe("true")
+    expect(next.hasAttribute("href")).toBe(false)
+    expect(next.getAttribute("aria-label")).toBe("Gate, locked")
   })
 
   it("draws the arrow that leads nowhere as a disabled mark, not a link", () => {
@@ -213,8 +231,9 @@ describe("LearnItemCard: the arrows", () => {
     expect(prev.getAttribute("aria-disabled")).toBe("true")
     expect(prev.hasAttribute("href")).toBe(false)
     expect(q("[data-step=next]").tagName).toBe("A")
-    show(cardOf("PB-15"))
-    expect(q("[data-step=next]").tagName).toBe("SPAN")
+    show(cardOf("PY-6"))
+    expect(q("[data-step=prev]").tagName).toBe("SPAN")
+    expect(q("[data-step=prev]").hasAttribute("href")).toBe(false)
   })
 
   it("has a way back to the subject", () => {
