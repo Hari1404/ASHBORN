@@ -10,6 +10,9 @@ import { parseServerTimeMs, type TimerRow } from "@/lib/timerMaths"
 // The sessions of one day (the day view, CONNECTIONS.md C61): timerDaySessions reads the saved sessions and the names of their tags straight from the tables timer_sessions and timer_tags (select rights and policies are in supabase/timer_schema.sql; no SQL function, no new SQL), and readDaySessionRows and joinDayTags check what came back.
 
 // The error names that the database functions raise (raise exception 'NAME'). The screen reacts to each of them.
+// Since Packet B1b the list also holds the twelve LEARN_* names: LEARN_WITH_TAG and LEARN_BAD_LABEL come from timer_start
+// (timer_schema.sql), the other ten from the learn functions (learn_schema.sql). The app does not send a learn label yet,
+// so the screen shows the general words for them (problemText) until the packet that does.
 export const DATABASE_ERRORS = [
   "ALREADY_RUNNING",
   "NOT_RUNNING",
@@ -21,6 +24,18 @@ export const DATABASE_ERRORS = [
   "TAG_NAME_TAKEN",
   "TAG_LIMIT",
   "TAG_NOT_FOUND",
+  "LEARN_WITH_TAG",
+  "LEARN_BAD_LABEL",
+  "LEARN_NOT_STARTED",
+  "LEARN_ALREADY_DONE",
+  "LEARN_NOT_FINISHED",
+  "LEARN_GATE_PASSED",
+  "LEARN_GATE_STARTED",
+  "LEARN_BAD_GATE",
+  "LEARN_BAD_ITEM",
+  "LEARN_BAD_REGION",
+  "LEARN_BAD_TZ",
+  "LEARN_SESSION_NOT_FOUND",
 ] as const
 
 export type DatabaseError = (typeof DATABASE_ERRORS)[number]

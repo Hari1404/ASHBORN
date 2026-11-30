@@ -18,7 +18,7 @@ import type { SourceNode } from "../data/learn/sources"
 import { SUBJECT_IDS } from "../data/learn/subjectColours"
 import type { CourseLink, LearnSubject } from "../data/learn/tier1"
 import type { Need } from "../data/learn/needs"
-import { GATE_SHAPE, ITEM_ID_SHAPE, parseWhat } from "./learnLabel"
+import { ITEM_ID_SHAPE, REGION_KEY_SHAPE, gateRegionKey, parseWhat } from "./learnLabel"
 import { findSource, isSourcePath, sourceIsRetired } from "./learnSources"
 
 // The counts of Tier 1 (L-57, the final content).
@@ -82,7 +82,7 @@ export function learnDataProblems(input: LearnDataInput): string[] {
     subject.regions.forEach((region, regionOrder) => {
       const where = `region ${region.key}`
       if (region.key !== `${subject.id}/${region.id}`) out.push(`${where}: the key must be the subject id, a slash and the region id (${subject.id}/${region.id})`)
-      if (!GATE_SHAPE.test(region.key)) out.push(`${where}: the key has the wrong shape`)
+      if (!REGION_KEY_SHAPE.test(region.key)) out.push(`${where}: the key has the wrong shape`)
       if (regionPlace.has(region.key)) out.push(`${where}: the key is used twice`)
       regionPlace.set(region.key, { subject: subject.id, order: regionOrder, itemIds: region.items.map((i) => i.id) })
       if (blank(region.n)) out.push(`${where}: the name is empty`)
@@ -302,7 +302,7 @@ export function usedSourceProblems(used: readonly string[], sources: readonly So
 }
 
 // Every item or gate that a saved session or a saved fact uses must still exist (Q22). `used` holds the learn_what texts
-// ("item:PY-13", "gate:python/D").
+// ("item:PY-13", "gate:PYG-4").
 export function usedWhatProblems(used: readonly string[], subjects: readonly LearnSubject[]): string[] {
   const items = new Set<string>()
   const regions = new Set<string>()
@@ -317,7 +317,10 @@ export function usedWhatProblems(used: readonly string[], subjects: readonly Lea
     const what = parseWhat(text)
     if (what === null) out.push(`a saved session has the label "${text}", which has the wrong shape`)
     else if (what.kind === "item" && !items.has(what.id)) out.push(`a saved session works on the item ${what.id}, which no longer exists`)
-    else if (what.kind === "gate" && !regions.has(`${what.subject}/${what.region}`)) out.push(`a saved session works on the gate ${what.subject}/${what.region}, which no longer exists`)
+    else if (what.kind === "gate") {
+      const key = gateRegionKey(what.tag)
+      if (key === null || !regions.has(key)) out.push(`a saved session works on the gate ${what.tag}, which no longer exists`)
+    }
   }
   return out
 }

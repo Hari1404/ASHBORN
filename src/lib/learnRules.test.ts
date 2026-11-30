@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { ITEM_NEEDS, REGION_NEEDS } from "../data/learn/needs"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
+import type { LearnKind } from "./learnLabel"
 import {
   DEFAULT_PACE_HOURS,
   LEARN_INDEX,
@@ -442,7 +443,8 @@ describe("Done: the soft warning (Q14, B11)", () => {
 })
 
 describe("where the minutes went (10a, 19a): one session, one set of minutes", () => {
-  const s = (what: string | null, via: string | null, seconds: number, review = false): LearnSessionUse => ({ what, via, review, seconds })
+  // A session with a what is a first-pass session unless a test says otherwise; a session with no what has no kind (the database wants it so).
+  const s = (what: string | null, via: string | null, seconds: number, kind: LearnKind | null = what === null ? null : "first", finished: boolean | null = null): LearnSessionUse => ({ what, via, kind, finished, seconds })
 
   it("adds a session to its item, region and subject whatever its source", () => {
     const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-1", "own", 600), s("item:PY-1", "coursera/ibm-python/m1/1.1", 300), s("item:PY-6", null, 100)])
@@ -455,7 +457,7 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
   })
 
   it("adds the time of a gate to the gate, its region and its subject", () => {
-    const t = learnTimeTotals(LEARN_INDEX, [s("gate:python/A", null, 1200), s("item:PY-1", null, 60)])
+    const t = learnTimeTotals(LEARN_INDEX, [s("gate:PYG-1", null, 1200), s("item:PY-1", null, 60)])
     expect(t.byGate).toEqual({ "python/A": 1200 })
     expect(t.byItem).toEqual({ "PY-1": 60 })
     expect(t.byRegion).toEqual({ "python/A": 1260 })
@@ -463,11 +465,37 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
   })
 
   it("keeps review time apart: it is never mixed into the first-pass minutes (B2)", () => {
-    const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-2", null, 400, true), s("gate:python/A", null, 50, true), s("item:PY-2", null, 100)])
+    const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-2", null, 400, "review"), s("gate:PYG-1", null, 50, "review"), s("item:PY-2", null, 100)])
     expect(t.review).toEqual({ "PY-2": 400, "python/A": 50 })
     expect(t.byItem).toEqual({ "PY-2": 100 })
     expect(t.byRegion).toEqual({ "python/A": 100 })
     expect(t.bySubject).toEqual({ python: 100 })
+  })
+
+  it("puts a redo into the same apart number as a review, and counts the minutes of a redo that was only stopped (19o)", () => {
+    const t = learnTimeTotals(LEARN_INDEX, [
+      s("item:PY-2", null, 400, "review"),
+      s("item:PY-2", null, 300, "redo", true),
+      s("item:PY-2", null, 200, "redo", false),
+      s("gate:PYG-1", null, 60, "redo", true),
+      s("item:PY-2", null, 100),
+    ])
+    expect(t.review).toEqual({ "PY-2": 900, "python/A": 60 })
+    expect(t.byItem).toEqual({ "PY-2": 100 })
+    expect(t.byGate).toEqual({})
+    expect(t.byRegion).toEqual({ "python/A": 100 })
+  })
+
+  it("reads a gate by its tag: the tag gives the region, whatever the subject", () => {
+    const t = learnTimeTotals(LEARN_INDEX, [s("gate:PYG-4", null, 100), s("gate:NPG-1", null, 20), s("gate:LAG-3", null, 5)])
+    expect(t.byGate).toEqual({ "python/D": 100, "numpy/NP-A": 20, "la/C": 5 })
+    expect(t.bySubject).toEqual({ python: 100, numpy: 20, la: 5 })
+  })
+
+  it("counts a session whose kind is empty as first pass (a label from before the kinds)", () => {
+    const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-1", null, 30, null)])
+    expect(t.byItem).toEqual({ "PY-1": 30 })
+    expect(t.review).toEqual({})
   })
 
   it("does not count a session that has no item or gate, and a session with no usable seconds", () => {
@@ -476,9 +504,15 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
   })
 
   it("puts the seconds of a label that is not in the content under unmatched, so none is lost", () => {
-    const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-999", null, 60), s("nonsense", null, 30), s("gate:python/Z", null, 20), s("item:PY-1", null, 10)])
+    const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-999", null, 60), s("nonsense", null, 30), s("gate:ZZG-1", null, 20), s("item:PY-1", null, 10)])
     expect(t.unmatched).toBe(110)
     expect(t.byItem).toEqual({ "PY-1": 10 })
+  })
+
+  it("puts the seconds of a gate written the old way (the region key) under unmatched: the database refuses that label", () => {
+    const t = learnTimeTotals(LEARN_INDEX, [s("gate:python/A", null, 40), s("gate:PYG-12", null, 7)])
+    expect(t.unmatched).toBe(47)
+    expect(t.byGate).toEqual({})
   })
 
   it("adds up the subjects apart", () => {
@@ -492,7 +526,7 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
       s(null, "coursera/ibm-python", 50),
       s(null, "coursera/ibm-python-extra", 30),
       s("item:PY-2", null, 70),
-      s("item:PY-2", "coursera/ibm-python/m4", 40, true),
+      s("item:PY-2", "coursera/ibm-python/m4", 40, "review"),
     ]
     expect(sourceSeconds(sessions, "coursera/ibm-python")).toBe(190)
     expect(sourceSeconds(sessions, "coursera/ibm-python/m1")).toBe(100)

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import dayScoreSql from "../../supabase/day_score.sql?raw"
 import schemaSql from "../../supabase/timer_schema.sql?raw"
+import learnSql from "../../supabase/learn_schema.sql?raw"
 import dayScoreDecisions from "../../DECISIONS_DAY_SCORE.md?raw"
 import tagsDecisions from "../../DECISIONS_TAGS.md?raw"
 
@@ -116,8 +117,20 @@ afterEach(() => {
 })
 
 describe("the error names", () => {
-  it("are the ten names the database functions raise", () => {
-    expect([...DATABASE_ERRORS]).toEqual(["ALREADY_RUNNING", "NOT_RUNNING", "NOT_PAUSED", "DAY_ENDED", "BAD_TIMEZONE", "NOT_SIGNED_IN", "BAD_TAG_NAME", "TAG_NAME_TAKEN", "TAG_LIMIT", "TAG_NOT_FOUND"])
+  it("are the 22 names the database functions raise: the ten of the timer and the tags, then the twelve LEARN_ names (Packet B1b)", () => {
+    expect([...DATABASE_ERRORS]).toEqual([
+      "ALREADY_RUNNING", "NOT_RUNNING", "NOT_PAUSED", "DAY_ENDED", "BAD_TIMEZONE", "NOT_SIGNED_IN", "BAD_TAG_NAME", "TAG_NAME_TAKEN", "TAG_LIMIT", "TAG_NOT_FOUND",
+      "LEARN_WITH_TAG", "LEARN_BAD_LABEL", "LEARN_NOT_STARTED", "LEARN_ALREADY_DONE", "LEARN_NOT_FINISHED", "LEARN_GATE_PASSED", "LEARN_GATE_STARTED",
+      "LEARN_BAD_GATE", "LEARN_BAD_ITEM", "LEARN_BAD_REGION", "LEARN_BAD_TZ", "LEARN_SESSION_NOT_FOUND",
+    ])
+  })
+
+  it("finds a LEARN_ name in the message of a database error, and keeps the older names working", () => {
+    expect(classifyError({ message: "LEARN_NOT_FINISHED" }, true)).toBe("LEARN_NOT_FINISHED")
+    expect(classifyError({ message: "LEARN_GATE_PASSED" }, true)).toBe("LEARN_GATE_PASSED")
+    expect(classifyError({ message: "LEARN_BAD_LABEL" }, true)).toBe("LEARN_BAD_LABEL")
+    expect(classifyError({ message: "ALREADY_RUNNING" }, true)).toBe("ALREADY_RUNNING")
+    expect(classifyError({ message: "NOT_RUNNING" }, true)).toBe("NOT_RUNNING")
   })
 
   it("a TimerError carries its kind, and its message starts with the kind", () => {
@@ -480,15 +493,17 @@ describe("the calls to the database", () => {
   })
 })
 
-describe("the SQL file says what the app expects (the text of supabase/timer_schema.sql is read)", () => {
-  it("raises every error name of DATABASE_ERRORS, and no other name (except the two learn names of timer_start that the app does not read yet)", () => {
-    // Packet B1: timer_start raises LEARN_WITH_TAG and LEARN_BAD_LABEL itself; the other learn errors come from learn_check_label (learn_schema.sql).
-    // The current app never sends a learn label, so it cannot meet them yet. The packet that sends one (the timer picker) moves these names into DATABASE_ERRORS and deletes this list.
-    const LEARN_NAMES_THE_APP_DOES_NOT_READ_YET = ["LEARN_BAD_LABEL", "LEARN_WITH_TAG"]
-    const all = new Set([...schemaSql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))
-    for (const name of LEARN_NAMES_THE_APP_DOES_NOT_READ_YET) expect(all.has(name)).toBe(true)
-    const raised = new Set([...all].filter((name) => !LEARN_NAMES_THE_APP_DOES_NOT_READ_YET.includes(name)))
-    expect([...raised].sort()).toEqual([...DATABASE_ERRORS].sort())
+describe("the SQL files say what the app expects (the text of supabase/timer_schema.sql and supabase/learn_schema.sql is read)", () => {
+  it("raises every error name of DATABASE_ERRORS, and no other name", () => {
+    // Packet B1b: the twelve LEARN_ names are in DATABASE_ERRORS. LEARN_WITH_TAG and LEARN_BAD_LABEL come from timer_start (timer_schema.sql);
+    // the learn functions and learn_check_label (learn_schema.sql) raise the others. The two files together raise exactly the list.
+    const raisedIn = (sql: string) => new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))
+    const timerNames = raisedIn(schemaSql)
+    const learnNames = raisedIn(learnSql)
+    expect(timerNames.has("LEARN_WITH_TAG")).toBe(true)
+    expect(timerNames.has("LEARN_BAD_LABEL")).toBe(true)
+    const all = new Set([...timerNames, ...learnNames])
+    expect([...all].sort()).toEqual([...DATABASE_ERRORS].sort())
   })
 
   it("has the eleven functions the app calls, with the argument names the app sends", () => {

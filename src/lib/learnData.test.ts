@@ -421,14 +421,16 @@ describe("the saved sessions: what they use must still exist (Q22, B5)", () => {
   })
 
   it("accepts an item and a gate that are in the content", () => {
-    expect(usedWhatProblems(["item:PY-13", "gate:python/D", "item:GT-20", "gate:numpy/NP-F"], TIER1_SUBJECTS)).toEqual([])
+    expect(usedWhatProblems(["item:PY-13", "gate:PYG-4", "item:GT-20", "gate:NPG-6"], TIER1_SUBJECTS)).toEqual([])
   })
 
   it("says so when an item or a gate is gone or has a bad shape", () => {
-    const problems = usedWhatProblems(["item:PY-99", "gate:python/Z", "item:py13", "PY-13"], TIER1_SUBJECTS)
+    const problems = usedWhatProblems(["item:PY-99", "gate:PYG-12", "item:py13", "PY-13", "gate:python/D"], TIER1_SUBJECTS)
     expectProblem(problems, "works on the item PY-99, which no longer exists")
-    expectProblem(problems, "works on the gate python/Z, which no longer exists")
+    expectProblem(problems, "works on the gate PYG-12, which no longer exists")
     expectProblem(problems, 'the label "item:py13", which has the wrong shape')
     expectProblem(problems, 'the label "PY-13", which has the wrong shape')
+    // The old way of writing a gate (the region key) is a bad label now: the database refuses it too.
+    expectProblem(problems, 'the label "gate:python/D", which has the wrong shape')
   })
 })

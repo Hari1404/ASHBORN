@@ -17,7 +17,7 @@ import type { SubjectId } from "../data/learn/subjectColours"
 import type { LearnItem, LearnRegion, LearnSubject } from "../data/learn/tier1"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
 import { ITEM_NEEDS, REGION_NEEDS, type Need } from "../data/learn/needs"
-import { parseWhat } from "./learnLabel"
+import { gateRegionKey, parseWhat, type LearnKind } from "./learnLabel"
 
 // ---- The placeholders (DECISIONS_LEARN.md Q15, Q16, Q14). Every number here is a PLACEHOLDER: safe to tune. ----
 export type MinuteRange = { low: number; high: number }
@@ -298,16 +298,19 @@ export function doneWarning(firstPassSeconds: number, kind: "item" | "gate"): { 
 }
 
 // ---- Time: where the minutes went (10a, 19a) ----
-// One session, one set of minutes. The label decides how they are read (19a): what is "item:PY-13",
-// "gate:python/D" or null; via is a source path or null; a review session is counted apart (B2).
-export type LearnSessionUse = { what: string | null; via: string | null; review: boolean; seconds: number }
+// One session, one set of minutes. The label decides how they are read (19a, 19o): what is "item:PY-13",
+// "gate:PYG-4" or null; via is a source path or null; kind is first, review, redo or null (null exactly when what is null).
+// A review or a redo is counted apart, in one "again" number (B2, 19o). finished is the saved fact of a redo that ended as
+// Finished (true) or as Stopped (false); it is null for every other kind. The minutes of a stopped redo count like any minutes,
+// so learnTimeTotals does not read finished: the best time of a redo (a later packet) does.
+export type LearnSessionUse = { what: string | null; via: string | null; kind: LearnKind | null; finished: boolean | null; seconds: number }
 
 export type LearnTimeTotals = {
   byItem: Record<string, number> // first-pass seconds on an item, whatever the source
   byGate: Record<string, number> // first-pass seconds on a gate, by region key
   byRegion: Record<string, number> // its items and its gate, by region key
   bySubject: Record<string, number> // all its regions
-  review: Record<string, number> // review seconds, by item id or region key; never mixed into the rest
+  review: Record<string, number> // the "again" seconds (kind review or redo), by item id or region key; never mixed into the rest
   unmatched: number // seconds of a label whose item or gate is not in the content
 }
 
@@ -334,14 +337,15 @@ export function learnTimeTotals(index: LearnIndex, sessions: readonly LearnSessi
       regionKey = at.regionKey
       ownKey = what.id
     } else {
-      regionKey = `${what.subject}/${what.region}`
-      if (!index.regions.has(regionKey)) {
+      const key = gateRegionKey(what.tag)
+      if (key === null || !index.regions.has(key)) {
         t.unmatched += s.seconds
         continue
       }
+      regionKey = key
       ownKey = regionKey
     }
-    if (s.review) {
+    if (s.kind === "review" || s.kind === "redo") {
       add(t.review, ownKey, s.seconds)
       continue
     }
