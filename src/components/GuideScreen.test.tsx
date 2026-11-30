@@ -37,13 +37,47 @@ vi.mock("@/components/TvScreen", async () => {
   }
   return { TvScreen }
 })
-const learn = vi.hoisted(() => ({ fail: false, onProve: null as (() => void) | null }))
+// The Learn state hook (Packet B2) is replaced too: GuideScreen only has to mount it ONCE and hand its answer on (useLearnState.test.ts has its own tests). Without this a laptop with a real .env would start a real read of the database in every test of this file.
+const learnState = vi.hoisted(() => ({ controls: { loaded: true, note: "fake controls" }, mounts: 0, unmounts: 0 }))
+vi.mock("@/lib/useLearnState", async () => {
+  const { useEffect } = await import("react")
+  return {
+    useLearnState: () => {
+      useEffect(() => {
+        learnState.mounts += 1
+        return () => {
+          learnState.unmounts += 1
+        }
+      }, [])
+      return learnState.controls
+    },
+  }
+})
+// The logged-time hook (Packet B2, chunk 4) is replaced for the same reason: a real .env would start a real read of learn_time_use from these tests.
+const timeUse = vi.hoisted(() => ({ value: { sessions: null, reload: async () => {} } as unknown, mounts: 0, unmounts: 0 }))
+vi.mock("@/lib/useLearnTimeUse", async () => {
+  const { useEffect } = await import("react")
+  return {
+    useLearnTimeUse: () => {
+      useEffect(() => {
+        timeUse.mounts += 1
+        return () => {
+          timeUse.unmounts += 1
+        }
+      }, [])
+      return timeUse.value
+    },
+  }
+})
+const learn = vi.hoisted(() => ({ fail: false, onProve: null as (() => void) | null, received: null as unknown, receivedTime: null as unknown }))
 vi.mock("@/components/LearnScreen", async () => {
   const { createElement: h } = await import("react")
   return {
-    default: (p: { address: { subject: string | null; item: string | null }; onProve: () => void; proving?: boolean }) => {
+    default: (p: { address: { subject: string | null; item: string | null }; onProve: () => void; proving?: boolean; learn?: unknown; timeUse?: unknown }) => {
       if (learn.fail) throw new Error("the Learn screen broke")
       learn.onProve = p.onProve
+      learn.received = p.learn
+      learn.receivedTime = p.timeUse
       return h(
         "main",
         { id: "learn-stub", "data-subject": p.address.subject ?? "", "data-item": p.address.item ?? "", "data-proving": String(p.proving) },
@@ -98,6 +132,12 @@ beforeEach(() => {
   tv.on = []
   learn.fail = false
   learn.onProve = null
+  learn.received = null
+  learn.receivedTime = null
+  learnState.mounts = 0
+  learnState.unmounts = 0
+  timeUse.mounts = 0
+  timeUse.unmounts = 0
 })
 
 afterEach(() => {
@@ -119,6 +159,8 @@ describe("GuideScreen: the picture while the Learn screen arrives", () => {
     expect(note.getAttribute("role")).toBe("status")
     expect(note.closest("#tv-stub")).not.toBeNull()
     expect(has("#learn-stub")).toBe(false)
+    expect(learnState.mounts).toBe(1) // the Learn state is read when the Guide opens, not when the Learn screen arrives
+    expect(timeUse.mounts).toBe(1) // and so is the logged time
     await load()
     expect(has("#learn-stub")).toBe(true)
     expect(has(".ab-guide-note")).toBe(false)
@@ -164,6 +206,72 @@ describe("GuideScreen: the address", () => {
       window.dispatchEvent(new Event("hashchange"))
     })
     expect(q("#learn-stub").getAttribute("data-subject")).toBe("")
+  })
+})
+
+describe("GuideScreen: the Learn state", () => {
+  it("mounts the Learn state once when the Guide opens (it stays mounted while the Learn screen is drawn)", async () => {
+    show("#guide")
+    expect(learnState.mounts).toBe(1) // the lazy Learn screen may already have arrived in this file: "before it has arrived" is pinned in the first test of the file
+    await load()
+    expect(learnState.mounts).toBe(1)
+    expect(learnState.unmounts).toBe(0)
+  })
+
+  it("hands the answer of the Learn state to the Learn screen, as it is", async () => {
+    show("#guide/python/PY-14")
+    await load()
+    expect(learn.received).toBe(learnState.controls)
+  })
+
+  it("keeps the same Learn state (no second mount, nothing read again) when the address changes, and drops it when the Guide goes away", async () => {
+    show("#guide")
+    await load()
+    act(() => {
+      window.location.hash = "#guide/python/PY-1"
+      window.dispatchEvent(new Event("hashchange"))
+    })
+    expect(q("#learn-stub").getAttribute("data-item")).toBe("PY-1")
+    expect(learn.received).toBe(learnState.controls)
+    expect(learnState.mounts).toBe(1)
+    expect(learnState.unmounts).toBe(0)
+    act(() => root?.unmount())
+    root = null
+    expect(learnState.unmounts).toBe(1)
+  })
+})
+
+describe("GuideScreen: the logged time", () => {
+  it("mounts the logged time once when the Guide opens (it stays mounted while the Learn screen is drawn)", async () => {
+    show("#guide")
+    expect(timeUse.mounts).toBe(1)
+    await load()
+    expect(timeUse.mounts).toBe(1)
+    expect(timeUse.unmounts).toBe(0)
+  })
+
+  it("hands the logged time to the Learn screen, as it is, apart from the Learn state (a failed read of the minutes must not hide the facts)", async () => {
+    show("#guide/python/PY-14")
+    await load()
+    expect(learn.receivedTime).toBe(timeUse.value)
+    expect(learn.received).toBe(learnState.controls)
+    expect(learn.receivedTime).not.toBe(learn.received)
+  })
+
+  it("keeps the same logged time (no second mount) when the address changes, and drops it when the Guide goes away", async () => {
+    show("#guide")
+    await load()
+    act(() => {
+      window.location.hash = "#guide/python/PY-1"
+      window.dispatchEvent(new Event("hashchange"))
+    })
+    expect(q("#learn-stub").getAttribute("data-item")).toBe("PY-1")
+    expect(learn.receivedTime).toBe(timeUse.value)
+    expect(timeUse.mounts).toBe(1)
+    expect(timeUse.unmounts).toBe(0)
+    act(() => root?.unmount())
+    root = null
+    expect(timeUse.unmounts).toBe(1)
   })
 })
 

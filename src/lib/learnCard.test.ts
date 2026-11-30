@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
-import { CARD_NO_NEEDS, CARD_NO_TIME, COUNT_UP_MS, countUpValue, gateCard, itemCard, needChips, stepBlocks, textBlocks, titleSize, type CardBlock } from "./learnCard"
+import { CARD_NO_NEEDS, CARD_NO_TIME, COUNT_UP_MS, countUpValue, gateCard, itemCard, needChips, sourceBlend, stepBlocks, textBlocks, timeLine, titleSize, type CardBlock } from "./learnCard"
 import { LEARN_INDEX, SEED_ITEM_MINUTES } from "./learnRules"
 import { gateTagMap } from "./learnView"
 
@@ -227,8 +227,11 @@ describe("itemCard: one item", () => {
     expect(card?.answer.map((b) => b.kind)).toEqual(["p"])
   })
 
-  it("says no time is logged, with the seed range as a placeholder", () => {
-    expect(itemCard("python", "PY-13")?.time).toBe(`${CARD_NO_TIME} \u00b7 about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`)
+  it("says only the seed range (a placeholder) when nothing is known about the time: \"No time logged\" is not said without a read", () => {
+    const card = itemCard("python", "PY-13")
+    expect(card?.time).toBe(`about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`)
+    expect(card?.time).not.toContain(CARD_NO_TIME)
+    expect(card?.time).toBe(timeLine(null))
   })
 
   it("carries the longer explanation, with the idea of the region first, or none when the item has no brief", () => {
@@ -256,5 +259,61 @@ describe("itemCard: one item", () => {
       expect(card?.ghost, item.id).toMatch(/^\d+$/)
       expect(card?.brief, item.id).not.toBeNull()
     }
+  })
+})
+
+describe("timeLine: the time line of the card", () => {
+  const range = `about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`
+
+  it("a time that is not known (null) is the range alone", () => {
+    expect(timeLine(null)).toBe(range)
+  })
+  it("0 is a time that was read: it says so, in front of the range", () => {
+    expect(timeLine(0)).toBe(`${CARD_NO_TIME} \u00b7 ${range}`)
+    expect(timeLine(0)).not.toBe(timeLine(null))
+  })
+  it("a little time and whole minutes are said in front of the range", () => {
+    expect(timeLine(40)).toBe(`Under 1 min logged \u00b7 ${range}`)
+    expect(timeLine(42 * 60 + 30)).toBe(`42 min logged \u00b7 ${range}`)
+  })
+  it("CARD_NO_TIME is the words of the soft warning for nothing logged", () => {
+    expect(CARD_NO_TIME).toBe("No time logged")
+  })
+})
+
+describe("sourceBlend: the bar under the time line (19q)", () => {
+  it("says nothing when the time is not known or nothing is logged", () => {
+    expect(sourceBlend(null)).toBeNull()
+    expect(sourceBlend({ coursera: 0, own: 0, other: 0 })).toBeNull()
+    expect(sourceBlend({ coursera: Number.NaN, own: 0, other: 0 })).toBeNull()
+  })
+
+  it("is all subject colour for own work only (no Coursera share)", () => {
+    expect(sourceBlend({ coursera: 0, own: 600, other: 0 })).toEqual({ kind: "own", coursera: 0, label: "own 10 min" })
+  })
+
+  it("is all Coursera for Coursera only", () => {
+    expect(sourceBlend({ coursera: 3600, own: 0, other: 0 })).toEqual({ kind: "coursera", coursera: 100, label: "Coursera 60 min" })
+  })
+
+  it("is a mix with the Coursera share in whole percent: 60 of 100 minutes is 60", () => {
+    expect(sourceBlend({ coursera: 36 * 60, own: 24 * 60, other: 0 })).toEqual({ kind: "mix", coursera: 60, label: "Coursera 36 min \u00b7 own 24 min" })
+  })
+
+  it("never lets a mix look pure: a tiny share stays between 1 and 99", () => {
+    expect(sourceBlend({ coursera: 1, own: 100000, other: 0 })?.coursera).toBe(1)
+    expect(sourceBlend({ coursera: 100000, own: 1, other: 0 })?.coursera).toBe(99)
+  })
+
+  it("counts another named source with the subject colour but says it apart", () => {
+    const b = sourceBlend({ coursera: 600, own: 0, other: 300 })
+    expect(b?.kind).toBe("mix")
+    expect(b?.coursera).toBe(67)
+    expect(b?.label).toBe("Coursera 10 min \u00b7 other source 5 min")
+    expect(sourceBlend({ coursera: 0, own: 0, other: 300 })?.kind).toBe("own")
+  })
+
+  it("says under 1 min for seconds below a minute", () => {
+    expect(sourceBlend({ coursera: 0, own: 20, other: 0 })?.label).toBe("own under 1 min")
   })
 })

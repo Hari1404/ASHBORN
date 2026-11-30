@@ -305,17 +305,27 @@ export function doneWarning(firstPassSeconds: number, kind: "item" | "gate"): { 
 // so learnTimeTotals does not read finished: the best time of a redo (a later packet) does.
 export type LearnSessionUse = { what: string | null; via: string | null; kind: LearnKind | null; finished: boolean | null; seconds: number }
 
+// Where the seconds of an item came from: Coursera, own work, or another named source. No source at all (null) counts as own work.
+export type SourceSplit = { coursera: number; own: number; other: number }
+
+export function sourceKind(via: string | null): keyof SourceSplit {
+  if (via === null || via === "own" || via.startsWith("own/")) return "own"
+  if (via === "coursera" || via.startsWith("coursera/")) return "coursera"
+  return "other"
+}
+
 export type LearnTimeTotals = {
   byItem: Record<string, number> // first-pass seconds on an item, whatever the source
   byGate: Record<string, number> // first-pass seconds on a gate, by region key
   byRegion: Record<string, number> // its items and its gate, by region key
   bySubject: Record<string, number> // all its regions
   review: Record<string, number> // the "again" seconds (kind review or redo), by item id or region key; never mixed into the rest
+  bySource: Record<string, SourceSplit> // first-pass seconds on an item split by where it was learned from (the same seconds as byItem, only split)
   unmatched: number // seconds of a label whose item or gate is not in the content
 }
 
 export function learnTimeTotals(index: LearnIndex, sessions: readonly LearnSessionUse[]): LearnTimeTotals {
-  const t: LearnTimeTotals = { byItem: {}, byGate: {}, byRegion: {}, bySubject: {}, review: {}, unmatched: 0 }
+  const t: LearnTimeTotals = { byItem: {}, byGate: {}, byRegion: {}, bySubject: {}, review: {}, bySource: {}, unmatched: 0 }
   const add = (map: Record<string, number>, key: string, seconds: number) => {
     map[key] = (map[key] ?? 0) + seconds
   }
@@ -350,6 +360,10 @@ export function learnTimeTotals(index: LearnIndex, sessions: readonly LearnSessi
       continue
     }
     add(what.kind === "item" ? t.byItem : t.byGate, ownKey, s.seconds)
+    if (what.kind === "item") {
+      const split = (t.bySource[ownKey] ??= { coursera: 0, own: 0, other: 0 })
+      split[sourceKind(s.via)] += s.seconds
+    }
     add(t.byRegion, regionKey, s.seconds)
     add(t.bySubject, regionOf(index, regionKey).subject, s.seconds)
   }

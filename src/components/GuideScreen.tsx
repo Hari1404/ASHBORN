@@ -1,6 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { TvScreen, type TvHandle } from "@/components/TvScreen"
 import { useGuideAddress } from "@/lib/screens"
+import { useLearnState } from "@/lib/useLearnState"
+import { useLearnTimeUse } from "@/lib/useLearnTimeUse"
 import { TV_BLACK_HOLD_MS, TV_OFF_MS, TV_ON_MS } from "@/lib/tvKeyframes"
 
 // AB:GUIDE.SCREEN:START
@@ -40,6 +42,8 @@ function keyboardElement(): HTMLElement | null {
 
 export default function GuideScreen() {
   const address = useGuideAddress()
+  const learn = useLearnState() // read once when the Guide opens (before the Learn screen has arrived), shared by every card
+  const timeUse = useLearnTimeUse() // the logged time, read apart from the state (a failed read of the minutes must not hide the facts), shared by every card
   const tv = useRef<TvHandle>(null)
   const busy = useRef(false) // DECISIONS_LEARN.md 18c point 10: a press during the trip does nothing
   const alive = useRef(true)
@@ -101,7 +105,7 @@ export default function GuideScreen() {
             </p>
           }
         >
-          <LearnScreen address={address} onProve={() => void prove()} proving={proving} />
+          <LearnScreen address={address} onProve={() => void prove()} proving={proving} learn={learn} timeUse={timeUse} />
         </Suspense>
       </LearnGuard>
     </TvScreen>

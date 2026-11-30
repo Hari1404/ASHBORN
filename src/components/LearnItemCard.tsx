@@ -1,18 +1,23 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { Bug, Crosshair, Eye, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
+import LearnStartButton from "@/components/LearnStartButton"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
 import type { AbilityKind } from "@/data/learn/tier1"
 import { SUBJECT_EFFECT } from "@/lib/learnEffects"
-import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, countUpValue, type CardBlock, type GateCard, type ItemCard } from "@/lib/learnCard"
+import type { SourceSplit } from "@/lib/learnRules"
+import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, countUpValue, sourceBlend, timeLine, type CardBlock, type GateCard, type ItemCard } from "@/lib/learnCard"
 import { prefersReducedMotion } from "@/lib/learnMotion"
+import { ANSWER_WAIT_MS, answerLock, answerLockText, endGate, type AnswerLock, type ButtonAction, type ButtonMode, type EndGate } from "@/lib/learnStart"
 import type { TextPart } from "@/lib/learnView"
 import { guideHash } from "@/lib/screens"
+import type { LearnWriteResult } from "@/lib/useLearnState"
+import { useLearnFinish } from "@/lib/useLearnFinish"
 
 // AB:LEARN.CARD-VIEW:START
 // The item card of the Learn screen (Packet 12B2, DECISIONS_LEARN.md 19d and 19j, the layout page ASHBORN_Learn_item_card_layout_CP9.html for the places of the tiles, the preview page ASHBORN_Learn_subjects_item_card.html for the motion): the way back and the arrows, the title, what you will learn
 // (with the (i) button for the longer explanation), what you should be able to do, where to learn it, the check with its answer hidden until opened, the Windows note when there is one (not a tile: a red ! button in the bar that opens a small card, DECISIONS_LEARN.md 19l), and the time line.
-// Read only: there is no Start and no Done yet (Packet 12D). Everything is drawn from the ItemCard that src/lib/learnCard.ts returns; text is drawn as React text, never as raw HTML.
+// Read only unless the Learn screen hands it `learn` (Packet B2: the Start / End button in the foot, LearnStartButton.tsx, and the lock on the answer); without it there is no Start and no Done. Everything is drawn from the ItemCard that src/lib/learnCard.ts returns; text is drawn as React text, never as raw HTML.
 // The state of the card is three switches: whether the answer is open, whether the longer explanation is open, and whether either was ever touched (data-touched: only then does a swap play its little blur, so the first picture does not animate twice). The screen gives the card a new key for each item, so all start closed. The Windows note keeps its own switch inside WindowsNote (closed, shown by the mouse, or kept open by a click).
 // THE MOTION (19j). The page says how it arrives with data-enter: "open" (the card was opened from a tile, or from an address: the title letters start 300 ms late so the shared-element move of src/lib/learnTransition.ts can land first, the ghost number counts up, the tiles come in one after the other) or "step" (a person stepped from one item to the next with the arrows: a thing done again and again, so the title is still, the number does not count and the tiles come in quickly).
 // Every tile that comes in carries its place in --ab-learn-n (the bar is 0, the foot is the last); the css turns the place into a delay. The five tiles and the title tile carry data-spot="glow" and end with SpotGlow (CONNECTIONS.md C76). With less motion nothing moves (the css and prefersReducedMotion agree, C76).
@@ -226,15 +231,51 @@ function WindowsNote({ id, blocks }: { id: string; blocks: readonly CardBlock[] 
   )
 }
 
-export type LearnItemCardProps = { card: ItemCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter }
+// What the card needs to START, END and UNDO the item (Packet B2, chunk 4): worked out by the Learn screen from the state of the database (useLearnState). Without it (null or not given) the card is
+// the read-only card of Packet 12B2: no button, no lock on the answer.
+export type CardLearn = {
+  mode: ButtonMode // learnStart.buttonMode(itemStatus)
+  startedAtMs: number | null // the SERVER's time of the Start of this item, or null (not started)
+  source?: SourceSplit | null // the first-pass time of the item split by source (Coursera, own, other), or null when the time is not known: the blend bar under the time line
+  firstPassSeconds: number | null // the first-pass time of the item when it is KNOWN (the time line and the soft warning before End); null when it is not (not read yet, or the read failed): the time line says the range alone and End never warns
+  ready: boolean // the first read of the database has worked; before that nothing can be started
+  problem: string | null // the plain words of a read that failed, or null
+  serverNowMs: () => number | null // the server's clock now (the answer lock runs on it, never on the phone's clock)
+  onAction: (action: ButtonAction) => Promise<LearnWriteResult> // Start, End and Undo: the Learn screen sends them to the database
+}
 
-export default function LearnItemCard({ card, backRef, enter = "open" }: LearnItemCardProps) {
+export type LearnItemCardProps = { card: ItemCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter; learn?: CardLearn | null }
+
+const OPEN_LOCK: AnswerLock = { kind: "open" }
+
+export default function LearnItemCard({ card, backRef, enter = "open", learn = null }: LearnItemCardProps) {
   const [revealed, setRevealed] = useState(false)
+  // THE ANSWER LOCK (learnStart.ts, PLAN pick 4): while the item is started and not done the answer opens ANSWER_WAIT_MS after the server's time of Start, and End needs the answer opened once in THIS view
+  // (seenRef; the card is made new for every item, so it starts false). The seconds are never counted: every second the card only asks the server clock again (serverNowMs) and draws what is left.
+  const seenRef = useRef(false)
+  const [, setTick] = useState(0)
+  const lock: AnswerLock = learn === null ? OPEN_LOCK : answerLock(learn.mode, learn.startedAtMs, learn.serverNowMs())
+  const waiting = lock.kind === "waiting"
+  useEffect(() => {
+    if (!waiting) return undefined
+    const timer = window.setInterval(() => setTick((n) => n + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [waiting])
+  const answerLocked = lock.kind !== "open" && !revealed // a button that closes the answer is never locked
+  const lockText = answerLocked ? answerLockText(lock) : null
+  const waitDone = lock.kind === "waiting" ? Math.min(1, Math.max(0, 1 - lock.remainingMs / ANSWER_WAIT_MS)) : 0
+  const getEndGate = (): EndGate =>
+    learn === null ? { allowed: true } : endGate(answerLock(learn.mode, learn.startedAtMs, learn.serverNowMs()), seenRef.current)
+  // THE FINISH (learnFinish.ts, useLearnFinish.ts, PLAN pick 7): the lasting look of a finished item is css on data-fin; the stamp, the sweep, the sparks and the ring are played once, when an End is answered with ok.
+  const { titleRef, stampRef, sweepRef, wellRef, layerRef, wrap: watchWrite } = useLearnFinish(learn === null ? null : learn.mode)
+  const blend = learn === null ? null : sourceBlend(learn.source ?? null)
+  const finished = learn !== null && learn.mode === "finished"
   const [briefOpen, setBriefOpen] = useState(false)
   const [touched, setTouched] = useState(false)
   const brief = card.brief
   const toggleAnswer = (): void => {
     setTouched(true)
+    if (!revealed) seenRef.current = true
     setRevealed((on) => !on)
   }
   const toggleBrief = (): void => {
@@ -251,11 +292,31 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
         {card.windows === null ? null : <WindowsNote id={card.id} blocks={card.windows} />}
         <span className="ab-learn-cap ab-learn-pos">{`${card.position} / ${card.total}`}</span>
         <StepLink href={card.prev === null ? null : guideHash(card.subject, card.prev)} label="Previous item" mark={"\u2039"} step="prev" />
-        <StepLink href={card.next === null || card.nextLocked ? null : guideHash(card.subject, card.next)} label={card.nextIsGate ? (card.nextLocked ? "Gate, locked" : "Gate") : "Next item"} mark={"\u203a"} step="next" />
+        <StepLink
+          href={card.next === null || card.nextLocked ? null : guideHash(card.subject, card.next)}
+          label={card.nextIsGate ? (card.nextLocked ? "Gate, locked" : "Gate") : "Next item"}
+          mark={"\u203a"}
+          step="next"
+        />
       </div>
       <div className="ab-learn-cgrid">
-        <section className="ab-learn-ctile ab-learn-ctitle" data-size={card.titleSize} data-spot="glow" aria-label="This item">
+        <section
+          ref={titleRef}
+          className="ab-learn-ctile ab-learn-ctitle"
+          data-size={card.titleSize}
+          data-fin={finished ? "true" : undefined}
+          data-spot="glow"
+          aria-label="This item"
+        >
           <Ghost value={card.ghost} play={enter === "open"} />
+          {learn === null ? null : (
+            <>
+              <span ref={sweepRef} className="ab-learn-cfinsweep" aria-hidden="true" />
+              <span ref={stampRef} className="ab-learn-cstamp" aria-hidden="true">
+                Finished
+              </span>
+            </>
+          )}
           <div className="ab-learn-cscroll">
             <div className="ab-learn-ccode">{card.code}</div>
             <LearnTitle text={card.title} effect={SUBJECT_EFFECT[card.subject]} baseMs={enter === "open" ? TITLE_START_MS : 0} still={enter === "step"} />
@@ -280,7 +341,13 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
           <SpotGlow />
         </section>
 
-        <section className="ab-learn-ctile" data-spot="glow" data-touched={touched ? "true" : undefined} style={place(1)} aria-labelledby={`ab-learn-learn-${card.id}`}>
+        <section
+          className="ab-learn-ctile"
+          data-spot="glow"
+          data-touched={touched ? "true" : undefined}
+          style={place(1)}
+          aria-labelledby={`ab-learn-learn-${card.id}`}
+        >
           <div className="ab-learn-chead">
             <h2 className="ab-learn-ch2" id={`ab-learn-learn-${card.id}`}>
               In this item you will learn
@@ -412,16 +479,56 @@ export default function LearnItemCard({ card, backRef, enter = "open" }: LearnIt
               <Blocks blocks={revealed ? card.answer : card.check} />
             </div>
           </div>
-          <button type="button" className="ab-learn-cbtn" aria-expanded={revealed} onClick={toggleAnswer}>
-            {revealed ? "Back to the check" : "Reveal the answer"}
+          <button
+            type="button"
+            className="ab-learn-cbtn"
+            aria-expanded={revealed}
+            disabled={answerLocked}
+            data-lock={answerLocked ? lock.kind : undefined}
+            style={answerLocked && lock.kind === "waiting" ? ({ "--ab-learn-wait": waitDone } as CSSProperties) : undefined}
+            onClick={toggleAnswer}
+          >
+            {lockText ?? (revealed ? "Back to the check" : "Reveal the answer")}
           </button>
           <SpotGlow />
         </section>
       </div>
-      <div className="ab-learn-cfoot" style={place(6)}>
+      <div className="ab-learn-cfoot" style={place(6)} data-learn={learn === null ? undefined : "true"}>
         <span className="ab-learn-cap">Time</span>
-        <span className="ab-learn-ctime">{card.time}</span>
+        <span className="ab-learn-ctime">
+          {learn === null ? card.time : timeLine(learn.firstPassSeconds)}
+          {blend === null ? null : (
+            <span
+              className="ab-learn-cblend"
+              role="img"
+              aria-label={blend.label}
+              title={blend.label}
+              data-src={blend.kind}
+              style={{ "--ab-learn-co": `${blend.coursera}%` } as CSSProperties}
+            />
+          )}
+        </span>
+        {learn === null ? null : (
+          <>
+            <span className="ab-learn-sp" />
+            <LearnStartButton
+              itemId={card.id}
+              mode={learn.mode}
+              firstPassSeconds={learn.firstPassSeconds}
+              getEndGate={getEndGate}
+              onAction={watchWrite(learn.onAction)}
+              wellRef={wellRef}
+              disabled={!learn.ready}
+            />
+          </>
+        )}
       </div>
+      {learn === null || learn.problem === null ? null : (
+        <p className="ab-learn-cproblem" role="status">
+          {learn.problem}
+        </p>
+      )}
+      {learn === null ? null : <span ref={layerRef} className="ab-learn-cspk" aria-hidden="true" />}
     </div>
   )
 }

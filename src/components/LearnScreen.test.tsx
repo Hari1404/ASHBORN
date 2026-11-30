@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 
 // The moving picture and the big title are replaced by stand-ins that show the props they were given: their own tests are in LearnScene.test.tsx and LearnTitle.test.tsx.
 // The less-motion question is a switch of this file. Everything else (the glow hook, SpotGlow, the content and the rules) is the real thing.
@@ -26,12 +26,17 @@ const motion = vi.hoisted(() => ({ reduced: false }))
 vi.mock("@/lib/learnMotion", () => ({ prefersReducedMotion: () => motion.reduced }))
 
 import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
-import { itemCard } from "@/lib/learnCard"
+import type { LearnItemRow } from "@/lib/learnApi"
+import { itemCard, timeLine } from "@/lib/learnCard"
 import { HUB_EFFECT, SUBJECT_EFFECT } from "@/lib/learnEffects"
-import { LEARN_INDEX, type LearnFacts } from "@/lib/learnRules"
+import { REGION_KEY_SHAPE } from "@/lib/learnLabel"
+import { LEARN_INDEX, type LearnFacts, type LearnSessionUse } from "@/lib/learnRules"
 import { HOME_SCENE_COLOUR } from "@/lib/learnScenes"
 import { hubTiles, tierClosedMessage } from "@/lib/learnView"
 import type { GuideAddress } from "@/lib/screens"
+import { HOLD_MS } from "@/lib/learnStart"
+import type { LearnControls } from "@/lib/useLearnState"
+import type { LearnTimeUse } from "@/lib/useLearnTimeUse"
 import LearnScreen, { type LearnScreenProps } from "./LearnScreen"
 
 // The Learn screen (Packet 12B, chunk 5), drawn into jsdom with the real content of Tier 1. jsdom has no layout, no Element.animate and no scrollIntoView: where a test needs one, it puts a recorder in place and takes it away after.
@@ -178,7 +183,15 @@ describe("LearnScreen: the hub", () => {
     show(HUB)
     const tiles = all<HTMLAnchorElement>(".ab-learn-subj")
     expect(tiles.map((t) => t.dataset.subject)).toEqual(["python", "numpy", "pandas", "terminal", "git", "la", "prob"])
-    expect(tiles.map((t) => t.getAttribute("href"))).toEqual(["#guide/python", "#guide/numpy", "#guide/pandas", "#guide/terminal", "#guide/git", "#guide/la", "#guide/prob"])
+    expect(tiles.map((t) => t.getAttribute("href"))).toEqual([
+      "#guide/python",
+      "#guide/numpy",
+      "#guide/pandas",
+      "#guide/terminal",
+      "#guide/git",
+      "#guide/la",
+      "#guide/prob",
+    ])
     const python = tiles[0]
     expect(python?.querySelector(".ab-learn-tc")?.textContent).toBe("PY")
     expect(python?.querySelector(".ab-learn-tname")?.textContent).toBe("Python")
@@ -423,7 +436,12 @@ describe("LearnScreen: a subject", () => {
   })
 
   it("opens the gate when all items of the region are done, and ticks it when it is passed", () => {
-    show(subject("python"), { facts: { items: doneFacts(itemIds("python", "python/A")).items, regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: "2026-11-05" }, "python/B": { startedDay: "2026-11-06", gatePassedDay: null } } } })
+    show(subject("python"), {
+      facts: {
+        items: doneFacts(itemIds("python", "python/A")).items,
+        regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: "2026-11-05" }, "python/B": { startedDay: "2026-11-06", gatePassedDay: null } },
+      },
+    })
     expect(q('[data-item="PYG-1"]').dataset.gate).toBe("passed")
     expect(q('[data-item="PYG-1"]').querySelector("svg")).not.toBeNull()
     expect(q('[data-item="PYG-2"]').dataset.gate).toBe("locked")
@@ -1010,5 +1028,247 @@ describe("LearnScreen: the shape of the page", () => {
     for (const tile of all<HTMLAnchorElement>(".ab-learn-subj")) expect(tile.getAttribute("href")).toMatch(/^#guide\/[a-z]+$/)
     again(subject("python"))
     for (const tile of all<HTMLAnchorElement>(".ab-learn-item")) expect(tile.getAttribute("href")).toMatch(/^#guide\/python\/(PY-\d+|PYG-\d+)$/)
+  })
+})
+
+// The item card with Start, End and Undo (Packet B2, chunk 4a): the Learn screen turns the state of the database (useLearnState, here a fake) into what the card needs.
+// What the button and the lock do is tested in LearnStartButton.test.tsx and LearnItemCard.start.test.tsx; here only the PLUMBING: the mode comes from the facts of learn,
+// the three actions are the three writes (Start with the region of the item), and the server clock is the one of learn.
+describe("LearnScreen: the item card with Start, End and Undo", () => {
+  const NOW = 1_000_000_000_000
+  type FakeLearn = LearnControls & { start: Mock<LearnControls["start"]>; done: Mock<LearnControls["done"]>; undo: Mock<LearnControls["undo"]> }
+
+  function row(id: string, over: Partial<LearnItemRow> = {}): LearnItemRow {
+    const entry = LEARN_INDEX.items.get(id)
+    if (entry === undefined) throw new Error("no item " + id)
+    return { id, region: entry.regionKey, startedAtMs: NOW - 60_000, startedDay: "2026-11-01", doneAtMs: null, doneDay: null, ...over }
+  }
+  function learnOf(rows: LearnItemRow[] = [], over: Partial<LearnControls> = {}): FakeLearn {
+    const facts: LearnFacts = { items: Object.fromEntries(rows.map((r) => [r.id, { startedDay: r.startedDay, doneDay: r.doneDay }])), regions: {} }
+    const ok = async (): Promise<{ ok: true }> => ({ ok: true })
+    return {
+      state: { serverNowMs: NOW, items: rows, regions: [] },
+      facts,
+      loaded: true,
+      busy: false,
+      problem: null,
+      serverNowMs: () => NOW,
+      start: vi.fn(ok),
+      done: vi.fn(ok),
+      undo: vi.fn(ok),
+      reload: vi.fn(async () => {}),
+      ...over,
+    } as FakeLearn
+  }
+  function pointer(type: string): Event {
+    return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 })
+  }
+  async function hold(): Promise<void> {
+    const button = q(".ab-learn-sbbtn")
+    await act(async () => {
+      button.dispatchEvent(pointer("pointerdown"))
+      await vi.advanceTimersByTimeAsync(HOLD_MS + 200)
+      button.dispatchEvent(pointer("pointerup"))
+    })
+  }
+
+  // The logged time as useLearnTimeUse hands it on: a list of saved sessions, or null (the time is not known).
+  function timeOf(sessions: readonly LearnSessionUse[] | null): LearnTimeUse {
+    return { sessions, reload: async () => {} }
+  }
+  function session(what: string | null, seconds: number, kind: LearnSessionUse["kind"] = "first"): LearnSessionUse {
+    return { what, via: null, kind, finished: null, seconds }
+  }
+  const timeText = (): string => q(".ab-learn-ctime").textContent ?? ""
+
+  beforeEach(() => {
+    motion.reduced = true
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it("gives the card no button when learn is not given: it stays the read-only card", () => {
+    show(subject("python", "PY-1"))
+    expect(has(".ab-learn-sb")).toBe(false)
+    expect(q<HTMLButtonElement>(".ab-learn-cbtn").disabled).toBe(false)
+  })
+
+  it("Start (a hold on an open item) is learn.start with the item and the region key of the item", async () => {
+    const learn = learnOf()
+    show(subject("python", "PY-1"), { learn })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Start on my own")
+    await hold()
+    const region = LEARN_INDEX.items.get("PY-1")?.regionKey ?? ""
+    expect(region).toMatch(REGION_KEY_SHAPE)
+    expect(learn.start.mock.calls).toEqual([["PY-1", region]])
+    expect(learn.done).not.toHaveBeenCalled()
+  })
+
+  it("takes the mode from the facts of learn, and the answer lock from the server time of the Start", () => {
+    show(subject("python", "PY-1"), { learn: learnOf([row("PY-1", { startedAtMs: NOW - 60_000 })]) })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Started")
+    expect(q<HTMLButtonElement>(".ab-learn-cbtn").textContent).toBe("Answer opens in 4:00")
+    expect(q<HTMLButtonElement>(".ab-learn-cbtn").disabled).toBe(true)
+  })
+
+  it("End (after the answer was opened once, and the warning) is learn.done with the item", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000 })])
+    show(subject("python", "PY-1"), { learn, timeUse: timeOf([]) })
+    click(q(".ab-learn-cbtn"))
+    await hold() // the time was read and no time is logged for any item yet: the first hold only warns
+    expect(learn.done).not.toHaveBeenCalled()
+    await hold()
+    expect(learn.done.mock.calls).toEqual([["PY-1"]])
+  })
+
+  it("Undo (a hold on a finished item) is learn.undo with the item", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000, doneAtMs: NOW - 1000, doneDay: "2026-11-02" })])
+    show(subject("python", "PY-1"), { learn })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Finished")
+    await hold()
+    expect(learn.undo.mock.calls).toEqual([["PY-1"]])
+  })
+
+  it("shows an item with an unmet HARD need as Locked, and sends nothing for it", async () => {
+    const later = LEARN_INDEX.itemOrder.get("python")?.[40] ?? ""
+    expect(later).not.toBe("")
+    const learn = learnOf()
+    show(subject("python", later), { learn })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Locked")
+    expect(q<HTMLButtonElement>(".ab-learn-sbbtn").disabled).toBe(true)
+    await hold()
+    expect(learn.start).not.toHaveBeenCalled()
+  })
+
+  it("keeps the button shut before the first read, and shows the words of a read that failed", () => {
+    show(subject("python", "PY-1"), { learn: learnOf([], { loaded: false, problem: "No connection. What you see may be old." }) })
+    expect(q<HTMLButtonElement>(".ab-learn-sbbtn").disabled).toBe(true)
+    expect(q(".ab-learn-cproblem").textContent).toBe("No connection. What you see may be old.")
+  })
+
+  it("draws the whole screen from the facts of learn, and they win over the facts that are given", () => {
+    const rows = itemIds("terminal").map((id) => row(id, { doneAtMs: NOW - 1000, doneDay: "2026-11-02" }))
+    show(HUB, { learn: learnOf(rows), facts: doneFacts([]) })
+    expect(q(".ab-learn-subj[data-subject=terminal]").dataset.done).toBe("true")
+  })
+
+  it("says only the range, and End does not warn, when the time is not known (timeUse not given)", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000 })])
+    show(subject("python", "PY-1"), { learn })
+    expect(timeText()).toBe(timeLine(null))
+    expect(timeText()).not.toContain("No time logged")
+    click(q(".ab-learn-cbtn"))
+    await hold()
+    expect(learn.done.mock.calls).toEqual([["PY-1"]]) // no guess of a warning: the first hold ends
+  })
+
+  it("is the same when timeUse is given but its sessions are null (not read yet, or the read failed)", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000 })])
+    show(subject("python", "PY-1"), { learn, timeUse: timeOf(null) })
+    expect(timeText()).toBe(timeLine(null))
+    click(q(".ab-learn-cbtn"))
+    await hold()
+    expect(learn.done.mock.calls).toEqual([["PY-1"]])
+  })
+
+  it('says "No time logged" only when the time was read and the item has none (an empty list, or only other items)', () => {
+    show(subject("python", "PY-1"), { learn: learnOf(), timeUse: timeOf([]) })
+    expect(timeText()).toBe(timeLine(0))
+    expect(timeText()).toContain("No time logged")
+    again(subject("python", "PY-1"), { learn: learnOf(), timeUse: timeOf([session("item:PY-2", 3600)]) })
+    expect(timeText()).toBe(timeLine(0))
+  })
+
+  it("draws the first-pass seconds of THIS item through learnTimeTotals: its sessions added up, never another item, a review, or a session without a label", () => {
+    const sessions = [
+      session("item:PY-1", 120),
+      session("item:PY-1", 180),
+      session("item:PY-2", 3600),
+      session("item:PY-1", 9999, "review"),
+      session("item:PY-1", 9999, "redo"),
+      session("gate:PYG-1", 7777),
+      session(null, 5555),
+    ]
+    show(subject("python", "PY-1"), { learn: learnOf(), timeUse: timeOf(sessions) })
+    expect(timeText()).toBe(timeLine(300))
+    expect(timeText()).toBe(`5 min logged \u00b7 ${timeLine(null)}`)
+  })
+
+  it("draws the split of the item's first-pass time by source under the time line, from the same sessions", () => {
+    const via = (what: string, v: string | null, seconds: number, kind: LearnSessionUse["kind"] = "first"): LearnSessionUse => ({ what, via: v, kind, finished: null, seconds })
+    const sessions = [
+      via("item:PY-1", "coursera/ibm-python/m1/1.1", 36 * 60),
+      via("item:PY-1", "own", 24 * 60),
+      via("item:PY-1", "coursera/ibm-python/m1/1.1", 9999, "review"),
+      via("item:PY-2", "own", 3600),
+    ]
+    show(subject("python", "PY-1"), { learn: learnOf(), timeUse: timeOf(sessions) })
+    const bar = q(".ab-learn-cblend")
+    expect(bar.dataset.src).toBe("mix")
+    expect(bar.style.getPropertyValue("--ab-learn-co")).toBe("60%")
+    expect(bar.getAttribute("aria-label")).toBe("Coursera 36 min \u00b7 own 24 min")
+  })
+
+  it("draws no bar while the time is not known (null sessions or no timeUse)", () => {
+    show(subject("python", "PY-1"), { learn: learnOf(), timeUse: timeOf(null) })
+    expect(has(".ab-learn-cblend")).toBe(false)
+    show(subject("python", "PY-1"), { learn: learnOf() })
+    expect(has(".ab-learn-cblend")).toBe(false)
+  })
+
+  it("End warns with the minutes that were read, once, and then ends", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000 })])
+    show(subject("python", "PY-1"), { learn, timeUse: timeOf([session("item:PY-1", 5 * 60 + 10)]) })
+    click(q(".ab-learn-cbtn"))
+    await hold()
+    expect(learn.done).not.toHaveBeenCalled()
+    expect(q(".ab-learn-sbhint").textContent).toBe("5 min logged \u00b7 hold again to end")
+    await hold()
+    expect(learn.done.mock.calls).toEqual([["PY-1"]])
+  })
+
+  it("End with enough time read (10 minutes) ends at once", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000 })])
+    show(subject("python", "PY-1"), { learn, timeUse: timeOf([session("item:PY-1", 10 * 60)]) })
+    click(q(".ab-learn-cbtn"))
+    await hold()
+    expect(learn.done.mock.calls).toEqual([["PY-1"]])
+  })
+
+  it("follows the time when it is read later (null, then a list, then null after a failed read), with the same card", () => {
+    const learn = learnOf()
+    show(subject("python", "PY-1"), { learn, timeUse: timeOf(null) })
+    expect(timeText()).toBe(timeLine(null))
+    again(subject("python", "PY-1"), { learn, timeUse: timeOf([session("item:PY-1", 42 * 60)]) })
+    expect(timeText()).toBe(timeLine(42 * 60))
+    again(subject("python", "PY-1"), { learn, timeUse: timeOf(null) })
+    expect(timeText()).toBe(timeLine(null))
+  })
+
+  it("a card with no learn (read-only) says the range alone even when a time is given: there is no button and no warning to match it", () => {
+    show(subject("python", "PY-1"), { timeUse: timeOf([session("item:PY-1", 42 * 60)]) })
+    expect(has(".ab-learn-sb")).toBe(false)
+    expect(timeText()).toBe(timeLine(null))
+  })
+
+  it("makes a new card for another item: nothing of the first card (the answer seen once) is carried over", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000 }), row("PY-2", { startedAtMs: NOW - 3_600_000 })])
+    show(subject("python", "PY-1"), { learn })
+    click(q(".ab-learn-cbtn"))
+    again(subject("python", "PY-2"), { learn })
+    await hold()
+    expect(learn.done).not.toHaveBeenCalled()
+    expect(q(".ab-learn-sbhint").textContent).toBe("Reveal the answer first")
   })
 })

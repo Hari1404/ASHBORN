@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react"
 import { flushSync } from "react-dom"
-import LearnItemCard, { LearnGatePage, type CardEnter } from "@/components/LearnItemCard"
+import LearnItemCard, { LearnGatePage, type CardEnter, type CardLearn } from "@/components/LearnItemCard"
 import LearnScene from "@/components/LearnScene"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
@@ -19,13 +19,26 @@ import { SUBJECT_COLOURS, type SubjectId } from "@/data/learn/subjectColours"
 import { gateCard, itemCard } from "@/lib/learnCard"
 import { HUB_EFFECT, SUBJECT_EFFECT } from "@/lib/learnEffects"
 import { prefersReducedMotion } from "@/lib/learnMotion"
-import { LEARN_INDEX, NO_FACTS, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
+import { LEARN_INDEX, NO_FACTS, itemStatus, learnTimeTotals, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
+import { buttonMode, type ButtonAction } from "@/lib/learnStart"
 import { HOME_SCENE_COLOUR, type SceneId } from "@/lib/learnScenes"
 import { canMove, cardMove, enterOf, nameForMove, playMove, unnameForMove } from "@/lib/learnTransition"
-import { guideOrder, hubTiles, resolveGuideAddress, subjectView, tierClosedMessage, tierTabs, type HubTile, type SubjectView, type TierTab } from "@/lib/learnView"
+import {
+  guideOrder,
+  hubTiles,
+  resolveGuideAddress,
+  subjectView,
+  tierClosedMessage,
+  tierTabs,
+  type HubTile,
+  type SubjectView,
+  type TierTab,
+} from "@/lib/learnView"
 import type { LiteLevel } from "@/lib/lite"
 import { guideHash, type GuideAddress } from "@/lib/screens"
 import { useLearnSpotlight } from "@/lib/useLearnSpotlight"
+import type { LearnControls } from "@/lib/useLearnState"
+import type { LearnTimeUse } from "@/lib/useLearnTimeUse"
 import "../learn.css"
 
 // AB:LEARN.SUBJECT:START
@@ -142,7 +155,18 @@ const NOTE_FADE_MS = 250
 
 function Lock() {
   return (
-    <svg className="ab-learn-lock" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      className="ab-learn-lock"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <rect x="5" y="11" width="14" height="9" rx="2" />
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </svg>
@@ -252,6 +276,8 @@ export type LearnScreenProps = {
   lite?: LiteLevel // the lite level of the page when it is not given
   index?: LearnIndex
   facts?: LearnFacts
+  learn?: LearnControls | null // the state of the database (useLearnState, mounted once in GuideScreen); when given, its facts are the facts and the item card can Start, End and Undo
+  timeUse?: LearnTimeUse | null // the logged time (useLearnTimeUse, mounted once in GuideScreen); null or not given: the time is not known, so the card says only the range and End never warns
 }
 
 type Shown = { address: GuideAddress; enter: CardEnter }
@@ -260,7 +286,20 @@ function sameAddress(a: GuideAddress, b: GuideAddress): boolean {
   return a.subject === b.subject && a.item === b.item
 }
 
-export default function LearnScreen({ address, onProve, proving = false, lite, index = LEARN_INDEX, facts = NO_FACTS }: LearnScreenProps) {
+export default function LearnScreen({
+  address,
+  onProve,
+  proving = false,
+  lite,
+  index = LEARN_INDEX,
+  facts: givenFacts = NO_FACTS,
+  learn = null,
+  timeUse = null,
+}: LearnScreenProps) {
+  const facts = learn === null ? givenFacts : learn.facts
+  const sessions = timeUse === null ? null : timeUse.sessions
+  // Null until the logged time has been read (and again after a read that failed): null is NOT 0, so a time that is not known is never said as "No time logged".
+  const timeTotals = useMemo(() => (sessions === null ? null : learnTimeTotals(index, sessions)), [index, sessions])
   const rootRef = useRef<HTMLElement>(null)
   const backRef = useRef<HTMLAnchorElement>(null)
   const lastPlace = useRef<{ subject: SubjectId | null; item: string | null }>({ subject: null, item: null })
@@ -277,7 +316,32 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
   const itemId = resolved.view === "subject" ? resolved.item : null
   const view = useMemo(() => (subjectId === null ? null : subjectView(subjectId, index, facts)), [subjectId, index, facts])
   const card = useMemo(() => (subjectId === null || itemId === null ? null : itemCard(subjectId, itemId, index, facts)), [subjectId, itemId, index, facts])
-  const gate = useMemo(() => (subjectId === null || itemId === null || card !== null ? null : gateCard(subjectId, itemId, index)), [subjectId, itemId, card, index])
+  const gate = useMemo(
+    () => (subjectId === null || itemId === null || card !== null ? null : gateCard(subjectId, itemId, index)),
+    [subjectId, itemId, card, index],
+  )
+
+  // What the card needs to Start, End and Undo (Packet B2). The mode is the status of the item; the three actions are the three writes (Start with the region of the item); the lock runs on the server clock.
+  // The first-pass time comes from the logged time (learnTimeTotals): null while it is not known (the card says the range alone and End does not warn), a number once it has been read.
+  // That number is 0 until a timer session carries a learn label (Packet C), so then every End warns "No time logged" once: true, not a bug.
+  const cardLearn: CardLearn | null = (() => {
+    if (learn === null || card === null) return null
+    const entry = index.items.get(card.id)
+    if (entry === undefined) return null
+    const row = learn.state.items.find((r) => r.id === card.id)
+    const onAction = (action: ButtonAction) =>
+      action === "start-own" || action === "start-co" ? learn.start(card.id, entry.regionKey) : action === "end" ? learn.done(card.id) : learn.undo(card.id)
+    return {
+      mode: buttonMode(itemStatus(index, card.id, facts)),
+      startedAtMs: row?.startedAtMs ?? null,
+      firstPassSeconds: timeTotals === null ? null : (timeTotals.byItem[card.id] ?? 0),
+      source: timeTotals === null ? null : (timeTotals.bySource[card.id] ?? { coursera: 0, own: 0, other: 0 }),
+      ready: learn.loaded,
+      problem: learn.problem,
+      serverNowMs: learn.serverNowMs,
+      onAction,
+    }
+  })()
 
   useLearnSpotlight(rootRef)
 
@@ -412,13 +476,7 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
   }
 
   return (
-    <main
-      ref={rootRef}
-      className="ab-learn"
-      data-accent=""
-      aria-label="Learn"
-      style={view === null ? undefined : accent(SUBJECT_COLOURS[view.id])}
-    >
+    <main ref={rootRef} className="ab-learn" data-accent="" aria-label="Learn" style={view === null ? undefined : accent(SUBJECT_COLOURS[view.id])}>
       <LearnScene scene={scene} colour={colour} fraction={fraction} lite={lite} />
       <div className="ab-learn-bar">
         <div className="ab-learn-switch" role="group" aria-label="Learn or Prove">
@@ -433,7 +491,7 @@ export default function LearnScreen({ address, onProve, proving = false, lite, i
       {view === null ? (
         <HubPage tabs={tabs} tiles={tiles} notice={resolved.notice} onPreview={setPreview} />
       ) : card !== null ? (
-        <LearnItemCard key={card.id} card={card} backRef={backRef} enter={shown.enter} />
+        <LearnItemCard key={card.id} card={card} backRef={backRef} enter={shown.enter} learn={cardLearn} />
       ) : gate !== null ? (
         <LearnGatePage key={gate.id} gate={gate} backRef={backRef} enter={shown.enter} />
       ) : (

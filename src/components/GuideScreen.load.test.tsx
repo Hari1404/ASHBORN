@@ -8,6 +8,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 vi.mock("@/components/LearnScreen", () => {
   throw new Error("Failed to fetch dynamically imported module")
 })
+// The Learn state hook is replaced, so that this file does not depend on the .env of the laptop (see GuideScreen.test.tsx).
+vi.mock("@/lib/useLearnState", () => ({ useLearnState: () => ({ loaded: true }) }))
+vi.mock("@/lib/useLearnTimeUse", () => ({ useLearnTimeUse: () => ({ sessions: null, reload: async () => {} }) }))
 vi.mock("@/components/TvScreen", async () => {
   const { createElement: h } = await import("react")
   return { TvScreen: (p: { children?: import("react").ReactNode }) => h("div", { id: "tv-stub" }, p.children) }

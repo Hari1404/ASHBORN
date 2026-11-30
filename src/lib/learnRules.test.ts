@@ -19,6 +19,7 @@ import {
   itemBlockers,
   itemStatus,
   learnTimeTotals,
+  sourceKind,
   needMet,
   needsOfItem,
   nextItem,
@@ -456,6 +457,37 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
     expect(t.unmatched).toBe(0)
   })
 
+  it("splits the first-pass seconds of an item by source: Coursera, own work, another source (the seconds add up to byItem)", () => {
+    const t = learnTimeTotals(LEARN_INDEX, [
+      s("item:PY-1", "coursera/ibm-python/m1/1.1", 300),
+      s("item:PY-1", "coursera/ibm-python/m1/1.3", 120),
+      s("item:PY-1", "own", 600),
+      s("item:PY-1", null, 60),
+      s("item:PY-1", "nptel/python", 30),
+      s("item:PY-6", "coursera", 90),
+    ])
+    expect(t.bySource["PY-1"]).toEqual({ coursera: 420, own: 660, other: 30 })
+    expect(t.bySource["PY-6"]).toEqual({ coursera: 90, own: 0, other: 0 })
+    for (const id of Object.keys(t.byItem)) {
+      const x = t.bySource[id]
+      expect(x.coursera + x.own + x.other).toBe(t.byItem[id])
+    }
+  })
+
+  it("leaves review and redo time and the time of a gate out of the split", () => {
+    const t = learnTimeTotals(LEARN_INDEX, [s("item:PY-2", "coursera/ibm-python/m1/1.3", 400, "review"), s("item:PY-2", "own", 300, "redo", true), s("gate:PYG-1", "own", 50), s("item:PY-2", "own", 100)])
+    expect(t.bySource).toEqual({ "PY-2": { coursera: 0, own: 100, other: 0 } })
+  })
+
+  it("does not take a source that only starts with the same letters for Coursera or own work", () => {
+    expect(sourceKind("coursera/ibm-python/m1/1.3")).toBe("coursera")
+    expect(sourceKind("coursera")).toBe("coursera")
+    expect(sourceKind("coursera-clone/x")).toBe("other")
+    expect(sourceKind("own")).toBe("own")
+    expect(sourceKind("owner/x")).toBe("other")
+    expect(sourceKind(null)).toBe("own")
+  })
+
   it("adds the time of a gate to the gate, its region and its subject", () => {
     const t = learnTimeTotals(LEARN_INDEX, [s("gate:PYG-1", null, 1200), s("item:PY-1", null, 60)])
     expect(t.byGate).toEqual({ "python/A": 1200 })
@@ -500,7 +532,7 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
 
   it("does not count a session that has no item or gate, and a session with no usable seconds", () => {
     const t = learnTimeTotals(LEARN_INDEX, [s(null, "coursera/ibm-python/m4", 500), s("item:PY-1", null, 0), s("item:PY-1", null, -5), s("item:PY-1", null, Number.NaN)])
-    expect(t).toEqual({ byItem: {}, byGate: {}, byRegion: {}, bySubject: {}, review: {}, unmatched: 0 })
+    expect(t).toEqual({ byItem: {}, byGate: {}, byRegion: {}, bySubject: {}, review: {}, bySource: {}, unmatched: 0 })
   })
 
   it("puts the seconds of a label that is not in the content under unmatched, so none is lost", () => {

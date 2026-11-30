@@ -1224,6 +1224,298 @@
   }
 }
 /* AB:LEARN.CARD-VIEW:END */
+/* AB:LEARN.START-BUTTON:START */
+/* The Start / End button of the item card (LearnStartButton.tsx, Packet B2). It is the HoldButton of the Pro Timer, shaped like the sketch: a pill 224 by 58 px with the hint under it. The label is drawn three times by HoldButton (the button, the fill, the crest of the fill) and holds two words: the button shows ab-learn-sbmain, the fill (hb-fill) and its crest (hb-crest) show ab-learn-sbfill ("Start", "Ending", "Undoing"). The doubled class lifts these rules over the utility classes of HoldButton. */
+.ab-learn-sb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.ab-learn-sbwell {
+  display: block;
+  max-width: 100%;
+}
+.ab-learn-sbbtn.ab-learn-sbbtn {
+  width: 224px;
+  max-width: 100%;
+  height: 58px;
+  padding: 0;
+  font-size: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+}
+.ab-learn-sbmain,
+.ab-learn-sbfill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ab-learn-sbfill {
+  display: none;
+}
+.hb-fill .ab-learn-sbfill,
+.hb-crest .ab-learn-sbfill {
+  display: inline-flex;
+}
+.hb-fill .ab-learn-sbmain,
+.hb-crest .ab-learn-sbmain {
+  display: none;
+}
+.ab-learn-sbico,
+.ab-learn-sbmark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.ab-learn-sbico path[data-on] {
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+.ab-learn-sbico path[data-on="true"] {
+  opacity: 1;
+}
+/* A new word after a write (Start, End, Undo) plays the same short blur-in as the swaps of the card (ab-learn-swap), but only after something was written: the first picture arrives with its tile. */
+.ab-learn-sb[data-swapped="true"] .ab-learn-sbmain {
+  animation: ab-learn-swap 220ms var(--ab-learn-ease) backwards;
+}
+/* The line under the button: the hint, or (while the taps are counted) three dots in the same place. A note (End is locked, the soft warning, a refusal) takes the place of the hint. */
+.ab-learn-sbline {
+  position: relative;
+  display: block;
+  width: 224px;
+  max-width: 100%;
+  min-height: 16px;
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-sbhint {
+  display: block;
+  transition: opacity 0.2s;
+}
+.ab-learn-sb[data-note="lock"] .ab-learn-sbhint {
+  color: var(--ab-learn-ink);
+}
+.ab-learn-sb[data-note="warn"] .ab-learn-sbhint {
+  color: #ffc766;
+}
+.ab-learn-sb[data-note="error"] .ab-learn-sbhint {
+  color: #ff8f86;
+}
+.ab-learn-sbdots {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ab-learn-s);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.ab-learn-sbdots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  transition: opacity 0.15s, transform 0.25s var(--ab-learn-ease);
+}
+.ab-learn-sbdots i[data-on="true"] {
+  opacity: 1;
+  transform: scale(1.35);
+}
+.ab-learn-sb[data-tap="true"] .ab-learn-sbdots {
+  opacity: 1;
+}
+.ab-learn-sb[data-tap="true"] .ab-learn-sbhint {
+  opacity: 0;
+}
+/* The shake of a press that is refused. The two names are the same movement: the component switches between them (data-shake a or b) so that the next shake plays again. */
+.ab-learn-sb[data-shake="a"] .ab-learn-sbwell {
+  animation: ab-learn-sbshk-a 0.42s;
+}
+.ab-learn-sb[data-shake="b"] .ab-learn-sbwell {
+  animation: ab-learn-sbshk-b 0.42s;
+}
+@keyframes ab-learn-sbshk-a {
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+@keyframes ab-learn-sbshk-b {
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-sb[data-shake] .ab-learn-sbwell,
+  .ab-learn-sb[data-swapped="true"] .ab-learn-sbmain {
+    animation: none;
+  }
+  .ab-learn-sbico path[data-on],
+  .ab-learn-sbhint,
+  .ab-learn-sbdots,
+  .ab-learn-sbdots i {
+    transition: none;
+  }
+}
+/* The card side of Start and End (LearnItemCard.tsx, Packet B2). The answer button while the answer is locked (as in the sketch: dim, and while the wait runs a bar of the subject colour fills it from the left; --ab-learn-wait is the part of the wait that is over, 0 to 1). */
+.ab-learn-cbtn {
+  --ab-learn-wait: 0; /* the card sets it while the wait runs */
+}
+.ab-learn-cbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ab-learn-cbtn[data-lock="waiting"]:disabled {
+  opacity: 0.85;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ab-learn-s) 30%, transparent) calc(var(--ab-learn-wait) * 100%),
+    color-mix(in srgb, var(--ab-learn-s) 8%, transparent) calc(var(--ab-learn-wait) * 100%)
+  );
+}
+/* The words of a read of the database that failed (no connection, signed out), under the foot of the card. */
+.ab-learn-cproblem {
+  flex: none;
+  margin: 8px 2px 0;
+  font-size: 12px;
+  color: #ff8f86;
+}
+/* The source blend under the time line (DECISIONS_LEARN 19q): how the logged time of the item splits between Coursera and the person's own work. The same picture as the Overview pill: own work = the subject colour, Coursera = blue with an outline in the subject colour, a mix = blue for the Coursera share, a soft fade, then the subject colour. --ab-learn-co is the Coursera share, set by the card. */
+.ab-learn-cblend {
+  --ab-learn-co: 0%;
+  display: block;
+  box-sizing: border-box;
+  height: 7px;
+  min-width: 90px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--ab-learn-s);
+}
+.ab-learn-cblend[data-src="coursera"] {
+  background: #2563eb;
+  border: 1px solid var(--ab-learn-s);
+}
+.ab-learn-cblend[data-src="mix"] {
+  background: linear-gradient(90deg, #2563eb calc(var(--ab-learn-co) - 12%), var(--ab-learn-s) calc(var(--ab-learn-co) + 12%));
+  border: 1px solid var(--ab-learn-s);
+}
+/* AB:LEARN.START-BUTTON:END */
+
+/* AB:LEARN.FINISH:START */
+/* The finished item on the card (learnFinish.ts, useLearnFinish.ts, LearnItemCard.tsx; Packet B2, step 2; the look is the sketch's). Two parts.
+   THE LASTING LOOK: data-fin on the title tile is set from the state of the database, so a page that opens on a finished item shows it at once and nothing is played: a green edge, a green line along the top, the big number turned green,
+   and the "Finished" stamp lying in the corner. It fades over half a second when the item turns finished or is undone.
+   WHAT IS PLAYED (once, when an End is answered with ok): the stamp slams in, the sweep crosses the tile, the sparks fly, the ring leaves the button, the tile dips. All of that is element.animate in learnFinish.ts; here those elements only
+   have the look they rest in (the stamp is hidden until data-fin, the sweep and the sparks are always hidden). The spark layer is fixed over the window and never catches a press. With less motion nothing here moves (the stamp fades in by script). */
+.ab-learn-cardpage {
+  --ab-learn-ok: #52d98c;
+}
+.ab-learn-ctitle {
+  transition: box-shadow 0.5s;
+}
+.ab-learn-ctitle[data-fin="true"] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ab-learn-ok) 60%, transparent),
+    0 0 44px color-mix(in srgb, var(--ab-learn-ok) 16%, transparent);
+}
+.ab-learn-ctitle[data-fin="true"]::before {
+  background: linear-gradient(90deg, var(--ab-learn-ok), color-mix(in srgb, var(--ab-learn-ok) 50%, #000), transparent);
+}
+.ab-learn-cghost {
+  transition:
+    color 0.5s,
+    -webkit-text-stroke-color 0.5s,
+    opacity 0.5s;
+}
+.ab-learn-ctitle[data-fin="true"] .ab-learn-cghost {
+  color: color-mix(in srgb, var(--ab-learn-ok) 13%, transparent);
+  -webkit-text-stroke-color: color-mix(in srgb, var(--ab-learn-ok) 70%, transparent);
+  opacity: 0.7;
+}
+.ab-learn-ctitle {
+  /* The size of the "Finished" stamp: a little bigger than the title itself (the title is 10.5cqi), so it is seen at once. It follows the width of the tile (cqi), with a floor for a narrow phone and a cap for a tablet.
+     It is a variable because two rules use it: the stamp, and the room kept for it under the code line (below). */
+  --ab-learn-stampfs: clamp(26px, 11cqi, 44px);
+}
+.ab-learn-cstamp {
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  z-index: 2;
+  padding: 0 0.45em 0.08em;
+  border: 2px solid var(--ab-learn-ok);
+  border-radius: 8px;
+  font: italic 400 var(--ab-learn-stampfs) / 1 "Instrument Serif", Georgia, serif;
+  letter-spacing: 0.02em;
+  -webkit-text-stroke: 0.5px var(--ab-learn-ok);
+  color: var(--ab-learn-ok);
+  background: color-mix(in srgb, var(--ab-learn-ok) 22%, #0b090e);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--ab-learn-ok) 55%, transparent);
+  opacity: 0;
+  transform: rotate(-5deg);
+  pointer-events: none;
+}
+/* THE ROOM FOR THE STAMP. It never lies on the title: a finished tile moves its words down by the little that the stamp needs under the code line (the code line itself stays level with the headings of the other tiles). The stamp's turned box ends about 1.28 x its font size + 12 px under the top of the tile; the title would start 38 px down without the room (so the room is 1.28 x the font size - 22 px, which leaves about 4 px of clear space). It slides over half a second when the item turns finished or is undone, as the green edge does; a card that opens on a finished item has it at once. */
+.ab-learn-ccode {
+  transition: padding-bottom 0.5s;
+}
+.ab-learn-ctitle[data-fin="true"] .ab-learn-ccode {
+  padding-bottom: calc(var(--ab-learn-stampfs) * 1.28 - 22px);
+}
+.ab-learn-ctitle[data-fin="true"] .ab-learn-cstamp {
+  opacity: 0.95;
+}
+.ab-learn-cfinsweep {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--ab-learn-ok) 26%, transparent) 50%, transparent 62%);
+  pointer-events: none;
+}
+.ab-learn-cspk {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+.ab-learn-cspk i {
+  position: absolute;
+  width: 14px;
+  height: 2px;
+  margin: -1px 0 0 -7px;
+  border-radius: 2px;
+  background: var(--ab-learn-ok);
+  opacity: 0;
+  pointer-events: none;
+}
+.ab-learn-sbwell {
+  border-radius: 999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-ctitle,
+  .ab-learn-ccode,
+  .ab-learn-cghost {
+    transition: none;
+  }
+}
+/* AB:LEARN.FINISH:END */
 
 /* AB:LEARN.TRANSITION:START */
 /* The move from a tile to the card and back (src/lib/learnTransition.ts, LearnScreen.tsx): the pressed tile and the title tile of the card carry the view-transition-name "itm" one after the other, so the browser grows one into the other. The rest of the page crosses over quickly. Only a browser that has view transitions plays this; with less motion the screen does not start one at all, and these rules shorten it to nothing in case one is started by something else. */

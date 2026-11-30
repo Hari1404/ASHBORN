@@ -1,7 +1,8 @@
 // AB:LEARN.CARD:START
 // What the item card shows (Packet 12B2, DECISIONS_LEARN.md 9b rule 8 and 19d): worked out from the content, never drawn here.
 // Pure functions: no screen, no clock, no database. The screen (src/components/LearnItemCard.tsx) only draws what is returned here.
-// Read only for now: there is no Start and no Done yet (Packet 12D), so the time line always says "No time logged" with the placeholder range.
+// THE TIME LINE (timeLine): the placeholder range, and in front of it the time that was logged ONLY when that time is known (read from the database, Packet B2). A time that is not known
+// (not read yet, the read failed, or a card with no database behind it) says the range alone: "No time logged" is said only when it is true.
 // The words of the content mark code with backticks; here they become parts (TextPart of src/lib/learnView.ts), never raw HTML.
 //
 // THE CHECK AND THE ANSWER (the same way the layout page ASHBORN_Learn_item_card_layout_CP9.html showed them, nothing is rewritten):
@@ -18,8 +19,9 @@
 import { ITEM_BRIEFS, type BriefSection } from "../data/learn/briefs"
 import { SUBJECT_COLOURS, type SubjectId } from "../data/learn/subjectColours"
 import type { AbilityKind } from "../data/learn/tier1"
-import { LEARN_INDEX, NO_FACTS, SEED_ITEM_MINUTES, gateStatus, needsOfItem, type LearnFacts, type LearnIndex } from "./learnRules"
+import { LEARN_INDEX, NO_FACTS, SEED_ITEM_MINUTES, gateStatus, needsOfItem, type LearnFacts, type LearnIndex, type SourceSplit } from "./learnRules"
 import { findSource } from "./learnSources"
+import { loggedText } from "./learnStart"
 import { capFirst, gateTagMap, inlineParts, plainText, regionLetter, type TextPart } from "./learnView"
 import { guideHash } from "./screens"
 
@@ -68,7 +70,39 @@ export type ItemCard = {
 // The words of the card that are not content.
 export const CARD_NO_NEEDS = "Nothing to finish first"
 export const CARD_NO_VIA = "No Coursera lesson covers this item. Learn it from anywhere, then do the check."
-export const CARD_NO_TIME = "No time logged"
+export const CARD_NO_TIME = loggedText(0)
+
+// THE SOURCE BLEND (Packet B2, DECISIONS_LEARN 19q): the first-pass time of an item split by where it came from, drawn as a thin bar under the time line.
+// All own work = the subject colour; all Coursera = Coursera blue with a subject-colour outline; a mix = blue for the Coursera share, then the subject colour (and the same outline).
+// Another named source counts with the subject colour (the owner's words: "apart from Coursera, on my own"); the words keep it apart. null when the time is not known or nothing is logged.
+export type SourceBlend = { kind: "own" | "coursera" | "mix"; coursera: number; label: string }
+
+function minutesWords(seconds: number): string {
+  return seconds < 60 ? "under 1 min" : `${Math.floor(seconds / 60)} min`
+}
+
+export function sourceBlend(split: SourceSplit | null): SourceBlend | null {
+  if (split === null) return null
+  const { coursera, own, other } = split
+  const total = coursera + own + other
+  if (!Number.isFinite(total) || total <= 0) return null
+  const parts: string[] = []
+  if (coursera > 0) parts.push(`Coursera ${minutesWords(coursera)}`)
+  if (own > 0) parts.push(`own ${minutesWords(own)}`)
+  if (other > 0) parts.push(`other source ${minutesWords(other)}`)
+  const label = parts.join(" \u00b7 ")
+  if (coursera <= 0) return { kind: "own", coursera: 0, label }
+  if (own + other <= 0) return { kind: "coursera", coursera: 100, label }
+  const share = Math.round((coursera / total) * 100)
+  return { kind: "mix", coursera: Math.min(99, Math.max(1, share)), label }
+}
+
+// The time line of the card. firstPassSeconds is the first-pass time of the item (learnTimeTotals.byItem) when it is KNOWN, and null when it is not: null is not 0.
+// Known: "42 min logged \u00b7 about 30 to 78 min", "Under 1 min logged \u00b7 ..." or "No time logged \u00b7 ..." (0). Not known: only "about 30 to 78 min".
+export function timeLine(firstPassSeconds: number | null): string {
+  const range = `about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`
+  return firstPassSeconds === null ? range : `${loggedText(firstPassSeconds)} \u00b7 ${range}`
+}
 
 // The ghost number behind the title counts up from 0 to the number of the item over this long (the preview page: 700 ms, slowing at the end).
 export const COUNT_UP_MS = 700
@@ -191,7 +225,7 @@ export function itemCard(
     check: stepBlocks(item.c, true),
     answer: stepBlocks(item.a, false),
     windows: item.o === undefined || item.o === "" ? null : textBlocks(item.o),
-    time: `${CARD_NO_TIME} \u00b7 about ${SEED_ITEM_MINUTES.low} to ${SEED_ITEM_MINUTES.high} min`,
+    time: timeLine(null), // the time that was logged is not part of the content: the screen that knows it (LearnScreen) hands it to the card, which then draws timeLine(seconds)
     brief:
       brief === undefined || brief.length === 0
         ? null
