@@ -549,13 +549,13 @@ describe("LearnStartButton: taken away", () => {
 })
 
 describe("LearnStartButton: the css", () => {
-  const css = readFileSync("src/learn.css", "utf8")
+  const css = readFileSync("src/learn.css", "utf8").replace(/\r\n/g, "\n")
   // The tag lines are built here, not written out: check-tags would read a written-out tag line in this file as a tag of this file.
   const tagLine = (name: string, edge: "START" | "END"): string => "/* " + "AB" + ":" + name + ":" + edge + " */"
   const start = css.indexOf(tagLine("LEARN.START-BUTTON", "START"))
   const end = css.indexOf(tagLine("LEARN.START-BUTTON", "END"))
   const block = css.slice(start, end)
-  const source = readFileSync("src/components/LearnStartButton.tsx", "utf8")
+  const source = readFileSync("src/components/LearnStartButton.tsx", "utf8").replace(/\r\n/g, "\n")
 
   it("has its own tagged block, after the card view", () => {
     expect(start).toBeGreaterThan(css.indexOf(tagLine("LEARN.CARD-VIEW", "END")))

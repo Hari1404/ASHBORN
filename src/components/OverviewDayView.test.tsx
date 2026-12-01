@@ -259,13 +259,13 @@ describe("opening the screen and locking the page", () => {
   })
 
   it("is written in the page lock as a layout effect, so that it is given back when the screen is removed", () => {
-    const source = readFileSync("src/components/OverviewDayView.tsx", "utf8")
+    const source = readFileSync("src/components/OverviewDayView.tsx", "utf8").replace(/\r\n/g, "\n")
     expect(source).toMatch(/useLayoutEffect\(\(\) => \{\s*const before = document\.activeElement/)
   })
 
   it("uses the attribute and the line that the css knows, and takes the glass look from overview.css", () => {
-    const dayCss = readFileSync("src/dayview.css", "utf8")
-    const overviewCss = readFileSync("src/overview.css", "utf8")
+    const dayCss = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
+    const overviewCss = readFileSync("src/overview.css", "utf8").replace(/\r\n/g, "\n")
     expect(dayCss).toMatch(/html\[data-ab-day-open\] main\.ab-stub > \.ab-ascii-bg \{\s*display: none;/)
     expect(dayCss).toMatch(/\.ab-day-landing \{[^}]*top: var\(--ab-day-line\);/)
     expect(dayCss).toMatch(/\.ab-day-surface \{[^}]*top: var\(--ab-day-line\);/)
@@ -285,7 +285,7 @@ describe("the beam", () => {
   })
 
   it("keeps the spread of the library (the owner's choice) and a lower intensity than the library default", async () => {
-    const library = readFileSync("src/components/LaserFlow.tsx", "utf8")
+    const library = readFileSync("src/components/LaserFlow.tsx", "utf8").replace(/\r\n/g, "\n")
     const spread = Number(/^\s*spread = ([\d.]+),$/m.exec(library)?.[1])
     const intensity = Number(/^\s*intensity = ([\d.]+),$/m.exec(library)?.[1])
     expect(spread).toBeGreaterThan(0)
@@ -606,7 +606,7 @@ describe("the time axis: zoomed by default, Full day for the whole of it (Day sc
   })
 
   it("is written in the css: a small pill, in the bright colour when pressed, and no motion with reduced motion", () => {
-    const css = readFileSync("src/dayview.css", "utf8")
+    const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
     expect(css).toMatch(/\.ab-day-axisrow \{[^}]*justify-content: flex-end;/)
     expect(css).toMatch(/\.ab-day-full\[aria-pressed="true"\] \{[^}]*color: var\(--ab-day-accent\);/)
     expect(css).toMatch(/\.ab-day-full:focus-visible \{[^}]*outline: 2px solid var\(--ab-day-accent\);/)
@@ -693,7 +693,7 @@ describe("the note under the sentence: the distance to the next level (Day scree
   })
 
   it("is written in the css as a smaller and dimmer line than the sentence", () => {
-    const css = readFileSync("src/dayview.css", "utf8")
+    const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
     expect(css).toMatch(/\.ab-day-note \{[^}]*margin: 8px 0 0;/)
     expect(css).toMatch(/\.ab-day-note \{[^}]*font-size: clamp\(14px, 2\.1vw, 16px\);/)
     expect(css).toMatch(/\.ab-day-note \{[^}]*color: rgba\(236, 230, 223, 0\.55\);/)
@@ -1062,7 +1062,7 @@ describe("the colours of the condition", () => {
   })
 
   it("writes the weekday in the bright colour, and the fallback beam and the first part of the tag bar in the colours of the condition, in the css", () => {
-    const css = readFileSync("src/dayview.css", "utf8")
+    const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
     expect(css).toMatch(/\.ab-day-title \{[^}]*color: var\(--ab-day-accent\);/)
     expect(css).toMatch(/\.ab-day-fallback::before \{[^}]*var\(--ab-day-beam\)/)
     expect(css).toMatch(/\.ab-day-fallback::after \{[^}]*var\(--ab-day-beam\)/)
@@ -1071,8 +1071,8 @@ describe("the colours of the condition", () => {
   })
 
   it("draws the focus ring of Close and Try again in the bright colour, and leaves the gold ring of the shared glass button to the Overview", () => {
-    const css = readFileSync("src/dayview.css", "utf8")
-    const overviewCss = readFileSync("src/overview.css", "utf8")
+    const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
+    const overviewCss = readFileSync("src/overview.css", "utf8").replace(/\r\n/g, "\n")
     expect(css).toMatch(/\.ab-glass-button\.ab-day-close:focus-visible,\s*\.ab-glass-button\.ab-day-retry:focus-visible \{[^}]*outline-color: var\(--ab-day-accent\);/)
     expect(overviewCss).toMatch(/\.ab-glass-button:focus-visible \{[^}]*outline: 2px solid #e8b062;/)
   })
@@ -1387,7 +1387,7 @@ describe("the week: the days of this week up to today", () => {
   })
 
   it("takes the row, the chosen day, the dimming and the colour of the chosen day from the css, and stops their motion with reduced motion", () => {
-    const css = readFileSync("src/dayview.css", "utf8")
+    const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
     expect(css).toMatch(/\.ab-day\[data-lit="true"\] \.ab-day-week \{[^}]*opacity: 1;/)
     expect(css).toMatch(/\.ab-day-chip\[aria-pressed="true"\] \{[^}]*color: var\(--ab-day-accent\);/)
     expect(css).toMatch(/\.ab-day-chip\[data-today="true"\]::after \{/)
@@ -1397,7 +1397,7 @@ describe("the week: the days of this week up to today", () => {
   })
 
   it("does not ask the database for anything else: the HUD is not part of this screen and no other function is imported", () => {
-    const source = readFileSync("src/components/OverviewDayView.tsx", "utf8")
+    const source = readFileSync("src/components/OverviewDayView.tsx", "utf8").replace(/\r\n/g, "\n")
     expect(source).toContain('import { timerDayScore, timerDaySessions } from "@/lib/timerApi"')
   })
 })
@@ -1414,7 +1414,7 @@ describe("the motion of the data: pills, tag bar and figures (Day screen idea 4)
     await pass(REVEAL_DELAY_MS)
   }
   // The text of a block of the css from the line that starts it to the first closing brace (the blocks of this file do not nest, except the keyframes and the media queries, which the tests read with their own patterns).
-  const css = readFileSync("src/dayview.css", "utf8")
+  const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
   const block = (start: string) => {
     const at = css.indexOf(start + " {")
     expect(at).toBeGreaterThan(-1)
@@ -1541,7 +1541,7 @@ describe("the times of a pill: a tap on a pill shows its session (Day screen ide
   const pills = () => all(".ab-day-bar")
   const line = () => q(".ab-day-detail")?.textContent
   const pressedPills = () => pills().map((pill) => pill.getAttribute("aria-pressed"))
-  const css = readFileSync("src/dayview.css", "utf8")
+  const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
   const block = (start: string) => {
     const at = css.indexOf(start + " {")
     expect(at).toBeGreaterThan(-1)
@@ -1694,7 +1694,7 @@ describe("the breaks between the pills (Day screen idea 6)", () => {
   const chainView = (axisMode: "zoom" | "full") => buildDayView({ day: DAY, sessions: CHAIN, score: chainScore(), deviceZone: KOLKATA, axisMode })
   const connectors = () => all(".ab-day-gap")
   const words = () => all(".ab-day-gaplab")
-  const css = readFileSync("src/dayview.css", "utf8")
+  const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
   const block = (start: string) => {
     const at = css.indexOf(start + " {")
     expect(at).toBeGreaterThan(-1)

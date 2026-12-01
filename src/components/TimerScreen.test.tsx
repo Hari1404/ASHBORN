@@ -67,8 +67,8 @@ import TimerScreen from "./TimerScreen"
 
 // AB:TIMER.TESTS:START
 // The css files are read as plain text from the project root, where npm test runs (vitest turns an imported css file into nothing, also with ?raw).
-const timerCss = readFileSync("src/timer.css", "utf8")
-const fontCss = readFileSync("node_modules/@fontsource-variable/space-grotesk/index.css", "utf8")
+const timerCss = readFileSync("src/timer.css", "utf8").replace(/\r\n/g, "\n")
+const fontCss = readFileSync("node_modules/@fontsource-variable/space-grotesk/index.css", "utf8").replace(/\r\n/g, "\n")
 
 const SEED = "2026-10-07T10:00:00+00:00"
 

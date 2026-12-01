@@ -11,8 +11,8 @@ import LineText from "./LineText"
 
 // AB:TIMER.TESTS:START
 // The css file and the library text are read as plain text from the project root, where npm test runs.
-const timerCss = readFileSync("src/timer.css", "utf8")
-const blurTextSource = readFileSync("src/components/BlurText.tsx", "utf8")
+const timerCss = readFileSync("src/timer.css", "utf8").replace(/\r\n/g, "\n")
+const blurTextSource = readFileSync("src/components/BlurText.tsx", "utf8").replace(/\r\n/g, "\n")
 
 // The marker lines of a tagged part of the css are written in two pieces here, so that the tag checker does not take them for markers of this test file.
 function marker(part: string, edge: "START" | "END"): string {
