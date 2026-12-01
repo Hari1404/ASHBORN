@@ -16,6 +16,12 @@ vi.mock("@/lib/useTimer", () => ({
   },
 }))
 
+// The Learn facts (Packet C1) are replaced by a state that a test can change: the learn picker lists items from them.
+const learnState = vi.hoisted(() => ({ facts: { items: {}, regions: {} } as unknown, loaded: true }))
+vi.mock("@/lib/useLearnState", () => ({
+  useLearnState: () => ({ facts: learnState.facts, loaded: learnState.loaded }),
+}))
+
 // The lite level is read from the browser when the file is imported (matchMedia, which jsdom does not have), so it is replaced by a fixed level that a test can change.
 const lite = vi.hoisted(() => ({ level: 0 }))
 vi.mock("@/lib/lite", () => ({
@@ -30,6 +36,21 @@ vi.mock("@/components/GlassSurface", async () => {
   return {
     default: (props: { className?: string; width?: number | string; height?: number | string; borderRadius?: number; children?: unknown }) =>
       h("div", { className: "glass-stub " + (props.className ?? ""), "data-width": String(props.width), "data-height": String(props.height), "data-radius": String(props.borderRadius) }, props.children as never),
+  }
+})
+
+// The gooey switch (Packet C1) is replaced by a stand-in that draws one plain button for each word and records what the screen hands to it (the switch itself is tested in GooeyNav.test.tsx).
+vi.mock("@/components/GooeyNav", async () => {
+  const { createElement: h } = await import("react")
+  return {
+    default: (props: { className?: string; items: { label: string }[]; activeIndex: number; disabled?: boolean; flat?: boolean; onChange: (index: number) => void }) =>
+      h(
+        "nav",
+        { className: "gooey-stub " + (props.className ?? ""), "data-flat": String(props.flat === true) },
+        props.items.map((item, index) =>
+          h("button", { key: index, type: "button", "aria-pressed": index === props.activeIndex, disabled: props.disabled === true, onClick: () => props.onChange(index) }, item.label),
+        ),
+      ),
   }
 })
 
@@ -60,6 +81,7 @@ vi.mock("@/components/TimerBackground", async () => {
 import { MILESTONE_FADE_MS, MILESTONE_SHOW_MS } from "@/lib/milestoneLines"
 import { COMEBACK_FADE_MS, COMEBACK_SHOW_MS } from "@/lib/stopAlertLines"
 import { forgetWarmup } from "@/lib/timerWarmup"
+import { LEARN_INDEX } from "@/lib/learnRules"
 import { formatClock, qualityOf } from "@/lib/timerMaths"
 import type { TimerTag } from "@/lib/timerApi"
 import type { TimerView } from "@/lib/useTimer"
@@ -88,6 +110,8 @@ function makeView(over: Partial<TimerView> = {}): TimerView {
     tags: [],
     tagId: null,
     runningTag: null,
+    learnPick: null,
+    runningLearn: null,
     start: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
@@ -97,6 +121,7 @@ function makeView(over: Partial<TimerView> = {}): TimerView {
     clearComeback: vi.fn(),
     clearMilestone: vi.fn(),
     chooseTag: vi.fn(),
+    chooseLearn: vi.fn(),
     reloadTags: vi.fn(),
     addTag: vi.fn(async () => ({ ok: true as const })),
     renameTag: vi.fn(async () => ({ ok: true as const })),
@@ -989,7 +1014,8 @@ describe("TimerScreen: the tag picker (Packet 10C2)", () => {
   it("stands first inside the buttons box, directly before Start, while no session runs", () => {
     show({ status: "idle", tags: [WORK, STUDY] })
     const actions = q(".ab-timer-actions")
-    expect(actions.firstElementChild).toBe(q(".ab-tag-picker"))
+    expect(actions.firstElementChild).toBe(q(".ab-timer-mode"))
+    expect(q(".ab-timer-mode").nextElementSibling).toBe(q(".ab-tag-picker"))
     expect(q(".ab-tag-picker").nextElementSibling).toBe(q(".ab-timer-pill"))
     expect(q(".ab-timer-pill").textContent).toBe("Start")
     expect(q(".ab-timer-pill").parentElement).toBe(actions)
@@ -1563,6 +1589,128 @@ describe("TimerScreen: editing tags from the picker (Packets 10D and 10F)", () =
     show({ status: "running", seconds: 5, ringSeed: SEED, tags: [WORK] })
     expect(has(".ab-tag-edit")).toBe(false)
     expect(has(".ab-tag-picker")).toBe(false)
+  })
+})
+describe("TimerScreen: the learn pick (Packet C1)", () => {
+  // One item with a Coursera lesson and one without, taken from the real content, both started.
+  const all = Array.from(LEARN_INDEX.items.values())
+  const withVia = all.find((x) => x.item.via !== undefined)
+  const without = all.find((x) => x.item.via === undefined)
+  if (withVia === undefined || without === undefined) throw new Error("the content has no item with and no item without a Coursera lesson")
+  const facts = (...ids: string[]) => ({
+    items: Object.fromEntries(ids.map((id) => [id, { startedDay: "2026-10-01", doneDay: null }])),
+    regions: {},
+  })
+  const learnButton = () => Array.from(document.querySelectorAll<HTMLElement>(".ab-timer-mode button")).find((b) => b.textContent === "Learn") as HTMLElement
+  const tagButton = () => Array.from(document.querySelectorAll<HTMLElement>(".ab-timer-mode button")).find((b) => b.textContent === "Tag") as HTMLElement
+
+  beforeEach(() => {
+    learnState.facts = facts(withVia.item.id, without.item.id)
+    learnState.loaded = true
+  })
+
+  it("starts on Tag: the tag picker is shown and the learn pill is not", () => {
+    show({ status: "idle" })
+    expect(has(".ab-tag-picker")).toBe(true)
+    expect(has(".ab-learn-pill")).toBe(false)
+    expect(tagButton().getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("the switch is flat on a touch screen (lite level 1 or 2) and not flat on a laptop", () => {
+    lite.level = 0
+    show({ status: "idle" })
+    expect(q(".ab-timer-mode").getAttribute("data-flat")).toBe("false")
+    lite.level = 1
+    show({ status: "idle" })
+    expect(q(".ab-timer-mode").getAttribute("data-flat")).toBe("true")
+    lite.level = 0
+  })
+
+  it("Learn drops the tag pick and shows the learn pill; Tag drops the learn pick again", () => {
+    const view = show({ status: "idle" })
+    act(() => learnButton().click())
+    expect(view.chooseTag).toHaveBeenCalledWith(null)
+    expect(has(".ab-tag-picker")).toBe(false)
+    expect(q(".ab-learn-pill").textContent).toBe("Pick an item")
+    act(() => tagButton().click())
+    expect(view.chooseLearn).toHaveBeenCalledWith(null)
+    expect(has(".ab-tag-picker")).toBe(true)
+  })
+
+  it("lists the started items, and a pick sends the label with the source of the item", () => {
+    const view = show({ status: "idle" })
+    act(() => learnButton().click())
+    act(() => q(".ab-learn-pill").click())
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".ab-learn-row"))
+    expect(rows.map((r) => r.textContent)).toEqual(
+      all.filter((x) => x.item.id === withVia.item.id || x.item.id === without.item.id).map((x) => x.item.id + " \u00b7 " + x.item.t),
+    )
+    const row = rows.find((r) => r.textContent?.startsWith(withVia.item.id + " ")) as HTMLElement
+    act(() => row.click())
+    expect(view.chooseLearn).toHaveBeenCalledWith({ what: "item:" + withVia.item.id, via: withVia.item.via?.path, kind: "first" })
+    expect(has(".ab-learn-sheet")).toBe(false)
+  })
+
+  it("an item with no source of its own is picked with via own, and shows no second switch", () => {
+    const view = show({ status: "idle", learnPick: { what: "item:" + without.item.id, via: "own", kind: "first" } })
+    act(() => learnButton().click())
+    expect(q(".ab-learn-pill").textContent).toBe(without.item.id + " \u00b7 " + without.item.t)
+    expect(has(".ab-learn-sides")).toBe(false)
+    act(() => q(".ab-learn-pill").click())
+    const row = Array.from(document.querySelectorAll<HTMLElement>(".ab-learn-row")).find((r) => r.textContent?.startsWith(without.item.id + " ")) as HTMLElement
+    act(() => row.click())
+    expect(view.chooseLearn).toHaveBeenCalledWith({ what: "item:" + without.item.id, via: "own", kind: "first" })
+  })
+
+  it("an item with a Coursera lesson shows the two sides, and the second one sends via own", () => {
+    const via = withVia.item.via?.path ?? ""
+    const view = show({ status: "idle", learnPick: { what: "item:" + withVia.item.id, via, kind: "first" } })
+    act(() => learnButton().click())
+    const sides = Array.from(document.querySelectorAll<HTMLElement>(".ab-learn-sides button"))
+    expect(sides.map((b) => b.textContent)).toEqual(["Coursera", "Own"])
+    expect(sides[0]?.getAttribute("aria-pressed")).toBe("true")
+    act(() => sides[1]?.click())
+    expect(view.chooseLearn).toHaveBeenCalledWith({ what: "item:" + withVia.item.id, via: "own", kind: "first" })
+  })
+
+  it("the pill is off while the facts are not read, and says so when no item can be timed", () => {
+    learnState.loaded = false
+    show({ status: "idle" })
+    act(() => learnButton().click())
+    expect(q(".ab-learn-pill").textContent).toBe("Reading...")
+    expect((q(".ab-learn-pill") as HTMLButtonElement).disabled).toBe(true)
+    learnState.loaded = true
+    learnState.facts = { items: {}, regions: {} }
+    show({ status: "idle" })
+    expect(q(".ab-learn-pill").textContent).toBe("Start an item in Learn first")
+    expect((q(".ab-learn-pill") as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("a done item is listed under the review heading with the note review", () => {
+    learnState.facts = { items: { [without.item.id]: { startedDay: "2026-10-01", doneDay: "2026-10-02" } }, regions: {} }
+    show({ status: "idle" })
+    act(() => learnButton().click())
+    act(() => q(".ab-learn-pill").click())
+    expect(q(".ab-learn-row-note").textContent).toBe("review")
+    expect(Array.from(document.querySelectorAll(".ab-learn-sheet-title")).map((t) => t.textContent)).toEqual(["Working on", "Finished, for a review"])
+  })
+
+  it("while a session runs the dial line shows the learn label and no picker is shown", () => {
+    show({ status: "running", seconds: 70, runningLearn: { what: "item:" + without.item.id, via: "progit", kind: "first" } })
+    expect(q(".ab-tag-line").textContent).toBe(without.item.id + " \u00b7 via Pro Git")
+    expect(has(".ab-timer-mode")).toBe(false)
+    expect(has(".ab-learn-pick")).toBe(false)
+  })
+
+  it("Escape closes the list", () => {
+    show({ status: "idle" })
+    act(() => learnButton().click())
+    act(() => q(".ab-learn-pill").click())
+    expect(has(".ab-learn-sheet")).toBe(true)
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    expect(has(".ab-learn-sheet")).toBe(false)
   })
 })
 // AB:TIMER.TESTS:END

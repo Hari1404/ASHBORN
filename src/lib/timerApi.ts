@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase"
-import { parseServerTimeMs, type TimerRow } from "@/lib/timerMaths"
+import { learnLabelProblems, type LearnLabel } from "@/lib/learnLabel"
+import { parseServerTimeMs, type RowLearn, type TimerRow } from "@/lib/timerMaths"
 
 // AB:TIMER.API:START
 // The calls from the app to the database functions of the Pro Timer (supabase/timer_schema.sql), and the reading of their answers.
@@ -11,8 +12,8 @@ import { parseServerTimeMs, type TimerRow } from "@/lib/timerMaths"
 
 // The error names that the database functions raise (raise exception 'NAME'). The screen reacts to each of them.
 // Since Packet B1b the list also holds the twelve LEARN_* names: LEARN_WITH_TAG and LEARN_BAD_LABEL come from timer_start
-// (timer_schema.sql), the other ten from the learn functions (learn_schema.sql). The app does not send a learn label yet,
-// so the screen shows the general words for them (problemText) until the packet that does.
+// (timer_schema.sql), the other ten from the learn functions (learn_schema.sql). Since Packet C1 the app sends a learn label at Start (timerStart),
+// and the screen shows the words of problemText for them.
 export const DATABASE_ERRORS = [
   "ALREADY_RUNNING",
   "NOT_RUNNING",
@@ -147,8 +148,27 @@ export function readTimerRow(value: unknown): TimerRow {
     return bad("paused_seconds is not a number of 0 or more")
   }
   const tag = readRowTag(value.tag)
+  const learn = readRowLearn(value.learn)
   const row: TimerRow = { started_at: startedAt, tz, status, paused_at: pausedAt, paused_seconds: pausedSeconds, cap_at: capAt }
-  return tag === null ? row : { ...row, tag }
+  return { ...row, ...(tag === null ? {} : { tag }), ...(learn === null ? {} : { learn }) }
+}
+
+// The learn label of a running session (Packet C1): null, or no key at all, means no learn label. Anything else must be {what, via, kind} with the shapes learnLabelProblems accepts (the database checks the same shapes), or the answer is BAD_REPLY. An object with all three empty is no label.
+function readRowLearn(value: unknown): RowLearn | null {
+  if (value === undefined || value === null) return null
+  if (!isRecord(value)) return bad("the learn label is not an object")
+  const text = (field: unknown, name: string): string | null => {
+    if (field === null || field === undefined) return null
+    if (typeof field !== "string") return bad("learn " + name + " is not text")
+    return field
+  }
+  const what = text(value.what, "what")
+  const via = text(value.via, "via")
+  const kind = text(value.kind, "kind")
+  if (what === null && via === null && kind === null) return null
+  const label = { what, via, kind } as LearnLabel
+  if (learnLabelProblems(label).length > 0) return bad("the learn label has a bad shape: " + learnLabelProblems(label).join(", "))
+  return label
 }
 
 // The answer of timer_state: the server time and the running session or null.
@@ -426,7 +446,16 @@ export async function timerDaySessions(day: string): Promise<DaySession[]> {
 }
 
 // The tag is the id of one of the person's live tags, or null for Freestyle (no tag). With null, or with the argument left out, nothing is sent for the tag: the call is the same as it was before tags.
-export async function timerStart(zone: string, tagId: string | null = null): Promise<RunningReply> {
+// Packet C1: the third argument is the learn label of the session (what, via, kind). A session has ONE label, so a tag and a learn label together are refused here before the call (the database refuses them too, LEARN_WITH_TAG). With no tag and no label nothing is sent for either: the call is the same as it was before tags.
+export async function timerStart(zone: string, tagId: string | null = null, learn: LearnLabel | null = null): Promise<RunningReply> {
+  if (tagId !== null && learn !== null) throw new TimerError("LEARN_WITH_TAG", "a session has one label")
+  if (learn !== null) {
+    const body: Record<string, string> = { p_tz: zone }
+    if (learn.what !== null) body.p_learn_what = learn.what
+    if (learn.via !== null) body.p_learn_via = learn.via
+    if (learn.kind !== null) body.p_learn_kind = learn.kind
+    return readRunningReply(await call("timer_start", body))
+  }
   if (tagId === null) return readRunningReply(await call("timer_start", { p_tz: zone }))
   return readRunningReply(await call("timer_start", { p_tz: zone, p_tag_id: tagId }))
 }

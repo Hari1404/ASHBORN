@@ -17,6 +17,7 @@ import {
   type TimerErrorKind,
   type TimerTag,
 } from "@/lib/timerApi"
+import { learnLabelProblems, type LearnLabel } from "@/lib/learnLabel"
 import { pickMilestoneLine, type MilestoneQueues, type MilestoneVisuals } from "@/lib/milestoneLines"
 import { pickComebackLine, pickStopLine, type ComebackQueues, type LineQueues } from "@/lib/stopAlertLines"
 import {
@@ -114,6 +115,9 @@ export type TimerView = {
   tags: TimerTag[]
   tagId: string | null
   runningTag: string | null
+  // Packet C1: the learn pick made before Start (null for none) and the learn label of the running session (null for none). A session has one label: choosing a learn pick clears the tag pick and the other way round.
+  learnPick: LearnLabel | null
+  runningLearn: LearnLabel | null
   start: () => void
   pause: () => void
   resume: () => void
@@ -123,6 +127,7 @@ export type TimerView = {
   clearComeback: () => void
   clearMilestone: () => void
   chooseTag: (id: string | null) => void
+  chooseLearn: (label: LearnLabel | null) => void
   reloadTags: () => void
   addTag: (name: string) => Promise<AddTagResult>
   renameTag: (id: string, name: string) => Promise<TagEditResult>
@@ -154,6 +159,15 @@ export function problemText(kind: TimerErrorKind): string {
       return "You have the most tags allowed. Remove one to add another."
     case "TAG_NOT_FOUND":
       return "That tag is not there any more. Close the list and open it again."
+    case "LEARN_WITH_TAG":
+    case "LEARN_BAD_LABEL":
+    case "LEARN_NOT_STARTED":
+    case "LEARN_ALREADY_DONE":
+    case "LEARN_NOT_FINISHED":
+    case "LEARN_GATE_PASSED":
+    case "LEARN_BAD_ITEM":
+    case "LEARN_BAD_GATE":
+      return "That item cannot be timed that way any more. Pick it again."
     default:
       return "Something went wrong."
   }
@@ -198,6 +212,7 @@ export function useTimer(options: TimerOptions = {}): TimerView {
   const [milestone, setMilestone] = useState<MilestoneState | null>(null)
   const [tags, setTags] = useState<TimerTag[]>([])
   const [tagId, setTagId] = useState<string | null>(null)
+  const [learnPick, setLearnPick] = useState<LearnLabel | null>(null)
   // True while the page is visible: only then is a waiting milestone message shown (a message nobody sees has no value).
   const [looking, setLooking] = useState(() => typeof document === "undefined" || document.visibilityState === "visible")
   const [now, setNow] = useState(() => Date.now())
@@ -218,6 +233,7 @@ export function useTimer(options: TimerOptions = {}): TimerView {
   const tagsRef = useRef<TimerTag[]>([])
   const tagIdRef = useRef<string | null>(null)
   const tagTicketRef = useRef(0)
+  const learnPickRef = useRef<LearnLabel | null>(null)
   const lookingRef = useRef(looking)
   const drawnRef = useRef(options.drawn)
   // The shuffled queues of the stop alert lines: no line comes twice before all lines of its bank were shown. They live as long as the screen does.
@@ -259,6 +275,12 @@ export function useTimer(options: TimerOptions = {}): TimerView {
     setTagId(next)
   }, [])
 
+  // Packet C1, CONNECTIONS.md C87: the learn pick (what, via, kind) made before Start. Like the tag pick it lives only while nothing runs and is used up by the first session that runs.
+  const showLearnPick = useCallback((next: LearnLabel | null) => {
+    learnPickRef.current = next
+    setLearnPick(next)
+  }, [])
+
   // Reads the person's live tags for the picker (Packet 10C2, CONNECTIONS.md C56): once when the screen opens and each time the picker opens its list, never in the poll. The list only serves the picker: when it cannot be read, the timer goes on working (Start with no tag always works) and the next opening of the list reads it again. A pick that is not in the list any more (the tag was archived on another device) goes back to no tag.
   const loadTags = useCallback(async () => {
     const ticket = ++tagTicketRef.current
@@ -280,9 +302,21 @@ export function useTimer(options: TimerOptions = {}): TimerView {
     (id: string | null) => {
       if ((readingRef.current?.row ?? null) !== null) return
       if (id !== null && !tagsRef.current.some((tag) => tag.id === id)) return
+      // One label per session: a tag replaces a learn pick.
+      if (id !== null) showLearnPick(null)
       showTagId(id)
     },
-    [showTagId],
+    [showLearnPick, showTagId],
+  )
+  // The learn pick. It only counts while nothing runs and only with a label of the right shapes (the database checks the same). A learn pick replaces a tag pick.
+  const chooseLearn = useCallback(
+    (label: LearnLabel | null) => {
+      if ((readingRef.current?.row ?? null) !== null) return
+      if (label !== null && learnLabelProblems(label).length > 0) return
+      if (label !== null) showTagId(null)
+      showLearnPick(label)
+    },
+    [showLearnPick, showTagId],
   )
   const reloadTags = useCallback(() => void loadTags(), [loadTags])
 
@@ -366,8 +400,10 @@ export function useTimer(options: TimerOptions = {}): TimerView {
       if (pendingRef.current !== null && !pendingMatches(pendingRef.current, next.row)) pendingRef.current = null
       // The pick made before Start is used up as soon as any session runs (started here or on another device), so the next session starts with no tag again.
       if (next.row !== null && tagIdRef.current !== null) showTagId(null)
+      // The same for the learn pick (Packet C1).
+      if (next.row !== null && learnPickRef.current !== null) showLearnPick(null)
     },
-    [showComeback, showMilestone, showTagId],
+    [showComeback, showLearnPick, showMilestone, showTagId],
   )
 
   const fail = useCallback(
@@ -465,9 +501,15 @@ export function useTimer(options: TimerOptions = {}): TimerView {
           const pending = kind === "resume" && pendingMatches(pendingRef.current, before?.row ?? null) ? pendingRef.current : null
           // Start sends the tag picked before it. With no pick the call has one argument, exactly as before tags (CONNECTIONS.md C56).
           const tagToSend = kind === "start" ? tagIdRef.current : null
+          // Packet C1: the learn pick goes with Start as one label (CONNECTIONS.md C87). With no tag and no learn pick the call is still the one with one argument.
+          const learnToSend = kind === "start" ? learnPickRef.current : null
           const reply =
             kind === "start"
-              ? await (tagToSend === null ? timerStart(deviceTimeZone()) : timerStart(deviceTimeZone(), tagToSend))
+              ? await (learnToSend !== null
+                  ? timerStart(deviceTimeZone(), null, learnToSend)
+                  : tagToSend === null
+                    ? timerStart(deviceTimeZone())
+                    : timerStart(deviceTimeZone(), tagToSend))
               : kind === "pause"
                 ? await timerPause()
                 : await timerResume()
@@ -494,6 +536,8 @@ export function useTimer(options: TimerOptions = {}): TimerView {
             showTagId(null)
             void loadTags()
           }
+          // The same for a learn pick that the database refuses (the item was finished or changed on another device): the pick goes back to none and the plain words are shown.
+          if (kind === "start" && error instanceof TimerError && error.kind.startsWith("LEARN_")) showLearnPick(null)
           fail(error)
         }
       } finally {
@@ -501,7 +545,7 @@ export function useTimer(options: TimerOptions = {}): TimerView {
         if (aliveRef.current) setBusy(false)
       }
     },
-    [adopt, fail, loadTags, refresh, showAlert, showComeback, showTagId],
+    [adopt, fail, loadTags, refresh, showAlert, showComeback, showLearnPick, showTagId],
   )
 
   // Reading again: at the start, every 30 seconds (every 3 seconds while there is no connection), when the page comes back, and when the connection comes back.
@@ -627,6 +671,8 @@ export function useTimer(options: TimerOptions = {}): TimerView {
     tags,
     tagId,
     runningTag: row === null ? null : (row.tag?.name ?? null),
+    learnPick,
+    runningLearn: row?.learn ?? null,
     start: () => void act("start"),
     pause: () => void act("pause"),
     resume: () => void act("resume"),
@@ -636,6 +682,7 @@ export function useTimer(options: TimerOptions = {}): TimerView {
     clearComeback,
     clearMilestone,
     chooseTag,
+    chooseLearn,
     reloadTags,
     addTag,
     renameTag,

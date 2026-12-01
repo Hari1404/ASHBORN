@@ -1,14 +1,21 @@
 import Comeback from "@/components/Comeback"
+import GooeyNav from "@/components/GooeyNav"
 import HoldButton from "@/components/HoldButton"
+import LearnPicker from "@/components/LearnPicker"
 import Milestone from "@/components/Milestone"
 import StopAlert from "@/components/StopAlert"
 import TagPicker from "@/components/TagPicker"
 import TimerBackground from "@/components/TimerBackground"
 import TimerBall from "@/components/TimerBall"
+import { learnLabelLine } from "@/lib/learnLabel"
+import { LITE_LEVEL } from "@/lib/lite"
 import type { MilestoneVisuals } from "@/lib/milestoneLines"
+import { learnChoices } from "@/lib/timerLearn"
+import { useLearnState } from "@/lib/useLearnState"
 import { canDrawWebgl2 } from "@/lib/timerWarmup"
 import { formatClock, qualityOf } from "@/lib/timerMaths"
 import { useTimer, type EndNotice } from "@/lib/useTimer"
+import { useMemo, useState } from "react"
 import "../timer.css"
 
 // AB:TIMER.SCREEN:START
@@ -36,6 +43,11 @@ function noticeText(notice: EndNotice): string {
 
 export default function TimerScreen() {
   const timer = useTimer({ drawn: drawnNow })
+  // Packet C1: which kind of label the picker shows (Tag or Learn), and the facts of Learn that the learn picker lists items from (CONNECTIONS.md C87).
+  const [mode, setMode] = useState<"tag" | "learn">("tag")
+  const learn = useLearnState()
+  const choices = useMemo(() => learnChoices(learn.facts), [learn.facts])
+  const runningLearnLine = timer.runningLearn === null ? null : learnLabelLine(timer.runningLearn)
   const ready = timer.link === "online" && !timer.busy
 
   let note = ""
@@ -58,6 +70,11 @@ export default function TimerScreen() {
             {formatClock(timer.seconds)}
           </p>
           <p className="ab-timer-small">{formatClock(timer.dayTotal)}</p>
+          {runningLearnLine !== null ? (
+            <p className="ab-tag-line" role="note" aria-label={"Learning: " + runningLearnLine}>
+              {runningLearnLine}
+            </p>
+          ) : null}
           {timer.runningTag === null ? null : (
             <p className="ab-tag-line" role="note" aria-label={"Tag: " + timer.runningTag}>
               {timer.runningTag}
@@ -77,6 +94,25 @@ export default function TimerScreen() {
         <div className="ab-timer-actions">
           {timer.link === "loading" ? <div className="ab-tag-wait" aria-hidden="true" /> : null}
           {timer.link !== "loading" && timer.status === "idle" ? (
+            <GooeyNav
+              className="ab-timer-mode"
+              ariaLabel="Kind of label"
+              flat={LITE_LEVEL > 0}
+              disabled={!ready}
+              items={[{ label: "Tag" }, { label: "Learn" }]}
+              activeIndex={mode === "tag" ? 0 : 1}
+              onChange={(index) => {
+                // One label per session: leaving a side drops what was picked on it.
+                if (index === 1) timer.chooseTag(null)
+                else timer.chooseLearn(null)
+                setMode(index === 1 ? "learn" : "tag")
+              }}
+            />
+          ) : null}
+          {timer.link !== "loading" && timer.status === "idle" && mode === "learn" ? (
+            <LearnPicker choices={choices} loaded={learn.loaded} pick={timer.learnPick} disabled={!ready} flat={LITE_LEVEL > 0} onPick={timer.chooseLearn} />
+          ) : null}
+          {timer.link !== "loading" && timer.status === "idle" && mode === "tag" ? (
             <TagPicker tags={timer.tags} tagId={timer.tagId} disabled={!ready} onChoose={timer.chooseTag} onOpen={timer.reloadTags} onAdd={timer.addTag} onRename={timer.renameTag} onRemove={timer.archiveTag} />
           ) : null}
           {timer.link === "loading" ? (

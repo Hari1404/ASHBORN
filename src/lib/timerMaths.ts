@@ -32,6 +32,9 @@ export type Quality = "meh" | "solid" | "deep" | "flow"
 // The tag of a running session as timer_row_json sends it: its id and the name it has now (Packet 10C1, see C26 and C55).
 export type RowTag = { id: string; name: string }
 
+// The learn label of a running session as the database sends it (Packet C1): the same three answers as LearnLabel in learnLabel.ts (written out here so that this file stays free of the learn files).
+export type RowLearn = { what: string | null; via: string | null; kind: "first" | "review" | "redo" | null }
+
 // One running session, exactly as the database function timer_state sends it (see C26). The key tag is only there when the session has a tag: no key means Freestyle (no tag). The maths never use it.
 export type TimerRow = {
   started_at: string
@@ -41,6 +44,7 @@ export type TimerRow = {
   paused_seconds: number
   cap_at: string
   tag?: RowTag
+  learn?: RowLearn
 }
 
 // What is waiting at this moment: the milestone to show (null for none), how many seconds late it is, and the list of the milestones that are done (shown or given up).

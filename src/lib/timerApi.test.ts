@@ -237,6 +237,33 @@ describe("isOnline and deviceTimeZone", () => {
   })
 })
 
+describe("readTimerRow: the learn label (Packet C1)", () => {
+  const LEARN = { what: "item:PY-5", via: "own", kind: "first" }
+
+  it("gives the row no learn key when the database sends none, null, or an empty label", () => {
+    expect("learn" in readTimerRow(RUNNING)).toBe(false)
+    expect("learn" in readTimerRow({ ...RUNNING, learn: null })).toBe(false)
+    expect("learn" in readTimerRow({ ...RUNNING, learn: { what: null, via: null, kind: null } })).toBe(false)
+  })
+
+  it("reads a label with an item, and a label with only a source", () => {
+    expect(readTimerRow({ ...RUNNING, learn: LEARN }).learn).toEqual(LEARN)
+    expect(readTimerRow({ ...RUNNING, learn: { what: null, via: "progit", kind: null } }).learn).toEqual({ what: null, via: "progit", kind: null })
+  })
+
+  it("answers BAD_REPLY for a label that is not an object, has a part that is not text, or has bad shapes", () => {
+    for (const learn of ["item:PY-5", 5, [], { what: 5, via: null, kind: null }, { what: "item:PY-5", via: "own", kind: null }, { what: null, via: null, kind: "first" }, { what: "nonsense", via: null, kind: "first" }]) {
+      expect(kindOf(() => readTimerRow({ ...RUNNING, learn }))).toBe("BAD_REPLY")
+    }
+  })
+
+  it("keeps the tag and the label apart: a row can have either", () => {
+    const row = readTimerRow({ ...RUNNING, tag: TAG_A, learn: LEARN })
+    expect(row.tag).toEqual(TAG_A)
+    expect(row.learn).toEqual(LEARN)
+  })
+})
+
 describe("readTimerRow", () => {
   it("reads a running session and a paused session", () => {
     expect(readTimerRow(RUNNING)).toEqual(RUNNING)
@@ -604,6 +631,22 @@ describe("the tags: the readers and the calls (Packet 10B)", () => {
       fail({ message: name, code: "P0001" })
       expect(await kindOfAsync(() => timerTagAdd("Python"))).toBe(name)
     }
+  })
+
+  it("timerStart sends the learn label as p_learn_what, p_learn_via and p_learn_kind (Packet C1), and nothing for a part that is null", async () => {
+    const running = { server_now: SERVER_NOW, running: RUNNING }
+    let rpc = answer(running)
+    await timerStart("Asia/Kolkata", null, { what: "item:PY-5", via: "own", kind: "first" })
+    expect(rpc).toHaveBeenCalledWith("timer_start", { p_tz: "Asia/Kolkata", p_learn_what: "item:PY-5", p_learn_via: "own", p_learn_kind: "first" })
+    rpc = answer(running)
+    await timerStart("Asia/Kolkata", null, { what: null, via: "coursera/ibm-python/m1/1.3", kind: null })
+    expect(rpc).toHaveBeenCalledWith("timer_start", { p_tz: "Asia/Kolkata", p_learn_via: "coursera/ibm-python/m1/1.3" })
+  })
+
+  it("timerStart refuses a tag together with a learn label before any call (LEARN_WITH_TAG)", async () => {
+    const rpc = answer({ server_now: SERVER_NOW, running: RUNNING })
+    expect(await kindOfAsync(() => timerStart("Asia/Kolkata", TAG_A.id, { what: "item:PY-5", via: "own", kind: "first" }))).toBe("LEARN_WITH_TAG")
+    expect(rpc).not.toHaveBeenCalled()
   })
 
   it("timerStart sends p_tag_id only when a tag is given: no tag, null or nothing sends exactly what was sent before tags", async () => {

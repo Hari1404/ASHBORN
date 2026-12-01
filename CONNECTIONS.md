@@ -1395,6 +1395,22 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:LEARN.START-BUTTON @ src/learn.css = .ab-learn-cblend[data-src="mix"] {`
 - Check by hand: on a laptop and on a phone, an item with Coursera and own sessions shows a thin bar under the Time line: blue up to the Coursera share, a soft fade, then the subject colour, with a thin outline in the subject colour. An item with only own work shows a plain bar in the subject colour; an item with only Coursera shows a blue bar with the outline; an item with nothing logged shows no bar. The foot of the card keeps its height (82 px) in every state.
 
+### C87: The learn pick of the timer: the label that Start sends, the rule of what can be timed, and the switch that shows it
+- Tags: `AB:TIMER.LEARN`, `AB:TIMER.LEARN-PICK`, `AB:TIMER.GOOEY`, `AB:TIMER.STATE`, `AB:TIMER.API`, `AB:TIMER.SCREEN`
+- If you change: learnChoices in timerLearn.ts (which items are listed and their kind), labelOf (the three parts of the label), the third argument of chooseLearn and timerStart, the keys p_learn_what, p_learn_via and p_learn_kind, the reading of the key learn of a running session (readRowLearn), the Tag | Learn switch of the screen, or the flat prop that the screen gives the switch
+- Then also: (1) learnChoices must stay the same as learn_check_label in supabase/learn_schema.sql: a started item that is not done is "first", a done item is "review"; if the database changes, the list changes. Gates and the source-only pick are not offered yet. (2) The keys of timerStart are the argument names of timer_start in supabase/timer_schema.sql (p_learn_what, p_learn_via, p_learn_kind), and a tag together with a learn label is refused (LEARN_WITH_TAG) in timerStart and by the database. (3) One label per session: chooseTag clears the learn pick and chooseLearn clears the tag pick; the screen clears the other side when the switch changes. (4) The switch is flat (a plain pill that jumps, no WebGL) whenever LITE_LEVEL is above 0, the same rule as the glass of the tags (C22). (5) The dial line shows learnLabelLine of the running label, the words of learnLabel.ts. (6) The source side word and colour come from the catalogue of sources (learnSources.ts); Coursera is the blue #2563eb of the source blend (C86).
+- If you forget: the list offers an item that the database refuses (a red "cannot be timed that way" at Start), a session is saved with a tag and a label together, a phone runs WebGL on a touch screen and lags, or the dial line and the saved session disagree about the source.
+- Anchor: `AB:TIMER.LEARN @ src/lib/timerLearn.ts = const kind: LearnKind = status === "started" ? "first" : "review"`
+- Anchor: `AB:TIMER.LEARN @ src/lib/timerLearn.ts = return { what: choice.what, via, kind: choice.kind }`
+- Anchor: `AB:TIMER.API @ src/lib/timerApi.ts = if (learn.what !== null) body.p_learn_what = learn.what`
+- Anchor: `AB:TIMER.API @ src/lib/timerApi.ts = if (learn.via !== null) body.p_learn_via = learn.via`
+- Anchor: `AB:TIMER.API @ src/lib/timerApi.ts = if (learn.kind !== null) body.p_learn_kind = learn.kind`
+- Anchor: `AB:TIMER.STATE @ src/lib/useTimer.ts = const learnToSend = kind === "start" ? learnPickRef.current : null`
+- Anchor: `AB:TIMER.SCREEN @ src/components/TimerScreen.tsx = flat={LITE_LEVEL > 0}`
+- Anchor: `AB:TIMER.LEARN-PICK @ src/components/LearnPicker.tsx = onChange={(index) => onPick(labelOf(picked, sides[index] ?? "own"))}`
+- Anchor: `AB:TIMER.GOOEY @ src/components/GooeyNav.tsx = const gl = settingsRef.current.flat`
+- Check by hand: on a laptop, start an item in Learn, open #timer, press Learn: the pill shows Pick an item; open it, pick the item: a switch with Coursera | Own appears for an item that has a lesson, and the pill moves between the words like a drop of liquid. Press Start: the line under the clock reads the item and "via Coursera ..." or "own practice", and after End the session is saved with that label. On a phone (or with ?lite=1) the same switch has a plain pill that jumps, and no WebGL is used.
+
 ## Things to know (no check is possible)
 - The Project URL and the publishable key are meant to be in the browser app: row-level security (not yet written, there are no tables) is what protects data. The secret key must never be in the project. .env is ignored by git (Packet 03A checks this before it creates the file).
 - Sign-ups are OFF in the Supabase dashboard. Users are created there by hand, with "Auto Confirm User" ticked.

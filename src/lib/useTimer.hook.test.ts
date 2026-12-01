@@ -71,12 +71,14 @@ function installFakeServer(): void {
     guard()
     return server.saved[day] ?? 0
   })
-  api.timerStart.mockImplementation(async (zone: string, tagId?: string) => {
+  api.timerStart.mockImplementation(async (zone: string, tagId?: string | null, learn?: { what: string | null; via: string | null; kind: "first" | "review" | "redo" | null } | null) => {
     guard()
     if (server.row !== null) throw new TimerError("ALREADY_RUNNING")
-    const tag = tagId === undefined ? null : (server.tags.find((t) => t.id === tagId) ?? null)
-    if (tagId !== undefined && tag === null) throw new TimerError("TAG_NOT_FOUND")
-    server.row = runningRow(0, tag === null ? { tz: zone } : { tz: zone, tag })
+    const wanted = tagId === undefined || tagId === null ? null : tagId
+    const tag = wanted === null ? null : (server.tags.find((t) => t.id === wanted) ?? null)
+    if (wanted !== null && tag === null) throw new TimerError("TAG_NOT_FOUND")
+    if (wanted !== null && learn !== undefined && learn !== null) throw new TimerError("LEARN_WITH_TAG")
+    server.row = runningRow(0, { tz: zone, ...(tag === null ? {} : { tag }), ...(learn === undefined || learn === null ? {} : { learn }) })
     return { serverNowMs: serverNow(), row: server.row }
   })
   api.timerPause.mockImplementation(async () => {
@@ -2022,6 +2024,94 @@ describe("useTimer: the tags (Packet 10C2)", () => {
     })
     await press(view.pause)
     expect(api.timerTagList).toHaveBeenCalledTimes(1)
+  })
+})
+describe("useTimer: the learn pick (Packet C1)", () => {
+  const PICK = { what: "item:PY-5", via: "own", kind: "first" } as const
+  const WORK: TimerTag = { id: "t-work", name: "Work" }
+  const startCalls = (): unknown[][] => api.timerStart.mock.calls as unknown[][]
+
+  it("starts with no learn pick and no running label", async () => {
+    await mount()
+    expect(view.learnPick).toBeNull()
+    expect(view.runningLearn).toBeNull()
+  })
+
+  it("keeps a learn pick while nothing runs and sends it with Start as the third argument, with no tag", async () => {
+    await mount()
+    await press(() => view.chooseLearn(PICK))
+    expect(view.learnPick).toEqual(PICK)
+    await press(view.start)
+    expect(startCalls()[0]).toEqual(["Asia/Kolkata", null, PICK])
+    expect(view.status).toBe("running")
+    expect(view.runningLearn).toEqual(PICK)
+    expect(view.runningTag).toBeNull()
+  })
+
+  it("uses the pick up: the next session starts with no learn pick again", async () => {
+    await mount()
+    await press(() => view.chooseLearn(PICK))
+    await press(view.start)
+    expect(view.learnPick).toBeNull()
+  })
+
+  it("one label per session: a learn pick drops the tag pick and a tag pick drops the learn pick", async () => {
+    server.tags = [WORK]
+    await mount()
+    await press(() => view.chooseTag(WORK.id))
+    await press(() => view.chooseLearn(PICK))
+    expect(view.tagId).toBeNull()
+    expect(view.learnPick).toEqual(PICK)
+    await press(() => view.chooseTag(WORK.id))
+    expect(view.learnPick).toBeNull()
+    expect(view.tagId).toBe(WORK.id)
+  })
+
+  it("choosing null clears the pick, and Start is then the call of before (one argument)", async () => {
+    await mount()
+    await press(() => view.chooseLearn(PICK))
+    await press(() => view.chooseLearn(null))
+    expect(view.learnPick).toBeNull()
+    await press(view.start)
+    expect(startCalls()[0]).toEqual(["Asia/Kolkata"])
+  })
+
+  it("refuses a label with a bad shape and a pick while a session runs", async () => {
+    await mount()
+    await press(() => view.chooseLearn({ what: "item:nonsense", via: "own", kind: "first" }))
+    expect(view.learnPick).toBeNull()
+    await press(() => view.chooseLearn({ what: null, via: "own", kind: "first" }))
+    expect(view.learnPick).toBeNull()
+    await press(view.start)
+    await press(() => view.chooseLearn(PICK))
+    expect(view.learnPick).toBeNull()
+  })
+
+  it("a Start that the database refuses for the label drops the pick and shows the plain words", async () => {
+    await mount()
+    await press(() => view.chooseLearn(PICK))
+    api.timerStart.mockImplementationOnce(async () => {
+      throw new TimerError("LEARN_ALREADY_DONE")
+    })
+    await press(view.start)
+    expect(view.learnPick).toBeNull()
+    expect(view.link).toBe("problem")
+    expect(view.problem).toBe(problemText("LEARN_ALREADY_DONE"))
+    expect(view.status).toBe("idle")
+  })
+
+  it("shows the label of a session that was started on another device", async () => {
+    server.row = runningRow(100, { learn: PICK })
+    await mount()
+    expect(view.runningLearn).toEqual(PICK)
+  })
+
+  it("a pick made before a session started on another device is used up", async () => {
+    await mount()
+    await press(() => view.chooseLearn(PICK))
+    server.row = runningRow(5)
+    await press(view.retry)
+    expect(view.learnPick).toBeNull()
   })
 })
 describe("useTimer: adding a tag (Packet 10D)", () => {
