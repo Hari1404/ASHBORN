@@ -170,7 +170,7 @@
 /* AB:LEARN.SPOT:END */
 
 /* AB:LEARN.SCREEN:START */
-/* The Learn screen (LearnScreen.tsx): the root is a scroller the size of the window (inside the TV picture), the page sits above the moving picture, and the top bar with the Learn | Prove switch sticks to the top. The root sets the ink and the dim colour for everything inside it. The accent is set on the root by the screen when a subject is shown (data-accent is on it, see the part of this file that has the tag of the accent). */
+/* The Learn screen (LearnScreen.tsx): the root is a scroller the size of the window (inside the TV picture), and the page sits above the moving picture. There is no top bar any more (the Learn | Prove switch was taken out on 30 Nov 2026, DECISIONS_LEARN.md 19r), so the page starts at the top edge with a small gap of its own. The root sets the ink and the dim colour for everything inside it. The accent is set on the root by the screen when a subject is shown (data-accent is on it, see the part of this file that has the tag of the accent). */
 .ab-learn {
   --ab-learn-ink: #ece6df;
   --ab-learn-dim: #8d8780;
@@ -193,47 +193,8 @@
   z-index: 1;
   max-width: 980px;
   margin: 0 auto;
-  padding: 0 18px 40px;
+  padding: max(16px, env(safe-area-inset-top)) 18px 40px;
 }
-.ab-learn-bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: max(12px, env(safe-area-inset-top)) 18px 10px;
-  background: linear-gradient(#050407e6, #050407b3 70%, transparent);
-}
-.ab-learn-switch {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
-  border: 1px solid #3a2f48;
-  background: #ffffff0a;
-}
-.ab-learn-sw {
-  min-height: 40px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  cursor: pointer;
-  transition: transform 0.14s var(--ab-learn-ease), background-color 0.2s;
-}
-.ab-learn-sw:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.ab-learn-sw[aria-pressed="true"] {
-  background: var(--ab-learn-s);
-  color: #000;
-  font-weight: 500;
-}
-.ab-learn-sw:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.ab-learn-sw:focus-visible,
 .ab-learn-back:focus-visible,
 .ab-learn-tier:focus-visible,
 .ab-learn-tile:focus-visible {
@@ -277,7 +238,6 @@
   color: #fff;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ab-learn-sw,
   .ab-learn-back {
     transition: none;
   }
@@ -453,9 +413,9 @@
 .ab-learn-region {
   margin-bottom: 8px;
 }
-/* A tile that is scrolled to (the item just left when a card is closed, or one the keyboard reached) stays clear of the sticky top bar. */
+/* A tile that is scrolled to (the item just left when a card is closed, or one the keyboard reached) keeps a little air from the top and bottom edge (there is no sticky bar now). */
 .ab-learn-item {
-  scroll-margin: 72px 0;
+  scroll-margin: 16px 0;
 }
 /* The gate is the last tile of the grid of its region (Packet 12G1). It is an item tile with a double edge (the Overview marks a gate with a double edge too). The look follows its state, written as an attribute: locked (not all items done yet) is dimmer, passed is the colour of the subject. */
 .ab-learn-gate {
@@ -527,15 +487,17 @@
 /* AB:LEARN.SUBJECT:END */
 
 /* AB:LEARN.CARD-VIEW:START */
-/* The item card (LearnItemCard.tsx). THE PLACES (the layout page ASHBORN_Learn_item_card_layout_CP9.html): three columns on a wide window (title, what you will learn, what you should be able to do; where to learn, and the check across two), two on a middle one, one on a phone.
-   THE SIZE (owner's request of 2026-11-28, after the first look at the card): from 900 px wide the card is exactly as tall as the window and the page does not scroll; every tile has ONE shape that does not depend on its words (the same on every item), and what does not fit scrolls inside its own tile (ab-learn-cscroll, the lists, the check). The Windows note is no tile: it is a red ! button in the bar with a small card that hangs from the bar (DECISIONS_LEARN.md 19l), so every item has the same five tiles. Under 900 px the tiles stack at one fixed height and the page scrolls.
+/* The item card (LearnItemCard.tsx). THE PLACES (the layout page ASHBORN_Learn_item_card_layout_CP9.html): four columns on a wide window of 1280 px or more (title above where to learn, what you will learn, what you should be able to do, the check), three from 900 px (title above where to learn, what you will learn, and what you should be able to do above the check), two on a middle one, one on a phone.
+   THE SIZE (owner's request of 2026-11-28, after the first look at the card): from 900 px wide the card is exactly as tall as the window and the page does not scroll; every tile has ONE shape that does not depend on its words (the same on every item), and what does not fit scrolls inside its own tile (ab-learn-cscroll, the lists, the check). The Windows note is no tile: it is a red ! button in the bar with a small card that hangs from the bar (DECISIONS_LEARN.md 19l), so every item has the same five tiles. Under 900 px the tiles stack, each as tall as its words, and the page scrolls (no scroll box inside a tile, DECISIONS_LEARN.md 19s). The sizes of the text, the padding and the gaps are the ones they always were: 19s only moves the tiles.
    THE MOTION (the preview page ASHBORN_Learn_subjects_item_card.html, DECISIONS_LEARN.md 19j). The page says how it arrives with data-enter: "open" (a card opened from a tile: the tiles come in one after the other after the move has landed) or "step" (arrows: the same, but quick). Three variables set the timing for the whole page; every tile adds its own place, --ab-learn-n, which LearnItemCard.tsx writes (the bar is 0, the foot is 6).
    Only transform and opacity move (the blur of a swap is the one exception, 3px). Every animation uses fill "backwards": before its turn the tile is hidden, after it the tile is simply in its normal style, so a browser that plays nothing (and less motion) shows everything. A button gives under a finger (scale 0.97). */
 .ab-learn-cardpage {
   --ab-learn-enter-base: 350ms;
   --ab-learn-enter-gap: 55ms;
   --ab-learn-enter-ms: 450ms;
-  max-width: 1120px;
+  max-width: 1320px;
+  /* The card has no bar above it (Learn | Prove was taken out, DECISIONS_LEARN.md 19r): it starts close to the top edge so the tiles get the height. It is 1320 px wide at most (it was 1120) so that a wide window can hold four columns. */
+  padding-top: max(10px, env(safe-area-inset-top));
 }
 .ab-learn-cardpage[data-enter="step"] {
   --ab-learn-enter-base: 0ms;
@@ -1132,14 +1094,11 @@
 .ab-learn-ctitle .ab-learn-cscroll > :first-child {
   margin-top: auto;
 }
-/* A grid of the page from 900 px wide: the page is as tall as the window (the Learn bar on top keeps its height), the grid takes what is left and the two rows share it (the check row a little taller). */
+/* A grid of the page from 900 px wide: the page is as tall as the window (nothing sits above it now) and the grid takes what is left. The item card (a grid that holds a check tile) is placed by hand: from 900 px three columns (title above where to learn on the left, what you will learn tall in the middle, what you should be able to do above the check on the right), from 1280 px four (the last two tall). Only the PLACES change (DECISIONS_LEARN.md 19s): the text sizes, the padding, the gaps and the buttons are as they were. */
 @media (min-width: 900px) {
   .ab-learn:has(> .ab-learn-cardpage) {
     display: flex;
     flex-direction: column;
-  }
-  .ab-learn:has(> .ab-learn-cardpage) > .ab-learn-bar {
-    flex: none;
   }
   .ab-learn-cardpage {
     box-sizing: border-box;
@@ -1159,9 +1118,39 @@
     min-height: 0;
     grid-template-rows: minmax(0, 0.9fr) minmax(0, 1fr);
   }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > .ab-learn-ctitle {
+    grid-area: 1 / 1;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > .ab-learn-csrc {
+    grid-area: 2 / 1;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > :nth-child(2) {
+    grid-area: 1 / 2 / span 2;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > :nth-child(3) {
+    grid-area: 1 / 3;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > .ab-learn-ccheck {
+    grid-area: 2 / 3;
+  }
   .ab-learn-cfoot {
     flex: none;
     margin-top: 12px;
+  }
+}
+@media (min-width: 1280px) {
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) {
+    grid-template-columns: minmax(352px, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 0.95fr);
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > :nth-child(3) {
+    grid-area: 1 / 3 / span 2;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ccheck) > .ab-learn-ccheck {
+    grid-area: 1 / 4 / span 2;
   }
 }
 /* A short laptop window (800 px high or less): the title tile is only about 200 px high there, so its inside is a little tighter and more of the Needs first chips stay in view. The first line is NOT moved: it stays level with the headings of the other tiles. A tall window keeps the spacing as it was. */
@@ -1186,13 +1175,38 @@
   .ab-learn-ccheck {
     grid-column: 1 / -1;
   }
+  /* Under 900 px the page itself scrolls, so a tile is as tall as its words and nothing scrolls inside a tile (it was a fixed 320 px with its own scroll box: two scrolls on top of each other, and the words cut off at the edge). The padding of a scroll box (room for its scroll bar and its fade) goes with the box. */
   .ab-learn-cgrid {
-    grid-auto-rows: 320px;
+    grid-auto-rows: auto;
+  }
+  .ab-learn-cscroll,
+  .ab-learn-clines,
+  .ab-learn-cbrief,
+  .ab-learn-cabil,
+  .ab-learn-cqa {
+    flex: none;
+    padding: 0 0 2px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .ab-learn-ctitle {
+    min-height: 210px;
+  }
+}
+/* From 600 to 899 px wide the big number of the title tile is as large as on a desktop (a fifth of the window height, 190 px at most), so a long title ran under it: on all 147 items 47 meet it at 600 px wide, 17 at 700, 4 at 768 and 1 at 834 (none at 899). The same rule as the phone's (below): the words of the title tile start below the number. The room is the number's own height (0.82 of its size, as its glyph ends) less 24 px; for the 120 px number of a phone this is 74 px, the phone's 76 px. Only the title tile gets taller (51 to 114 px with the big number, nothing is smaller, the page scrolls here anyway); a window that is wide but low (a phone on its side) has a 90 px number and gets at most 33 px (DECISIONS_LEARN.md 19s). */
+@media (min-width: 600px) and (max-width: 899px) {
+  .ab-learn-ctitle .ab-learn-cscroll {
+    padding-top: calc(clamp(90px, 22vh, 190px) * 0.82 - 24px);
   }
 }
 @media (max-width: 599px) {
   .ab-learn-cgrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* The big number of the title tile (120 px high here, its glyph reaches about 90 px below the top of the tile) must not sit under the title: the words start below it. Measured on all 147 items at 390 and 360 px wide: with a minimum height of 270 px the title ran into the number on 42 and 47 items, with this padding on none (checkpoint 38). */
+  .ab-learn-ctitle .ab-learn-cscroll {
+    padding-top: 76px;
   }
   .ab-learn-ctitle,
   .ab-learn-csrc,

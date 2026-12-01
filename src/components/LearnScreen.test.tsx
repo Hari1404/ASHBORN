@@ -888,41 +888,23 @@ describe("LearnScreen: the keyboard", () => {
   })
 })
 
-describe("LearnScreen: the Learn and Prove switch", () => {
-  it("has Learn pressed and Prove not, in a group with a name", () => {
+describe("LearnScreen: no Learn | Prove switch (taken out on 30 Nov 2026, DECISIONS_LEARN.md 19r)", () => {
+  it("has no top bar, no switch group and no Learn or Prove button on the hub, in a subject or on a card", () => {
+    for (const where of [HUB, subject("python"), subject("python", "PY-14")]) {
+      show(where)
+      expect(all(".ab-learn-bar")).toHaveLength(0)
+      expect(all(".ab-learn-switch")).toHaveLength(0)
+      expect(all("[role=group][aria-label='Learn or Prove']")).toHaveLength(0)
+      const words = all("button").map((b) => (b.textContent ?? "").trim())
+      expect(words).not.toContain("Learn")
+      expect(words).not.toContain("Prove")
+    }
+  })
+
+  it("never asks for the trip of Prove by itself: nothing on the screen calls onProve", () => {
     show(HUB)
-    const group = q("[role=group]")
-    expect(group.getAttribute("aria-label")).toBe("Learn or Prove")
-    const buttons = Array.from(group.querySelectorAll("button"))
-    expect(buttons.map((b) => b.textContent)).toEqual(["Learn", "Prove"])
-    expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"])
-    expect(buttons.every((b) => !b.disabled)).toBe(true)
-  })
-
-  it("asks for the trip once when Prove is pressed, and not for Learn", () => {
-    show(HUB)
-    const [learn, prove] = Array.from(q("[role=group]").querySelectorAll("button"))
-    click(learn as HTMLElement)
+    for (const b of all<HTMLElement>("button")) click(b)
     expect(onProve).not.toHaveBeenCalled()
-    click(prove as HTMLElement)
-    expect(onProve).toHaveBeenCalledTimes(1)
-  })
-
-  it("is the same in a subject", () => {
-    show(subject("python"))
-    const prove = Array.from(q("[role=group]").querySelectorAll("button"))[1]
-    click(prove as HTMLElement)
-    expect(onProve).toHaveBeenCalledTimes(1)
-  })
-
-  it("turns both buttons off while the trip runs, so it cannot be asked twice", () => {
-    show(HUB, { proving: true })
-    const buttons = Array.from(q("[role=group]").querySelectorAll("button"))
-    expect(buttons.every((b) => b.disabled)).toBe(true)
-    click(buttons[1] as HTMLElement)
-    expect(onProve).not.toHaveBeenCalled()
-    again(HUB, { proving: false })
-    expect(Array.from(q("[role=group]").querySelectorAll("button")).every((b) => !b.disabled)).toBe(true)
   })
 })
 
@@ -999,17 +981,17 @@ describe("LearnScreen: the glow and the tilt are wired to the tiles", () => {
 })
 
 describe("LearnScreen: the shape of the page", () => {
-  it("is one main with the scene first, then the top bar, then the page", () => {
+  it("is one main with the scene first, then the page (no top bar)", () => {
     show(HUB)
     const main = q("main")
     expect(all("main")).toHaveLength(1)
     expect(main.getAttribute("aria-label")).toBe("Learn")
-    expect(Array.from(main.children).map((c) => c.className || c.tagName.toLowerCase())).toEqual(["canvas", "ab-learn-bar", "ab-learn-page"])
+    expect(Array.from(main.children).map((c) => c.className || c.tagName.toLowerCase())).toEqual(["canvas", "ab-learn-page"])
     again(subject("python"))
-    expect(Array.from(q("main").children).map((c) => c.className || c.tagName.toLowerCase())).toEqual(["canvas", "ab-learn-bar", "ab-learn-page"])
+    expect(Array.from(q("main").children).map((c) => c.className || c.tagName.toLowerCase())).toEqual(["canvas", "ab-learn-page"])
   })
 
-  it("keeps the switch above the page in the reading order and the page one heading, in the hub and in a subject", () => {
+  it("keeps the page one heading, in the hub and in a subject", () => {
     show(HUB)
     expect(all("h1")).toHaveLength(1)
     again(subject("terminal"))

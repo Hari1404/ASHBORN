@@ -260,14 +260,14 @@ function HubPage({ tabs, tiles, notice, onPreview }: HubPageProps) {
 // AB:LEARN.HUB:END
 
 // AB:LEARN.SCREEN:START
-// The Learn screen of the Guide (Packet 12B, chunk 5; the item card, Packet 12B2): ONE <main> that is the scroller of the whole screen, with the moving picture first (z-index 0), the sticky top bar with the Learn | Prove switch (z-index 2) and the page, the hub, a subject or an item card (z-index 1). Read only: the facts are NO_FACTS until the database arrives (12C, 12D), and nothing here calls it.
+// The Learn screen of the Guide (Packet 12B, chunk 5; the item card, Packet 12B2): ONE <main> that is the scroller of the whole screen, with the moving picture first (z-index 0) and then the page, the hub, a subject or an item card (z-index 1). There is no top bar: the Learn | Prove switch was taken out on 30 Nov 2026 (owner's request, so the card has the room); the trip of Prove is still in GuideScreen, only nothing here asks for it now. Read only: the facts are NO_FACTS until the database arrives (12C, 12D), and nothing here calls it.
 // Everything is a function of the page address (the words after #guide, given as `address`): resolveGuideAddress (src/lib/learnView.ts) says which place opens and what notice goes with it, and it never throws.
 //  - What is SHOWN follows the address but is kept apart from it (`shown`): when a card opens or closes, the change is played as a move from the pressed tile to the title tile of the card and back (src/lib/learnTransition.ts, CONNECTIONS.md C79); the picture of the new place is taken inside that move. Every other change (hub to subject, a step to the next item, a browser with no view transitions, less motion) is shown at once, in the same frame as the address.
 //  - The address in the page: while the page address still starts with #guide and is not the exact form (Python, py-14, a place that does not exist), it is replaced by the exact one with replaceState, so no step is added to the history. That is read from the address itself, not from what is shown.
 //  - Where the page starts: the scroller goes to the top at every new subject, every card and when the hub comes back. When a card is closed the tile of the item just left is scrolled to the middle (at once, never smooth: it is inside the move) and gets the keyboard.
 //  - The keyboard: a subject opens with the keyboard on its way back, a card opens with it on its own way back (and a step keeps it on the arrow that was used), the hub that comes back puts the keyboard on the tile of the subject just left, and Escape goes one place up: card to subject, subject to hub (not while the trip of Prove runs).
 //  - The picture behind: the hub shows the scene "home"; a mouse resting on a subject tile shows that subject's scene instead; a subject and its cards show their own. The more is finished, the brighter.
-//  - The switch: Prove asks the screen around it (GuideScreen, chunk 6) for the trip, TV off, black hold, TV on, and while `proving` is true both buttons and Escape are off.
+//  - The trip of Prove (GuideScreen, chunk 6: TV off, black hold, TV on): this screen has no button for it now (the switch was taken out, DECISIONS_LEARN.md 19r), so `onProve` is accepted and not used until the owner says where the trip is asked from; while `proving` is true Escape is off.
 // The glow and tilt of the tiles come from ONE listener on the root (useLearnSpotlight). The look is the part of src/learn.css that has the same tag. See CONNECTIONS.md C75, C76, C77 and C79.
 export type LearnScreenProps = {
   address: GuideAddress
@@ -288,7 +288,6 @@ function sameAddress(a: GuideAddress, b: GuideAddress): boolean {
 
 export default function LearnScreen({
   address,
-  onProve,
   proving = false,
   lite,
   index = LEARN_INDEX,
@@ -478,16 +477,6 @@ export default function LearnScreen({
   return (
     <main ref={rootRef} className="ab-learn" data-accent="" aria-label="Learn" style={view === null ? undefined : accent(SUBJECT_COLOURS[view.id])}>
       <LearnScene scene={scene} colour={colour} fraction={fraction} lite={lite} />
-      <div className="ab-learn-bar">
-        <div className="ab-learn-switch" role="group" aria-label="Learn or Prove">
-          <button type="button" className="ab-learn-sw" aria-pressed="true" disabled={proving}>
-            Learn
-          </button>
-          <button type="button" className="ab-learn-sw" aria-pressed="false" disabled={proving} onClick={onProve}>
-            Prove
-          </button>
-        </div>
-      </div>
       {view === null ? (
         <HubPage tabs={tabs} tiles={tiles} notice={resolved.notice} onPreview={setPreview} />
       ) : card !== null ? (
