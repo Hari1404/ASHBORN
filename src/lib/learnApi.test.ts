@@ -21,6 +21,7 @@ import {
   learnState,
   learnTimeUse,
   learnUndoDone,
+  learnUndoStart,
   readLearnItemRow,
   readLearnRegionRow,
   readLearnState,
@@ -194,6 +195,14 @@ describe("the nine calls send the function name and the argument names of learn_
     expect(rpc).toHaveBeenNthCalledWith(2, "learn_undo_done", { p_item: "PY-13" })
   })
 
+  it("learnUndoStart sends the item and reads the state of the answer (Packet C1c)", async () => {
+    const rpc = fake(state())
+    const reply = await learnUndoStart("PY-13")
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith("learn_undo_start", { p_item: "PY-13" })
+    expect(reply.items.length).toBe(1)
+  })
+
   it("the three gate calls send the gate TAG", async () => {
     const rpc = fake(state())
     await learnGatePass("PYG-4", "Asia/Kolkata")
@@ -229,6 +238,8 @@ describe("a wrong shape is refused before anything is sent, with the name the da
     expect(await kindOfAsync(() => learnDone("PY-13", ""))).toBe("LEARN_BAD_TZ")
     expect(await kindOfAsync(() => learnDone("", "Asia/Kolkata"))).toBe("LEARN_BAD_ITEM")
     expect(await kindOfAsync(() => learnUndoDone("PY13"))).toBe("LEARN_BAD_ITEM")
+    expect(await kindOfAsync(() => learnUndoStart("PY13"))).toBe("LEARN_BAD_ITEM")
+    expect(await kindOfAsync(() => learnUndoStart(""))).toBe("LEARN_BAD_ITEM")
     expect(await kindOfAsync(() => learnGatePass("gate:PYG-4", "Asia/Kolkata"))).toBe("LEARN_BAD_GATE")
     expect(await kindOfAsync(() => learnGateSetAside("PYG-4", ""))).toBe("LEARN_BAD_TZ")
     expect(await kindOfAsync(() => learnGateResume("python/D"))).toBe("LEARN_BAD_GATE")
@@ -242,6 +253,13 @@ describe("the errors", () => {
     for (const name of ["LEARN_NOT_STARTED", "LEARN_GATE_PASSED", "LEARN_GATE_STARTED", "LEARN_BAD_REGION", "LEARN_ALREADY_DONE"] as const) {
       holder.client = { rpc: () => Promise.resolve({ data: null, error: { message: name } }) }
       expect(await kindOfAsync(() => learnUndoDone("PY-13"))).toBe(name)
+    }
+  })
+
+  it("an Undo Start answers with the names LEARN_HAS_TIME and LEARN_ALREADY_DONE as those names (Packet C1c)", async () => {
+    for (const name of ["LEARN_HAS_TIME", "LEARN_ALREADY_DONE", "LEARN_BAD_ITEM"] as const) {
+      holder.client = { rpc: () => Promise.resolve({ data: null, error: { message: name } }) }
+      expect(await kindOfAsync(() => learnUndoStart("PY-13"))).toBe(name)
     }
   })
 
@@ -309,7 +327,7 @@ describe("the SQL file says what the app expects (the text of supabase/learn_sch
   // A signature may run over a line break in the file (the packets keep the line ending of each file), so the spaces in it are read as \s+.
   const has = (signature: string) => new RegExp("create or replace function public\\." + signature.replace(/[()]/g, "\\$&").replace(/ /g, "\\s+")).test(learnSql)
 
-  it("has the nine functions with the argument names the app sends", () => {
+  it("has the ten functions with the argument names the app sends (learn_undo_start since Packet C1c)", () => {
     for (const signature of [
       "learn_state()",
       "learn_start(p_item text, p_region text, p_tz text)",
@@ -320,6 +338,7 @@ describe("the SQL file says what the app expects (the text of supabase/learn_sch
       "learn_gate_resume(p_gate text)",
       "learn_relabel(p_session uuid, p_what text, p_via text, p_kind text, p_finished boolean default null)",
       "learn_time_use()",
+      "learn_undo_start(p_item text)",
     ]) {
       expect(has(signature), signature).toBe(true)
     }

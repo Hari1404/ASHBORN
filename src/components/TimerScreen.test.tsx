@@ -43,10 +43,10 @@ vi.mock("@/components/GlassSurface", async () => {
 vi.mock("@/components/GooeyNav", async () => {
   const { createElement: h } = await import("react")
   return {
-    default: (props: { className?: string; items: { label: string }[]; activeIndex: number; disabled?: boolean; flat?: boolean; onChange: (index: number) => void }) =>
+    default: (props: { className?: string; items: { label: string }[]; activeIndex: number; disabled?: boolean; flat?: boolean; color?: string; colors?: string[]; onChange: (index: number) => void }) =>
       h(
         "nav",
-        { className: "gooey-stub " + (props.className ?? ""), "data-flat": String(props.flat === true) },
+        { className: "gooey-stub " + (props.className ?? ""), "data-flat": String(props.flat === true), "data-color": props.color ?? "", "data-colors": (props.colors ?? []).join(",") },
         props.items.map((item, index) =>
           h("button", { key: index, type: "button", "aria-pressed": index === props.activeIndex, disabled: props.disabled === true, onClick: () => props.onChange(index) }, item.label),
         ),
@@ -83,6 +83,9 @@ import { COMEBACK_FADE_MS, COMEBACK_SHOW_MS } from "@/lib/stopAlertLines"
 import { forgetWarmup } from "@/lib/timerWarmup"
 import { LEARN_INDEX } from "@/lib/learnRules"
 import { formatClock, qualityOf } from "@/lib/timerMaths"
+import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
+import { learnLabelLine } from "@/lib/learnLabel"
+import { sideColour } from "@/lib/timerLearn"
 import type { TimerTag } from "@/lib/timerApi"
 import type { TimerView } from "@/lib/useTimer"
 import TimerScreen from "./TimerScreen"
@@ -112,6 +115,8 @@ function makeView(over: Partial<TimerView> = {}): TimerView {
     runningTag: null,
     learnPick: null,
     runningLearn: null,
+    runningSides: [],
+    switchSide: vi.fn(),
     start: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
@@ -991,6 +996,32 @@ describe("the css of the screen: the phone fits the window", () => {
     expect(reserve(problem)).toBeLessThanOrEqual(stack() + extra + 6)
   })
 
+  it("reserves the whole stack of a running switch too: the 188 px buttons box, a third gap and the split line, plus at most 6 px (CONNECTIONS.md C90)", () => {
+    const rule = (selector: string): string => (timerCss.slice(timerCss.indexOf("\n" + selector + " {")).split("}")[0] ?? "")
+    const run = px(block('.ab-timer-actions[data-run="true"]'), /min-height:\s*(\d+)px;/)
+    const gap = px(block(".ab-timer"), /\n\s*gap:\s*(\d+)px;/)
+    const margin = px(block(".ab-learn-split"), /margin-top:\s*(\d+)px;/)
+    const splitGap = px(block(".ab-learn-split"), /\n\s*gap:\s*(\d+)px;/)
+    const bar = px(block(".ab-learn-bar"), /\n\s*height:\s*(\d+)px;/)
+    const text = block(".ab-learn-split p")
+    const words = px(text, /font-size:\s*([\d.]+)px;/) * px(text, /line-height:\s*([\d.]+);/)
+    const total = stack() - px(block(".ab-timer-actions"), /min-height:\s*(\d+)px;/) + run + gap + margin + bar + splitGap + words
+    expect(run).toBe(188)
+    expect(Math.round(total * 100) / 100).toBe(415.25)
+    const withSwitch = reserve(rule(".ab-timer:has(.ab-learn-run)"))
+    expect(withSwitch).toBeGreaterThanOrEqual(Math.ceil(total))
+    expect(withSwitch).toBeLessThanOrEqual(total + 6)
+    // With a connection problem as well: the same extra as the plain problem rule (the second text line, the gap and the Try again button).
+    const retry = block(".ab-timer-retry")
+    const retryHeight = 2 * px(retry, /padding:\s*(\d+)px/) + 2 + px(retry, /font-size:\s*(\d+)px;/) * 1.5
+    const extra = px(block(".ab-timer-note"), /font-size:\s*(\d+)px;/) * 1.4 + gap + retryHeight
+    const both = reserve(rule('.ab-timer[data-link="problem"]:has(.ab-learn-run)'))
+    expect(both).toBeGreaterThanOrEqual(withSwitch + Math.floor(extra) - 1)
+    expect(both).toBeLessThanOrEqual(total + extra + 6)
+    // It is a rule of its own and stands after the plain problem rule, so that neither of the other two wins by its place in the file.
+    expect(timerCss.indexOf('.ab-timer[data-link="problem"]:has(.ab-learn-run) {')).toBeGreaterThan(timerCss.indexOf('.ab-timer[data-link="problem"] {'))
+  })
+
   it("keeps the problem rule in the screen's part of the css, before the wide-screen rule, and the wide rules never use the reserve", () => {
     const at = timerCss.indexOf('.ab-timer[data-link="problem"] {')
     expect(at).toBeGreaterThan(-1)
@@ -1711,6 +1742,228 @@ describe("TimerScreen: the learn pick (Packet C1)", () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
     expect(has(".ab-learn-sheet")).toBe(false)
+  })
+})
+
+describe("TimerScreen: the running switch (Packets C2 and C3, CONNECTIONS.md C89 and C90)", () => {
+  const all = Array.from(LEARN_INDEX.items.values())
+  const withVia = all.find((x) => x.item.via !== undefined)
+  const without = all.find((x) => x.item.via === undefined)
+  if (withVia === undefined || without === undefined) throw new Error("the content has no item with and no item without a Coursera lesson")
+  const COURSERA = withVia.item.via?.path ?? ""
+  const ID = withVia.item.id
+  const LABEL = { what: "item:" + ID, via: COURSERA, kind: "first" as const }
+  const side = (secs: number, via: string) => ({ at: "2026-10-07T10:05:00+00:00", secs, via })
+  const RUNNING = { status: "running" as const, seconds: 900, runningLearn: LABEL }
+  const buttons = () => Array.from(document.querySelectorAll<HTMLButtonElement>(".ab-learn-run button"))
+  const pressed = () => buttons().map((b) => b.getAttribute("aria-pressed"))
+  // The colour a stand-in element gets from the browser for a hex colour: the screen writes the colour of the side on the dial line, and jsdom keeps it as rgb(...).
+  const asRgb = (hex: string) => {
+    const probe = document.createElement("i")
+    probe.style.color = hex
+    return probe.style.color
+  }
+  const subject = LEARN_INDEX.items.get(ID)?.subject
+  if (subject === undefined) throw new Error("no subject for " + ID)
+  const colourOf = (path: string) => sideColour(path, SUBJECT_COLOURS[subject])
+
+  it("shows the switch Coursera | Own above Pause, with the first side pressed, when a session runs on an item with a source of its own", () => {
+    show(RUNNING)
+    expect(buttons().map((b) => b.textContent)).toEqual(["Coursera", "Own"])
+    expect(pressed()).toEqual(["true", "false"])
+    const actions = q(".ab-timer-actions")
+    expect(actions.getAttribute("data-run")).toBe("true")
+    const kids = Array.from(actions.children).map((k) => k.className)
+    expect(kids[0]).toContain("ab-learn-run")
+    expect(kids[1]).toContain("ab-timer-pill")
+    expect(has(".ab-timer-mode")).toBe(false)
+  })
+
+  it("is flat on a touch screen (lite level 1 or 2) and gooey on a laptop", () => {
+    lite.level = 0
+    show(RUNNING)
+    expect(q(".ab-learn-run-nav").getAttribute("data-flat")).toBe("false")
+    lite.level = 2
+    show(RUNNING)
+    expect(q(".ab-learn-run-nav").getAttribute("data-flat")).toBe("true")
+    lite.level = 0
+  })
+
+  it("starts on Own when the session started on Own, and still offers the Coursera lesson of the item", () => {
+    show({ ...RUNNING, runningLearn: { ...LABEL, via: "own" } })
+    expect(buttons().map((b) => b.textContent)).toEqual(["Coursera", "Own"])
+    expect(pressed()).toEqual(["false", "true"])
+  })
+
+  it("shows the source of the LAST change, not the one the session started with", () => {
+    show({ ...RUNNING, runningSides: [side(300, "own")] })
+    expect(pressed()).toEqual(["false", "true"])
+    show({ ...RUNNING, runningSides: [side(300, "own"), side(600, COURSERA)] })
+    expect(pressed()).toEqual(["true", "false"])
+  })
+
+  it("tapping the other side sends it, and tapping the side that is on does nothing", () => {
+    const view = show(RUNNING)
+    act(() => buttons()[0]?.click())
+    expect(view.switchSide).not.toHaveBeenCalled()
+    act(() => buttons()[1]?.click())
+    expect(view.switchSide).toHaveBeenCalledTimes(1)
+    expect(view.switchSide).toHaveBeenCalledWith("own")
+  })
+
+  it("shows the tapped side at once while the database answers, then the side of the answer", () => {
+    const base = { ...RUNNING }
+    const switchSide = vi.fn(() => {
+      show({ ...base, busy: true, switchSide })
+    })
+    show({ ...base, switchSide })
+    act(() => buttons()[1]?.click())
+    expect(pressed()).toEqual(["false", "true"])
+    show({ ...base, runningSides: [side(900, "own")] })
+    expect(pressed()).toEqual(["false", "true"])
+    expect(q(".ab-tag-line").textContent).toBe(learnLabelLine({ ...LABEL, via: "own" }))
+  })
+
+  it("goes back to the real side when the database refused the change", () => {
+    const base = { ...RUNNING }
+    const switchSide = vi.fn(() => {
+      show({ ...base, busy: true, switchSide })
+    })
+    show({ ...base, switchSide })
+    act(() => buttons()[1]?.click())
+    expect(pressed()).toEqual(["false", "true"])
+    show({ ...base, busy: false, link: "problem", problem: "This session has changed source 100 times. End it to start a new one." })
+    expect(pressed()).toEqual(["true", "false"])
+  })
+
+  it("is off while a call is on its way and without a connection", () => {
+    const view = show({ ...RUNNING, busy: true })
+    expect(buttons().every((b) => b.disabled)).toBe(true)
+    act(() => buttons()[1]?.click())
+    expect(view.switchSide).not.toHaveBeenCalled()
+    const offline = show({ ...RUNNING, link: "offline" })
+    expect(buttons().every((b) => b.disabled)).toBe(true)
+    act(() => buttons()[1]?.click())
+    expect(offline.switchSide).not.toHaveBeenCalled()
+  })
+
+  it("the dial line says the source the session is on NOW, in the colour of that side", () => {
+    show({ ...RUNNING, runningSides: [] })
+    expect(q(".ab-tag-line").textContent).toBe(learnLabelLine(LABEL))
+    expect(q(".ab-tag-line").style.color).toBe(asRgb(colourOf(COURSERA)))
+    show({ ...RUNNING, runningSides: [side(300, "own")] })
+    expect(q(".ab-tag-line").textContent).toBe(learnLabelLine({ ...LABEL, via: "own" }))
+    expect(q(".ab-tag-line").style.color).toBe(asRgb(colourOf("own")))
+    expect(q(".ab-tag-line").getAttribute("aria-label")).toBe("Learning: " + learnLabelLine({ ...LABEL, via: "own" }))
+  })
+
+  it("gives the switch the colour of the side that is on and one colour for each side", () => {
+    show({ ...RUNNING, runningSides: [side(300, "own")] })
+    expect(q(".ab-learn-run-nav").getAttribute("data-color")).toBe(colourOf("own"))
+    expect(q(".ab-learn-run-nav").getAttribute("data-colors")).toBe(colourOf(COURSERA) + "," + colourOf("own"))
+  })
+
+  it("draws the split line: the bar with one part for each side and the time of each side", () => {
+    show({ ...RUNNING, seconds: 900, runningSides: [side(600, "own")] })
+    const parts = Array.from(document.querySelectorAll<HTMLElement>(".ab-learn-bar i"))
+    expect(parts.length).toBe(2)
+    expect(parts.map((p) => p.style.flexGrow)).toEqual(["600", "300"])
+    expect(parts.map((p) => p.style.background)).toEqual([asRgb(colourOf(COURSERA)), asRgb(colourOf("own"))])
+    expect(q(".ab-learn-split p").textContent).toBe("Coursera 10:00 \u00b7 Own 5:00")
+    expect(q(".ab-learn-bar").getAttribute("aria-hidden")).toBe("true")
+  })
+
+  it("the split line is there from the start, with the whole time on the first side and a sliver for the other", () => {
+    show({ ...RUNNING, seconds: 0 })
+    expect(q(".ab-learn-split p").textContent).toBe("Coursera 0:00")
+    const parts = Array.from(document.querySelectorAll<HTMLElement>(".ab-learn-bar i"))
+    expect(parts.map((p) => p.style.flexGrow)).toEqual(["1", "1"])
+    show({ ...RUNNING, seconds: 725 })
+    expect(q(".ab-learn-split p").textContent).toBe("Coursera 12:05")
+  })
+
+  it("a source that comes back adds to its first place in the line", () => {
+    show({ ...RUNNING, seconds: 1500, runningSides: [side(600, "own"), side(900, COURSERA), side(1000, "own")] })
+    expect(q(".ab-learn-split p").textContent).toBe("Coursera 11:40 \u00b7 Own 13:20")
+  })
+
+  it("a paused session dims the switch, says Resume to switch, and a tap shakes the switch and sends nothing", () => {
+    const view = show({ ...RUNNING, status: "paused", runningSides: [side(600, "own")] })
+    expect(q(".ab-learn-run").getAttribute("data-paused")).toBe("true")
+    expect(q(".ab-learn-split").getAttribute("data-paused")).toBe("true")
+    expect(q(".ab-learn-split p").textContent).toBe("Resume to switch \u00b7 Coursera 10:00 \u00b7 Own 5:00")
+    expect(q(".ab-learn-run").getAttribute("data-nudge")).toBe("0")
+    act(() => buttons()[0]?.click())
+    expect(q(".ab-learn-run").getAttribute("data-nudge")).toBe("1")
+    act(() => buttons()[1]?.click())
+    expect(q(".ab-learn-run").getAttribute("data-nudge")).toBe("2")
+    act(() => buttons()[0]?.click())
+    expect(q(".ab-learn-run").getAttribute("data-nudge")).toBe("1")
+    expect(view.switchSide).not.toHaveBeenCalled()
+  })
+
+  it("a running session is not dimmed and does not say Resume to switch", () => {
+    show(RUNNING)
+    expect(q(".ab-learn-run").hasAttribute("data-paused")).toBe(false)
+    expect(q(".ab-learn-split").hasAttribute("data-paused")).toBe(false)
+    expect(q(".ab-learn-split p").textContent).not.toContain("Resume")
+  })
+
+  it("has no switch and no split line when nothing runs, with a tag, with no label, on a gate, on a source only session, or on an item with no source of its own", () => {
+    const none = () => {
+      expect(has(".ab-learn-run")).toBe(false)
+      expect(has(".ab-learn-split")).toBe(false)
+      expect(q(".ab-timer-actions").hasAttribute("data-run")).toBe(false)
+    }
+    show({ status: "idle" })
+    none()
+    show({ status: "running", seconds: 70, runningTag: "Work" })
+    none()
+    show({ status: "running", seconds: 70, runningLearn: null })
+    none()
+    show({ status: "running", seconds: 70, runningLearn: { what: "gate:PYG-1", via: "own", kind: "first" } })
+    none()
+    show({ status: "running", seconds: 70, runningLearn: { what: null, via: "coursera/math-ml", kind: null } })
+    none()
+    show({ status: "running", seconds: 70, runningLearn: { what: "item:" + without.item.id, via: "own", kind: "first" } })
+    none()
+  })
+
+  it("still shows the label line of a session that has no switch", () => {
+    show({ status: "running", seconds: 70, runningLearn: { what: "item:" + without.item.id, via: "own", kind: "first" } })
+    expect(q(".ab-tag-line").textContent).toBe(learnLabelLine({ what: "item:" + without.item.id, via: "own", kind: "first" }))
+    expect(q(".ab-tag-line").hasAttribute("style")).toBe(false)
+  })
+
+  it("the stop alert says the time of each source, and the line behind it does not say it twice", () => {
+    show({ ...RUNNING, status: "paused", seconds: 900, runningSides: [side(600, "own")], stopAlert: { line: "Fifteen minutes. Solid.", canGoBack: true } })
+    expect(q(".ab-alert-note").textContent).toBe("Coursera 10:00 \u00b7 Own 5:00")
+    expect(q(".ab-timer-note").textContent).toBe("")
+  })
+
+  it("a problem or the lost connection is what the stop alert says, before the time of each source", () => {
+    show({ ...RUNNING, status: "paused", seconds: 900, runningSides: [side(600, "own")], stopAlert: { line: "Fifteen minutes. Solid.", canGoBack: true }, link: "offline" })
+    expect(q(".ab-alert-note").textContent).toBe("No connection. Waiting to reconnect.")
+    expect(q(".ab-timer-note").textContent).toBe("No connection. Waiting to reconnect.")
+  })
+
+  it("the stop alert of a session with no switch has the note it had before (empty)", () => {
+    show({ status: "paused", seconds: 900, runningTag: "Work", stopAlert: { line: "Fifteen minutes. Solid.", canGoBack: true } })
+    expect(q(".ab-alert-note").textContent).toBe("")
+  })
+
+  it("the switch is inside the box that the stop alert makes inert", () => {
+    show({ ...RUNNING, status: "paused", stopAlert: { line: "Fifteen minutes. Solid.", canGoBack: true } })
+    expect(q(".ab-timer-side").hasAttribute("inert")).toBe(true)
+    expect(q(".ab-timer-side").contains(q(".ab-learn-run"))).toBe(true)
+    expect(q(".ab-timer-side").contains(q(".ab-learn-split"))).toBe(true)
+  })
+
+  it("the split line stands under the buttons, inside the box of the buttons side", () => {
+    show(RUNNING)
+    const side = q(".ab-timer-side")
+    const kids = Array.from(side.children).map((k) => k.className)
+    expect(kids[kids.length - 1]).toContain("ab-learn-split")
   })
 })
 // AB:TIMER.TESTS:END

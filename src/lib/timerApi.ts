@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase"
 import { learnLabelProblems, type LearnLabel } from "@/lib/learnLabel"
-import { parseServerTimeMs, type RowLearn, type TimerRow } from "@/lib/timerMaths"
+import { parseServerTimeMs, type RowLearn, type RowSide, type TimerRow } from "@/lib/timerMaths"
 
 // AB:TIMER.API:START
 // The calls from the app to the database functions of the Pro Timer (supabase/timer_schema.sql), and the reading of their answers.
@@ -37,6 +37,10 @@ export const DATABASE_ERRORS = [
   "LEARN_BAD_REGION",
   "LEARN_BAD_TZ",
   "LEARN_SESSION_NOT_FOUND",
+  "LEARN_HAS_TIME",
+  "SWITCH_NO_LEARN",
+  "SWITCH_SAME_SIDE",
+  "SWITCH_LIMIT",
 ] as const
 
 export type DatabaseError = (typeof DATABASE_ERRORS)[number]
@@ -149,8 +153,24 @@ export function readTimerRow(value: unknown): TimerRow {
   }
   const tag = readRowTag(value.tag)
   const learn = readRowLearn(value.learn)
+  const sides = readRowSides(value.sides)
   const row: TimerRow = { started_at: startedAt, tz, status, paused_at: pausedAt, paused_seconds: pausedSeconds, cap_at: capAt }
-  return { ...row, ...(tag === null ? {} : { tag }), ...(learn === null ? {} : { learn }) }
+  return { ...row, ...(tag === null ? {} : { tag }), ...(learn === null ? {} : { learn }), ...(sides.length === 0 ? {} : { sides }) }
+}
+
+// The switch log of a running session (Packet C2, CONNECTIONS.md C89): no key, null or an empty list means no change of source. Every entry must be {at: a time, secs: a whole number of 0 or more, via: a source path of the right shape}, or the answer is BAD_REPLY.
+function readRowSides(value: unknown): RowSide[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) return bad("sides is not a list")
+  return value.map((entry): RowSide => {
+    if (!isRecord(entry)) return bad("a switch entry is not an object")
+    const at = readTimeText(entry.at, "a switch entry at")
+    const secs = entry.secs
+    if (typeof secs !== "number" || !Number.isInteger(secs) || secs < 0) return bad("a switch entry secs is not a whole number of 0 or more")
+    const via = entry.via
+    if (typeof via !== "string" || learnLabelProblems({ what: null, via, kind: null }).length > 0) return bad("a switch entry via is not a source path")
+    return { at, secs, via }
+  })
 }
 
 // The learn label of a running session (Packet C1): null, or no key at all, means no learn label. Anything else must be {what, via, kind} with the shapes learnLabelProblems accepts (the database checks the same shapes), or the answer is BAD_REPLY. An object with all three empty is no label.
@@ -466,6 +486,12 @@ export async function timerPause(): Promise<RunningReply> {
 
 export async function timerResume(): Promise<RunningReply> {
   return readRunningReply(await call("timer_resume"))
+}
+
+// Packet C2, CONNECTIONS.md C89: the running session changes the source it learns from (timer_switch_side). Only while it runs; the database refuses a pause, a session with no learn label, the same source again and the 101st change.
+export async function timerSwitchSide(via: string): Promise<RunningReply> {
+  if (learnLabelProblems({ what: null, via, kind: null }).length > 0) throw new TimerError("LEARN_BAD_LABEL", via)
+  return readRunningReply(await call("timer_switch_side", { p_via: via }))
 }
 
 export async function timerEnd(): Promise<EndReply> {

@@ -9,6 +9,8 @@ import { doneWarning, type ItemStatus } from "./learnRules"
 // started (End), finished (Undo). The mode is the status of the item (learnRules.ts itemStatus), nothing else.
 // GESTURES: three taps within TAP_GAP_MS of each other = Start on my own; a hold of HOLD_MS = Start with Coursera; in the later modes the hold is End or Undo.
 // One or two taps start nothing (accident guard). Both Starts call the same learn_start: how it was started is not saved (PLAN pick 6).
+// UNDO A START (Packet C1c, CONNECTIONS.md C88): on a STARTED item UNDO_TAPS taps (each within TAP_GAP_MS of the one before, the same timing as the triple tap) take the Start back, as if it had not been made.
+// The database allows it only while no time is logged on the item (learn_undo_start); the screen says so in plain words when it does not. The hold on a started item stays End.
 // THE ANSWER LOCK (PLAN pick 4, a PLACEHOLDER of the sketch, not in any earlier decision): while an item is started and not done, "Reveal the answer" waits
 // ANSWER_WAIT_MS after the SERVER time of the Start, and End waits until the answer has been revealed once in this view.
 // THE SOFT WARNING (PLAN pick 3, Q14): End with less first-pass time than SOFT_DONE_MINUTES.item asks once more ("hold again to end"), then ends.
@@ -17,12 +19,14 @@ import { doneWarning, type ItemStatus } from "./learnRules"
 export const TAP_GAP_MS = 500 // each tap of a triple tap must come within this long after the one before
 export const TAPS_TO_START = 3
 export const TAP_SETTLE_MS = 220 // after the third tap the button waits this long, then starts (the dots are seen)
+export const UNDO_TAPS = 6 // Packet C1c: taps on a started item that undo its Start
 export const HOLD_MS = 1500 // the fill runs this long, then the hold counts
+export const PRESS_TAP_MS = 250 // a press shorter than this is a tap; the same number as TAP_MS in HoldButton.tsx (a library file, never edited), for the presses the button must judge itself (see LearnStartButton.tsx)
 export const ANSWER_WAIT_MS = 300000 // PLACEHOLDER: 5 minutes from the server time of Start
 
 export type ButtonMode = "locked" | "idle" | "started" | "finished"
-export type Gesture = "triple" | "hold"
-export type ButtonAction = "start-own" | "start-co" | "end" | "undo"
+export type Gesture = "triple" | "six" | "hold"
+export type ButtonAction = "start-own" | "start-co" | "end" | "undo" | "undo-start"
 export type StartVia = "own" | "co"
 
 export function buttonMode(status: ItemStatus): ButtonMode {
@@ -38,13 +42,21 @@ export function buttonMode(status: ItemStatus): ButtonMode {
   }
 }
 
-// What a gesture does in a mode. Taps count only in idle, the hold works in every mode but locked. null: nothing happens.
+// What a gesture does in a mode. The taps count in idle (three: Start on my own) and in started (six: Undo a Start); the hold works in every mode but locked. null: nothing happens.
 export function actionFor(mode: ButtonMode, gesture: Gesture): ButtonAction | null {
-  if (mode === "idle") return gesture === "triple" ? "start-own" : "start-co"
-  if (gesture !== "hold") return null
-  if (mode === "started") return "end"
-  if (mode === "finished") return "undo"
+  if (mode === "idle") return gesture === "triple" ? "start-own" : gesture === "hold" ? "start-co" : null
+  if (mode === "started") return gesture === "hold" ? "end" : gesture === "six" ? "undo-start" : null
+  if (mode === "finished") return gesture === "hold" ? "undo" : null
   return null
+}
+
+// The run of taps that counts in a mode, and how many taps it needs. A mode where taps do nothing (locked, finished) has neither.
+export function tapGesture(mode: ButtonMode): Gesture | null {
+  return mode === "idle" ? "triple" : mode === "started" ? "six" : null
+}
+
+export function tapsNeeded(mode: ButtonMode): number {
+  return mode === "idle" ? TAPS_TO_START : mode === "started" ? UNDO_TAPS : 0
 }
 
 // ---- The triple tap ----
@@ -58,8 +70,8 @@ export function nextTap(run: TapRun | null, nowMs: number): TapRun {
   return { count: run.count + 1, lastMs: nowMs }
 }
 
-export function tapsComplete(run: TapRun | null): boolean {
-  return run !== null && run.count >= TAPS_TO_START
+export function tapsComplete(run: TapRun | null, needed: number = TAPS_TO_START): boolean {
+  return run !== null && needed > 0 && run.count >= needed
 }
 
 // ---- The words ----
@@ -73,7 +85,8 @@ export function buttonWords(mode: ButtonMode, via: StartVia | null): ButtonWords
     case "idle":
       return { main: "Start on my own", hint: "Triple tap \u00b7 hold for Coursera", fill: "Start" }
     case "started":
-      return { main: via === "own" ? "Started \u00b7 my own" : "Started", hint: "Hold to end", fill: "Ending" }
+      // Two lines (the hint keeps its line break, learn.css): the hold ends the item, six taps take the Start back.
+      return { main: via === "own" ? "Started \u00b7 my own" : "Started", hint: `Hold to end\nTap ${UNDO_TAPS} times to undo start`, fill: "Ending" }
     case "finished":
       return { main: "Finished", hint: "Hold to undo", fill: "Undoing" }
   }

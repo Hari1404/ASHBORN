@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest"
-import { HOLD_MS, TAP_GAP_MS, TAP_SETTLE_MS, type ButtonAction, type EndGate } from "@/lib/learnStart"
+import { HOLD_MS, PRESS_TAP_MS, TAP_GAP_MS, TAP_SETTLE_MS, UNDO_TAPS, type ButtonAction, type EndGate } from "@/lib/learnStart"
 import { SOFT_DONE_MINUTES } from "@/lib/learnRules"
 import type { LearnWriteResult } from "@/lib/useLearnState"
 import LearnStartButton, { type LearnStartButtonProps } from "./LearnStartButton"
@@ -101,7 +101,7 @@ describe("LearnStartButton: the words", () => {
     expect(hint()).toBe("Triple tap \u00b7 hold for Coursera")
     show(props({ mode: "started" }))
     expect(q(".ab-learn-sbmain").textContent).toBe("Started")
-    expect(hint()).toBe("Hold to end")
+    expect(hint()).toBe("Hold to end\nTap 6 times to undo start")
     show(props({ mode: "finished" }))
     expect(q(".ab-learn-sbmain").textContent).toBe("Finished")
     expect(hint()).toBe("Hold to undo")
@@ -278,15 +278,15 @@ describe("LearnStartButton: End and its lock", () => {
   it("each refused press plays the shake again (the two names a and b take turns), and the words go back to the hint after a while", async () => {
     const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => ({ allowed: false, hint: "Reveal the answer first" })) })
     show(p)
-    await tap()
+    await hold(PRESS_TAP_MS + 50) // a locked End is judged by the press: a short press is a tap (counted for the undo), a longer one is a refused End
     expect(wrap().getAttribute("data-shake")).toBe("a")
-    await tap()
+    await hold(PRESS_TAP_MS + 50)
     expect(wrap().getAttribute("data-shake")).toBe("b")
-    await tap()
+    await hold(PRESS_TAP_MS + 50)
     expect(wrap().getAttribute("data-shake")).toBe("a")
     await wait(3000)
     expect(wrap().hasAttribute("data-note")).toBe(false)
-    expect(hint()).toBe("Hold to end")
+    expect(hint()).toBe("Hold to end\nTap 6 times to undo start")
   })
 
   it("the keyboard is refused the same way: no fill, a shake, and a held key shakes once, not once per repeat", async () => {
@@ -309,6 +309,7 @@ describe("LearnStartButton: End and its lock", () => {
     const p = props({ mode: "started", firstPassSeconds: SOFT_DONE_MINUTES.item * 60 })
     show(p)
     await tap()
+    await wait(100)
     await tap()
     expect(p.getEndGate).toHaveBeenCalledTimes(2)
   })
@@ -320,16 +321,241 @@ describe("LearnStartButton: End and its lock", () => {
     expect(actions(p)).toEqual(["end"])
   })
 
-  it("a tap on a started item does nothing but ask the gate: no write, no fill", async () => {
+  it("up to five taps on a started item count for the undo but send nothing: no write, no fill, and three taps are not a Start", async () => {
     const p = props({ mode: "started", firstPassSeconds: 9999 })
     show(p)
     await tap()
-    expect(wrap().hasAttribute("data-tap")).toBe(false) // taps are counted only for Start
+    expect(wrap().getAttribute("data-tap")).toBe("true") // since Packet C1c the taps of a started item are counted too (six undo the Start)
+    await wait(100)
     await tap()
+    await wait(100)
     await tap()
-    await wait(2000)
+    await wait(TAP_SETTLE_MS + 20)
     expect(p.onAction).not.toHaveBeenCalled()
     expect(phase()).toBe("idle")
+    await wait(2000)
+    expect(wrap().hasAttribute("data-tap")).toBe(false)
+    expect(p.onAction).not.toHaveBeenCalled()
+  })
+})
+
+// Six quick taps on a STARTED item take the Start back (Packet C1c, CONNECTIONS.md C88). While End is locked (the five minutes after a Start, when a mistaken Start is noticed) the press is judged by the button itself.
+describe("LearnStartButton: Undo a Start (six taps)", () => {
+  const LOCKED: EndGate = { allowed: false, hint: "Answer opens in 4:12" }
+  async function taps(n: number): Promise<void> {
+    for (let i = 0; i < n; i++) {
+      await tap()
+      if (i < n - 1) await wait(100)
+    }
+  }
+  const dots = (): string[] => Array.from(container?.querySelectorAll(".ab-learn-sbdots i") ?? []).map((d) => d.getAttribute("data-on") ?? "")
+
+  it("six quick taps undo the start, after the short settle, and only once", async () => {
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    show(p)
+    await taps(UNDO_TAPS)
+    expect(p.onAction).not.toHaveBeenCalled()
+    await wait(TAP_SETTLE_MS + 20)
+    expect(actions(p)).toEqual(["undo-start"])
+    await wait(5000)
+    expect(actions(p)).toEqual(["undo-start"])
+  })
+
+  it("five taps undo nothing, however long we wait, and the first three taps start nothing else", async () => {
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    show(p)
+    await taps(3)
+    await wait(TAP_SETTLE_MS + 20)
+    expect(p.onAction).not.toHaveBeenCalled()
+    await wait(TAP_GAP_MS + 100)
+    await taps(5)
+    await wait(5000)
+    expect(p.onAction).not.toHaveBeenCalled()
+  })
+
+  it("taps that come too slowly are not one run: three taps, a gap, three more taps undo nothing", async () => {
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    show(p)
+    await taps(3)
+    await wait(TAP_GAP_MS + 100)
+    await taps(3)
+    await wait(5000)
+    expect(p.onAction).not.toHaveBeenCalled()
+  })
+
+  it("draws six dots on a started item (three on an idle one) and lights them as the taps are counted", async () => {
+    show(props({ mode: "idle" }))
+    expect(dots()).toEqual(["false", "false", "false"])
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    show(p)
+    expect(dots()).toEqual(["false", "false", "false", "false", "false", "false"])
+    await taps(4)
+    expect(dots()).toEqual(["true", "true", "true", "true", "false", "false"])
+    await wait(TAP_GAP_MS + 50)
+    expect(dots()).toEqual(["false", "false", "false", "false", "false", "false"])
+  })
+
+  it("says Undoing while the write runs, and the hold of an allowed End still ends", async () => {
+    let finish: (r: LearnWriteResult) => void = () => {}
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    p.onAction.mockImplementation(() => new Promise<LearnWriteResult>((res) => (finish = res)))
+    show(p)
+    await taps(UNDO_TAPS)
+    await wait(TAP_SETTLE_MS + 20)
+    expect(hint()).toBe("Undoing\u2026")
+    expect(wrap().getAttribute("data-note")).toBe("busy")
+    await act(async () => finish(OK))
+    const q2 = props({ mode: "started", firstPassSeconds: 9999, itemId: "PY-2" })
+    show(q2)
+    await hold()
+    expect(actions(q2)).toEqual(["end"])
+  })
+
+  it("a press during the settle of the sixth tap or during the write does not start a second write", async () => {
+    let finish: (r: LearnWriteResult) => void = () => {}
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    p.onAction.mockImplementation(() => new Promise<LearnWriteResult>((res) => (finish = res)))
+    show(p)
+    await taps(UNDO_TAPS)
+    await hold() // during the settle
+    await wait(TAP_SETTLE_MS + 20)
+    await hold() // during the write
+    await wait(2000)
+    expect(actions(p)).toEqual(["undo-start"])
+    await act(async () => finish(OK))
+  })
+
+  it("an End that is locked does not swallow the taps: six quick taps still undo, with no shake and no words on the way", async () => {
+    const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(p)
+    await taps(UNDO_TAPS)
+    expect(wrap().hasAttribute("data-shake")).toBe(false)
+    expect(wrap().getAttribute("data-note")).not.toBe("lock")
+    expect(dots()).toEqual(["true", "true", "true", "true", "true", "true"])
+    await wait(TAP_SETTLE_MS + 20)
+    expect(actions(p)).toEqual(["undo-start"])
+  })
+
+  it("a locked End still refuses a real press: longer than PRESS_TAP_MS it shakes, says why, sends nothing, and is not counted as a tap", async () => {
+    const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(p)
+    await hold(PRESS_TAP_MS + 100)
+    expect(phase()).toBe("idle")
+    expect(wrap().getAttribute("data-shake")).toBe("a")
+    expect(wrap().getAttribute("data-note")).toBe("lock")
+    expect(hint()).toBe("Answer opens in 4:12")
+    expect(dots()).toEqual(["false", "false", "false", "false", "false", "false"])
+    await wait(5000)
+    expect(p.onAction).not.toHaveBeenCalled()
+  })
+
+  it("a locked End: the release of a press that was refused counts for nothing, so a long press and then five taps do not undo", async () => {
+    const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(p)
+    await hold(PRESS_TAP_MS + 100)
+    await wait(100)
+    await taps(5)
+    await wait(5000)
+    expect(p.onAction).not.toHaveBeenCalled()
+  })
+
+  it("a locked End: a press that is cancelled is neither a tap nor a refusal", async () => {
+    const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(p)
+    await act(async () => {
+      btn().dispatchEvent(pointer("pointerdown"))
+      await vi.advanceTimersByTimeAsync(40)
+      btn().dispatchEvent(pointer("pointercancel"))
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(wrap().hasAttribute("data-shake")).toBe(false)
+    expect(wrap().hasAttribute("data-tap")).toBe(false)
+  })
+
+  it("a locked End, the keyboard: six quick presses of Space undo, a held key is refused once", async () => {
+    const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(p)
+    for (let i = 0; i < UNDO_TAPS; i++) {
+      await act(async () => {
+        btn().dispatchEvent(key("keydown", " "))
+        await vi.advanceTimersByTimeAsync(40)
+        btn().dispatchEvent(key("keyup", " "))
+        await vi.advanceTimersByTimeAsync(100)
+      })
+    }
+    await wait(TAP_SETTLE_MS + 20)
+    expect(actions(p)).toEqual(["undo-start"])
+    const held = props({ mode: "started", itemId: "PY-2", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(held)
+    await act(async () => {
+      btn().dispatchEvent(key("keydown", "Enter"))
+      btn().dispatchEvent(key("keydown", "Enter", true))
+      await vi.advanceTimersByTimeAsync(PRESS_TAP_MS + 100)
+      btn().dispatchEvent(key("keyup", "Enter"))
+    })
+    expect(wrap().getAttribute("data-shake")).toBe("a")
+    expect(held.onAction).not.toHaveBeenCalled()
+  })
+
+  it("a refused undo (time is logged on the item) shakes, says why in the card's words, resets the dots, and can be tried again", async () => {
+    const text = "Time is logged on this item, so the start can't be undone."
+    const p = props({ mode: "started", firstPassSeconds: 9999 })
+    p.onAction.mockResolvedValueOnce({ ok: false, kind: "LEARN_HAS_TIME", text })
+    show(p)
+    await taps(UNDO_TAPS)
+    await wait(TAP_SETTLE_MS + 20)
+    expect(wrap().getAttribute("data-note")).toBe("error")
+    expect(hint()).toBe(text)
+    expect(wrap().getAttribute("data-shake")).toBe("a")
+    expect(dots()).toEqual(["false", "false", "false", "false", "false", "false"])
+    expect(q(".ab-learn-sbmain").textContent).toBe("Started")
+    await wait(5100) // the error words stay for five seconds, then the hint is back
+    await taps(UNDO_TAPS)
+    await wait(TAP_SETTLE_MS + 20)
+    expect(actions(p)).toEqual(["undo-start", "undo-start"])
+  })
+
+  it("forgets how the item was started: after an undo the next Start is a new one, so a plain Started follows", async () => {
+    const own = props({ itemId: "PY-1" })
+    show(own)
+    await taps(3)
+    await wait(TAP_SETTLE_MS + 20)
+    show({ ...own, mode: "started", firstPassSeconds: 9999 })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Started \u00b7 my own")
+    await wait(TAP_GAP_MS + 100)
+    await taps(UNDO_TAPS)
+    await wait(TAP_SETTLE_MS + 20)
+    expect(actions(own)).toEqual(["start-own", "undo-start"])
+    show({ ...own, mode: "idle" })
+    show({ ...own, mode: "started", firstPassSeconds: 9999 })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Started")
+  })
+
+  it("taps do nothing on a finished or a locked item (six or more)", async () => {
+    const done = props({ mode: "finished" })
+    show(done)
+    await taps(UNDO_TAPS)
+    await wait(2000)
+    expect(done.onAction).not.toHaveBeenCalled()
+    expect(wrap().hasAttribute("data-tap")).toBe(false)
+    const shut = props({ mode: "locked" })
+    show(shut)
+    await taps(UNDO_TAPS)
+    await wait(2000)
+    expect(shut.onAction).not.toHaveBeenCalled()
+  })
+
+  it("leaves no timer behind when it is taken away in the middle of a press that a locked End is judging", async () => {
+    const p = props({ mode: "started", getEndGate: vi.fn<() => EndGate>(() => LOCKED) })
+    show(p)
+    await act(async () => {
+      btn().dispatchEvent(pointer("pointerdown"))
+      await vi.advanceTimersByTimeAsync(40)
+    })
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    act(() => root?.unmount())
+    root = null
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 

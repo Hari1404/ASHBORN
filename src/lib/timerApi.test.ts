@@ -117,11 +117,12 @@ afterEach(() => {
 })
 
 describe("the error names", () => {
-  it("are the 22 names the database functions raise: the ten of the timer and the tags, then the twelve LEARN_ names (Packet B1b)", () => {
+  it("are the 26 names the database functions raise: the ten of the timer and the tags, the twelve LEARN_ names (Packet B1b), LEARN_HAS_TIME (Packet C1c) and the three SWITCH_ names (Packet C2)", () => {
     expect([...DATABASE_ERRORS]).toEqual([
       "ALREADY_RUNNING", "NOT_RUNNING", "NOT_PAUSED", "DAY_ENDED", "BAD_TIMEZONE", "NOT_SIGNED_IN", "BAD_TAG_NAME", "TAG_NAME_TAKEN", "TAG_LIMIT", "TAG_NOT_FOUND",
       "LEARN_WITH_TAG", "LEARN_BAD_LABEL", "LEARN_NOT_STARTED", "LEARN_ALREADY_DONE", "LEARN_NOT_FINISHED", "LEARN_GATE_PASSED", "LEARN_GATE_STARTED",
       "LEARN_BAD_GATE", "LEARN_BAD_ITEM", "LEARN_BAD_REGION", "LEARN_BAD_TZ", "LEARN_SESSION_NOT_FOUND",
+      "LEARN_HAS_TIME", "SWITCH_NO_LEARN", "SWITCH_SAME_SIDE", "SWITCH_LIMIT",
     ])
   })
 
@@ -887,7 +888,7 @@ describe("the pause log in the SQL file (Packet 09A)", () => {
   it("writes one entry with from and to at every Resume, closes an open pause at End, and saves both with the session", () => {
     expect(schemaSql).toContain("pauses = r.pauses || jsonb_build_array(jsonb_build_object('from', r.paused_at, 'to', now())),")
     expect(schemaSql).toContain("v_pauses := v_pauses || jsonb_build_array(jsonb_build_object('from', r.paused_at, 'to', v_end));")
-    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished)")
+    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished, sides)")
   })
 
   it("does not send the pause log to the app: the running session keeps its six fields", () => {

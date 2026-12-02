@@ -1,6 +1,6 @@
 import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
 import { findSource, sourceCapOf } from "@/lib/learnSources"
-import { type LearnKind, type LearnLabel } from "@/lib/learnLabel"
+import { PART_SEPARATOR, parseWhat, type LearnKind, type LearnLabel } from "@/lib/learnLabel"
 import { LEARN_INDEX, itemStatus, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
 
 // AB:TIMER.LEARN:START
@@ -70,5 +70,39 @@ export function sideColour(path: string, subjectColour: string): string {
 // The label that Start sends for a choice and the side picked.
 export function labelOf(choice: LearnChoice, via: string): LearnLabel {
   return { what: choice.what, via, kind: choice.kind }
+}
+// ---- The running switch (Packets C2 and C3, CONNECTIONS.md C89 and C90) ----
+// While a session runs on an item that has a source of its own, the screen offers the two sides of the item again: the source | Own, and the session may change from one to the other.
+// The sides are worked out from the label of the RUNNING session (the item, and the source it started with), never from the picker: the pick is used up at Start.
+// The source of the item is its preset; a session that started on another source keeps that one as its first side. An item with no source of its own, a gate, a source-only session and a label with no source have nothing to switch.
+export type RunningSwitch = { sides: [string, string]; colour: string }
+
+export function runningSwitch(label: LearnLabel | null, index: LearnIndex = LEARN_INDEX): RunningSwitch | null {
+  if (label === null || label.what === null || label.via === null) return null
+  const what = parseWhat(label.what)
+  if (what === null || what.kind !== "item") return null
+  const at = index.items.get(what.id)
+  if (!at) return null
+  const preset = at.item.via?.path ?? OWN_PATH
+  const other = label.via === OWN_PATH ? preset : label.via
+  if (other === OWN_PATH) return null
+  return { sides: [other, OWN_PATH], colour: SUBJECT_COLOURS[at.subject] }
+}
+
+// The time of one side for the line under the buttons and for the stop alert: m:ss, or h:mm:ss from an hour on.
+export function sideClock(seconds: number): string {
+  const s = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
+  const hours = Math.floor(s / 3600)
+  const minutes = Math.floor((s % 3600) / 60)
+  const rest = s % 60
+  const two = (n: number) => (n < 10 ? "0" + n : String(n))
+  return hours > 0 ? hours + ":" + two(minutes) + ":" + two(rest) : minutes + ":" + two(rest)
+}
+
+// "Coursera 12:04 \u00b7 Own 8:30": every side of the session with its time, in the order the sides first appeared (timerMaths.sideSeconds).
+export function splitText(split: Readonly<Record<string, number>>): string {
+  return Object.entries(split)
+    .map(([path, seconds]) => sideWord(path) + " " + sideClock(seconds))
+    .join(PART_SEPARATOR)
 }
 // AB:TIMER.LEARN:END

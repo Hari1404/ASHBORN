@@ -2,13 +2,18 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import HoldButton from "./HoldButton"
 import {
   HOLD_MS,
+  PRESS_TAP_MS,
+  TAPS_TO_START,
   TAP_GAP_MS,
   TAP_SETTLE_MS,
+  UNDO_TAPS,
   actionFor,
   buttonWords,
   endStep,
   nextTap,
+  tapGesture,
   tapsComplete,
+  tapsNeeded,
   type ButtonAction,
   type ButtonMode,
   type EndGate,
@@ -24,6 +29,9 @@ import type { LearnWriteResult } from "@/lib/useLearnState"
 // It shows only what the database has said: after every write, good or bad, the HoldButton is made NEW (key), so its fill is empty again and the words are the ones of the mode
 // the card hands in. A refused press (End is locked, the database says no) shakes the well around the button (ab-learn-sbwell, never made new, so a new HoldButton
 // does not play an old shake again) and says why in the line under it. The tests are in LearnStartButton.test.tsx.
+// UNDO A START (Packet C1c, CONNECTIONS.md C88): on a started item UNDO_TAPS quick taps (the same timing as the triple tap) take the Start back; the dots under the button count them (six, not three).
+// While End is locked (the answer wait of five minutes after a Start, which is exactly when a mistaken Start is noticed) the press is judged HERE and not by the HoldButton: a press shorter than PRESS_TAP_MS is a tap
+// and counts, a longer press is a refused End (no fill, the shake, the words). So a locked End never swallows the taps, and a real hold on a locked End is refused as before.
 
 export type LearnStartButtonProps = {
   itemId: string // what the button is for: a new item starts with no memory of how the last one was started or warned
@@ -146,7 +154,8 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
   const tapRun = useRef<TapRun | null>(null)
   const pending = useRef(false) // a write is running, or the third tap is settling: no new press counts
   const mounted = useRef(true)
-  const timers = useRef({ gap: 0, settle: 0, note: 0 })
+  const timers = useRef({ gap: 0, settle: 0, note: 0, press: 0 })
+  const judging = useRef<string | null>(null) // a press that a locked End keeps from the HoldButton: the words it will be refused with when it turns out to be a hold; null when no press is being judged
   // A HoldButton keeps the callbacks of the render in which the press began, so the callbacks read what is true NOW from here.
   const latest = useRef({ itemId, mode, firstPassSeconds, getEndGate, onAction, disabled, warned: here.warned })
   useEffect(() => {
@@ -160,6 +169,7 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
       clearTimeout(t.gap)
       clearTimeout(t.settle)
       clearTimeout(t.note)
+      clearTimeout(t.press)
     }
   }, [])
 
@@ -187,6 +197,7 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
     const l = latest.current
     pending.current = true
     if (action === "start-own") showNote({ kind: "busy", text: "Saving\u2026" }, 0) // after a triple tap there is no fill that says it
+    else if (action === "undo-start") showNote({ kind: "busy", text: "Undoing\u2026" }, 0) // the same after six taps
     let result: LearnWriteResult
     try {
       result = await l.onAction(action)
@@ -202,7 +213,8 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
       clearNote()
       setMeta((prev) => {
         const base = prev.itemId === l.itemId ? prev : { itemId: l.itemId, via: null, warned: false }
-        const via: StartVia | null = action === "start-own" ? "own" : action === "start-co" ? "co" : base.via
+        // A Start that was taken back is forgotten: the next Start is a new one.
+        const via: StartVia | null = action === "start-own" ? "own" : action === "start-co" ? "co" : action === "undo-start" ? null : base.via
         return { itemId: l.itemId, via, warned: action === "end" ? base.warned : false }
       })
     } else {
@@ -230,25 +242,53 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
     if (l.mode !== "started" || l.disabled) return
     const gate = l.getEndGate()
     if (gate.allowed) return
+    // End is locked. The press never reaches the HoldButton (no fill), but it is not thrown away: it is judged here (see the header). A key that is held repeats; only the first press counts.
     e.stopPropagation()
     if (fromKey) e.preventDefault()
-    if (!repeat) refuse({ kind: "lock", text: gate.hint }, LOCK_NOTE_MS)
+    if (repeat || judging.current !== null) return
+    judging.current = gate.hint
+    clearTimeout(timers.current.press)
+    timers.current.press = window.setTimeout(() => {
+      const hint = judging.current
+      judging.current = null // from now on the press is a hold, and its release counts for nothing
+      if (hint !== null) refuse({ kind: "lock", text: hint }, LOCK_NOTE_MS)
+    }, PRESS_TAP_MS)
   }
 
+  // The release of a press that a locked End is judging: still inside PRESS_TAP_MS it was a tap, and a tap counts toward the undo.
+  const endJudging = (counts: boolean) => {
+    if (judging.current === null) return
+    judging.current = null
+    clearTimeout(timers.current.press)
+    if (counts) onTap()
+  }
+  const onPointerUpCapture = (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return
+    endJudging(true)
+  }
+  const onPointerCancelCapture = () => endJudging(false)
+  const onKeyUpCapture = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== " " && e.key !== "Enter") return
+    endJudging(true)
+  }
+
+  // A tap counts in idle (three taps start) and in started (six taps undo the Start); in the other modes it does nothing.
   const onTap = () => {
     const l = latest.current
-    if (l.mode !== "idle" || pending.current) return
+    const needed = tapsNeeded(l.mode)
+    if (needed === 0 || pending.current) return
     clearNote()
     const next = nextTap(tapRun.current, performance.now())
     tapRun.current = next
     setTaps(next.count)
     clearTimeout(timers.current.gap)
     clearTimeout(timers.current.settle)
-    if (tapsComplete(next)) {
+    if (tapsComplete(next, needed)) {
       pending.current = true // the dots are seen for a moment; no press counts until the write has been sent
       timers.current.settle = window.setTimeout(() => {
         pending.current = false
-        const action = actionFor(latest.current.mode, "triple")
+        const gesture = tapGesture(latest.current.mode)
+        const action = gesture === null ? null : actionFor(latest.current.mode, gesture)
         if (action === null) clearTaps()
         else void send(action)
       }, TAP_SETTLE_MS)
@@ -299,7 +339,15 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
       data-shake={shake ?? undefined}
       data-swapped={swapped ? "true" : undefined}
     >
-      <span ref={wellRef} className="ab-learn-sbwell" onPointerDownCapture={onPointerCapture} onKeyDownCapture={onKeyCapture}>
+      <span
+        ref={wellRef}
+        className="ab-learn-sbwell"
+        onPointerDownCapture={onPointerCapture}
+        onPointerUpCapture={onPointerUpCapture}
+        onPointerCancelCapture={onPointerCancelCapture}
+        onKeyDownCapture={onKeyCapture}
+        onKeyUpCapture={onKeyUpCapture}
+      >
         <HoldButton
           key={`${mode}:${nonce}`}
           className="ab-learn-sbbtn"
@@ -330,7 +378,7 @@ export default function LearnStartButton({ itemId, mode, firstPassSeconds, getEn
       <span className="ab-learn-sbline" aria-live="polite">
         <span className="ab-learn-sbhint">{note ? note.text : words.hint}</span>
         <span className="ab-learn-sbdots" aria-hidden="true">
-          {[1, 2, 3].map((n) => (
+          {Array.from({ length: mode === "started" ? UNDO_TAPS : TAPS_TO_START }, (_, i) => i + 1).map((n) => (
             <i key={n} data-on={taps >= n ? "true" : "false"} />
           ))}
         </span>

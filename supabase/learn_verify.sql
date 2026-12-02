@@ -10,7 +10,7 @@ select 'one_region_for_each_gate', (select count(distinct region_key) from publi
 union all
 select 'gate_python_d_is_pyg_4', (select gate_tag from public.learn_gates where region_key = 'python/D'), 'PYG-4'
 union all
-select 'learn_functions_exist', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('learn_state', 'learn_start', 'learn_done', 'learn_undo_done', 'learn_gate_pass', 'learn_gate_set_aside', 'learn_gate_resume', 'learn_relabel', 'learn_time_use'))::text, '9'
+select 'learn_functions_exist', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('learn_state', 'learn_start', 'learn_done', 'learn_undo_done', 'learn_gate_pass', 'learn_gate_set_aside', 'learn_gate_resume', 'learn_relabel', 'learn_time_use', 'learn_undo_start'))::text, '10'
 union all
 select 'learn_helpers_exist', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('learn_local_day', 'learn_state_json', 'learn_check_label', 'learn_region_state_guard'))::text, '4'
 union all

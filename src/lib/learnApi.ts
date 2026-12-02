@@ -241,6 +241,13 @@ export async function learnUndoDone(item: string): Promise<LearnState> {
   return readLearnState(await call("learn_undo_done", { p_item: item }))
 }
 
+// Undo a Start (Packet C1c, CONNECTIONS.md C88): the item is not started any more, and its region goes back to not started too when nothing else holds it.
+// The database refuses with LEARN_ALREADY_DONE (the item is done: Undo Done comes first) and LEARN_HAS_TIME (a timer session, saved or running, carries this item). An item that is not started is not an error: the answer is the state as it is.
+export async function learnUndoStart(item: string): Promise<LearnState> {
+  checkItem(item)
+  return readLearnState(await call("learn_undo_start", { p_item: item }))
+}
+
 // The three gate calls are here so that the packet with the gate screens needs no new data code. No screen calls them yet.
 export async function learnGatePass(gate: string, zone: string): Promise<LearnState> {
   checkGate(gate)

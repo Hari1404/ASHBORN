@@ -1,10 +1,13 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { LEARN_INDEX, SOFT_DONE_MINUTES, itemStatus } from "./learnRules"
 import {
   ANSWER_WAIT_MS,
   HOLD_MS,
+  PRESS_TAP_MS,
   TAPS_TO_START,
   TAP_GAP_MS,
+  UNDO_TAPS,
   actionFor,
   answerLock,
   answerLockText,
@@ -15,7 +18,9 @@ import {
   formatWait,
   loggedText,
   nextTap,
+  tapGesture,
   tapsComplete,
+  tapsNeeded,
   type ButtonMode,
   type TapRun,
 } from "./learnStart"
@@ -41,13 +46,32 @@ describe("the mode is the status of the item", () => {
 describe("what a gesture does", () => {
   const modes: ButtonMode[] = ["locked", "idle", "started", "finished"]
   it("the whole table", () => {
-    const table = modes.map((mode) => [mode, actionFor(mode, "triple"), actionFor(mode, "hold")])
+    const table = modes.map((mode) => [mode, actionFor(mode, "triple"), actionFor(mode, "six"), actionFor(mode, "hold")])
     expect(table).toEqual([
-      ["locked", null, null],
-      ["idle", "start-own", "start-co"],
-      ["started", null, "end"],
-      ["finished", null, "undo"],
+      ["locked", null, null, null],
+      ["idle", "start-own", null, "start-co"],
+      ["started", null, "undo-start", "end"],
+      ["finished", null, null, "undo"],
     ])
+  })
+
+  it("Packet C1c: six taps undo a Start only on a started item, and the hold there is still End", () => {
+    expect(actionFor("started", "six")).toBe("undo-start")
+    expect(actionFor("started", "hold")).toBe("end")
+    expect(actionFor("idle", "six")).toBeNull()
+    expect(actionFor("finished", "six")).toBeNull()
+    expect(actionFor("locked", "six")).toBeNull()
+  })
+
+  it("the run of taps that counts, and how many it needs, for each mode", () => {
+    expect(tapGesture("idle")).toBe("triple")
+    expect(tapGesture("started")).toBe("six")
+    expect(tapGesture("finished")).toBeNull()
+    expect(tapGesture("locked")).toBeNull()
+    expect(tapsNeeded("idle")).toBe(TAPS_TO_START)
+    expect(tapsNeeded("started")).toBe(UNDO_TAPS)
+    expect(tapsNeeded("finished")).toBe(0)
+    expect(tapsNeeded("locked")).toBe(0)
   })
 })
 
@@ -83,10 +107,48 @@ describe("the triple tap", () => {
   })
 })
 
+describe("the six taps that undo a Start (Packet C1c, CONNECTIONS.md C88)", () => {
+  const run = (taps: number, step = TAP_GAP_MS): TapRun | null => {
+    let r: TapRun | null = null
+    for (let i = 0; i < taps; i++) r = nextTap(r, 1000 + i * step)
+    return r
+  }
+
+  it("is six taps, each within the gap of the one before (the same timing as the triple tap)", () => {
+    expect(UNDO_TAPS).toBe(6)
+    expect(tapsComplete(run(5), UNDO_TAPS)).toBe(false)
+    expect(tapsComplete(run(6), UNDO_TAPS)).toBe(true)
+    expect(tapsComplete(run(7), UNDO_TAPS)).toBe(true)
+  })
+
+  it("three taps are enough to start but not to undo, and the default is still three", () => {
+    expect(tapsComplete(run(3))).toBe(true)
+    expect(tapsComplete(run(3), UNDO_TAPS)).toBe(false)
+  })
+
+  it("a pause longer than the gap in the middle begins again at one", () => {
+    let r: TapRun | null = run(4)
+    r = nextTap(r, 1000 + 3 * TAP_GAP_MS + TAP_GAP_MS + 1)
+    expect(r?.count).toBe(1)
+    expect(tapsComplete(r, UNDO_TAPS)).toBe(false)
+  })
+
+  it("a mode that needs no taps never completes, however many taps are counted", () => {
+    expect(tapsComplete(run(10), 0)).toBe(false)
+    expect(tapsComplete(null, UNDO_TAPS)).toBe(false)
+  })
+
+  it("a press shorter than PRESS_TAP_MS is a tap: the same number as TAP_MS of the HoldButton library file", () => {
+    const library = readFileSync("src/components/HoldButton.tsx", "utf8")
+    expect(library).toMatch(new RegExp("const TAP_MS = " + PRESS_TAP_MS + ";"))
+    expect(PRESS_TAP_MS).toBeLessThan(TAP_GAP_MS)
+  })
+})
+
 describe("the words", () => {
   it("say what the button does in each mode", () => {
     expect(buttonWords("idle", null)).toEqual({ main: "Start on my own", hint: "Triple tap \u00b7 hold for Coursera", fill: "Start" })
-    expect(buttonWords("started", null)).toEqual({ main: "Started", hint: "Hold to end", fill: "Ending" })
+    expect(buttonWords("started", null)).toEqual({ main: "Started", hint: "Hold to end\nTap 6 times to undo start", fill: "Ending" })
     expect(buttonWords("finished", null)).toEqual({ main: "Finished", hint: "Hold to undo", fill: "Undoing" })
     expect(buttonWords("locked", null).main).toBe("Locked")
   })

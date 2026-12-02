@@ -87,9 +87,10 @@ describe("the session tags in the SQL file (Packet 10A)", () => {
 
   it("timer_end saves the tag of the running session with the session, and does not look at the tag again", () => {
     // Packet B1: the insert also copies the learn label; learn_finished is saved for kind redo only (left out = Stopped)
-    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished)")
+    // Packet C2: and the switch log of the running session (sides, CONNECTIONS.md C89)
+    expect(schemaSql).toContain("insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished, sides)")
     expect(schemaSql).toContain("r.started_at, v_end, v_active, v_pauses, r.tz, r.tag_id, r.learn_what, r.learn_via, r.learn_kind,")
-    expect(schemaSql).toContain("case when r.learn_kind = 'redo' then coalesce(p_finished, false) else null end)")
+    expect(schemaSql).toContain("case when r.learn_kind = 'redo' then coalesce(p_finished, false) else null end, r.sides)")
     expect(schemaSql).toContain("drop function if exists public.timer_end();")
     expect(schemaSql).toContain("revoke all on function public.timer_end(boolean) from public, anon;")
     expect(schemaSql).toContain("grant execute on function public.timer_end(boolean) to authenticated;")

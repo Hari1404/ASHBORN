@@ -35,6 +35,9 @@ export type RowTag = { id: string; name: string }
 // The learn label of a running session as the database sends it (Packet C1): the same three answers as LearnLabel in learnLabel.ts (written out here so that this file stays free of the learn files).
 export type RowLearn = { what: string | null; via: string | null; kind: "first" | "review" | "redo" | null }
 
+// One change of source in the switch log of a running session, as timer_row_json sends it (Packet C2, CONNECTIONS.md C89): the server time of the change, the active seconds of the session at that moment, and the source it changed TO.
+export type RowSide = { at: string; secs: number; via: string }
+
 // One running session, exactly as the database function timer_state sends it (see C26). The key tag is only there when the session has a tag: no key means Freestyle (no tag). The maths never use it.
 export type TimerRow = {
   started_at: string
@@ -45,6 +48,7 @@ export type TimerRow = {
   cap_at: string
   tag?: RowTag
   learn?: RowLearn
+  sides?: RowSide[]
 }
 
 // What is waiting at this moment: the milestone to show (null for none), how many seconds late it is, and the list of the milestones that are done (shown or given up).
@@ -151,6 +155,31 @@ export function activeSeconds(row: TimerRow, serverNowMs: number): number {
   }
   const activeMicros = reference - started - Math.round(row.paused_seconds * 1000000)
   return Math.floor(Math.max(0, activeMicros) / 1000000)
+}
+
+// ---- The switch log (Packet C2, CONNECTIONS.md C89) ----
+// The source a session STARTED with stays in the learn label (startVia); every change is one entry of the log. The source NOW is the one of the last entry, or the start source when the log is empty (null when there is no source at all).
+export function currentSide(startVia: string | null, sides: readonly RowSide[] | undefined): string | null {
+  if (sides !== undefined && sides.length > 0) return sides[sides.length - 1].via
+  return startVia
+}
+
+// The seconds on each source: the stretches between the marks of the log, the last one up to totalSeconds. The same maths as learn_time_use in supabase/learn_schema.sql (a mark past the total is cut to it, a stretch is never below 0),
+// so the line on the screen and the saved session add up to the same seconds. The start source is always listed (even with 0 seconds); a source that came back adds to its first place. The keys keep the order in which the sources first appeared.
+export function sideSeconds(startVia: string | null, sides: readonly RowSide[] | undefined, totalSeconds: number): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (startVia === null) return out
+  const total = Math.max(0, Math.floor(totalSeconds))
+  let via = startVia
+  let from = 0
+  for (const side of sides ?? []) {
+    const at = Math.min(Math.max(0, side.secs), total)
+    out[via] = (out[via] ?? 0) + Math.max(0, at - Math.min(from, total))
+    via = side.via
+    from = at
+  }
+  out[via] = (out[via] ?? 0) + Math.max(0, total - Math.min(from, total))
+  return out
 }
 
 // True when local midnight has been reached (the database then refuses pause and resume with DAY_ENDED).

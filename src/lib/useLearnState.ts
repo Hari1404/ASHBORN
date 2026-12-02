@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { EMPTY_LEARN_STATE, factsFromState, learnDone, learnStart, learnState, learnUndoDone, type LearnState } from "@/lib/learnApi"
+import { EMPTY_LEARN_STATE, factsFromState, learnDone, learnStart, learnState, learnUndoDone, learnUndoStart, type LearnState } from "@/lib/learnApi"
 import type { LearnFacts } from "@/lib/learnRules"
 import { TimerError, deviceTimeZone, type TimerErrorKind } from "@/lib/timerApi"
 import { estimateServerNowMs } from "@/lib/timerMaths"
@@ -26,6 +26,7 @@ export type LearnControls = {
   start: (item: string, region: string) => Promise<LearnWriteResult>
   done: (item: string) => Promise<LearnWriteResult>
   undo: (item: string) => Promise<LearnWriteResult>
+  undoStart: (item: string) => Promise<LearnWriteResult> // Packet C1c: take a Start back (only with no time logged on the item)
   reload: () => Promise<void>
 }
 
@@ -49,6 +50,8 @@ export function learnProblemText(kind: TimerErrorKind | "BUSY"): string {
       return "This item is not started. Start it first."
     case "LEARN_ALREADY_DONE":
       return "This item is already done."
+    case "LEARN_HAS_TIME":
+      return "Time is logged on this item, so the start can't be undone."
     case "LEARN_GATE_PASSED":
       return "The gate of this region has been passed, so this item stays done."
     case "LEARN_GATE_STARTED":
@@ -67,7 +70,8 @@ export function learnProblemText(kind: TimerErrorKind | "BUSY"): string {
 }
 
 // After these the write may or may not have reached the server, or the state on the server is not what the screen showed: read it again.
-const READ_AGAIN: readonly (TimerErrorKind | "BUSY")[] = ["NO_CONNECTION", "BAD_REPLY", "UNKNOWN", "LEARN_NOT_STARTED"]
+// Packet C1c: LEARN_ALREADY_DONE is here too: an Undo Start that finds the item done (on another device) shows a screen that is out of date.
+const READ_AGAIN: readonly (TimerErrorKind | "BUSY")[] = ["NO_CONNECTION", "BAD_REPLY", "UNKNOWN", "LEARN_NOT_STARTED", "LEARN_ALREADY_DONE"]
 
 type Base = { serverMs: number; localMs: number }
 
@@ -138,6 +142,7 @@ export function useLearnState(): LearnControls {
   const start = useCallback((item: string, region: string) => write((zone) => learnStart(item, region, zone)), [write])
   const done = useCallback((item: string) => write((zone) => learnDone(item, zone)), [write])
   const undo = useCallback((item: string) => write(() => learnUndoDone(item)), [write])
+  const undoStart = useCallback((item: string) => write(() => learnUndoStart(item)), [write])
 
   useEffect(() => {
     mounted.current = true
@@ -162,6 +167,6 @@ export function useLearnState(): LearnControls {
     return b === null ? null : estimateServerNowMs(b.serverMs, b.localMs, Date.now())
   }, [])
 
-  return { state, facts, loaded, busy, problem, serverNowMs, start, done, undo, reload: read }
+  return { state, facts, loaded, busy, problem, serverNowMs, start, done, undo, undoStart, reload: read }
 }
 // AB:LEARN.STATE:END

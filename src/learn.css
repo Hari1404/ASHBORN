@@ -1306,7 +1306,13 @@
 }
 .ab-learn-sbhint {
   display: block;
+  white-space: pre-line; /* the hint of a started item has two lines (Hold to end / Tap 6 times to undo start); the words of a note may need two lines too */
+  text-wrap: balance;
   transition: opacity 0.2s;
+}
+/* A started item keeps room for the two lines, so a short note (End is locked) does not make the card jump. */
+.ab-learn-sb[data-mode="started"] .ab-learn-sbline {
+  min-height: 32px;
 }
 .ab-learn-sb[data-note="lock"] .ab-learn-sbhint {
   color: var(--ab-learn-ink);

@@ -6,6 +6,7 @@
 -- The pause log (Packet 09A): every pause is written down with the server time it began and the server time it ended, and the person's time zone is saved with each session. See 2b.
 -- Session tags (Packet 10A): a person has tags (names for sessions, at most 10 live ones); the tag chosen before Start is saved with the session. No tag = Freestyle. The tag never changes the day score. See 2c and 11b.
 -- Learn labels (Packet B1): a session can carry a learn label (what it works on, the source, the kind: first pass, review or redo), and a saved redo run says whether it was finished. One label per session: a tag or a learn label, never both. The label rule lives in learn_check_label (learn_schema.sql), so run learn_schema.sql AFTER this file. See 2d, timer_start and timer_end.
+-- The switch log (Packet C2): a learn session can change the source it learns from while it runs (Coursera to own practice and back). Each change is written down in the list sides with the server time and the active seconds at that moment. See 2e and timer_switch_side.
 
 -- 1. Finished sessions (one row per saved session; sessions under 60 seconds are never saved).
 create table if not exists public.timer_sessions (
@@ -105,6 +106,18 @@ alter table public.timer_sessions add constraint timer_sessions_learn_finished_o
 alter table public.timer_sessions drop constraint if exists timer_sessions_one_label;
 alter table public.timer_sessions add constraint timer_sessions_one_label check (tag_id is null or (learn_what is null and learn_via is null));
 
+-- 2e. The switch log (Packet C2). Safe to run again.
+--     sides = a JSON list, oldest first, one entry per change of source while the session ran: {"at": <server time>, "secs": <active seconds of the session at that moment>, "via": <the new source path>}.
+--     The source the session STARTED with stays in learn_via; the source NOW is the via of the last entry (learn_via when the list is empty). The seconds on each side are the stretches between the "secs" marks.
+--     timer_switch_side adds an entry (only while the session runs and has a learn label). timer_end copies the list into timer_sessions. learn_time_use adds the seconds up per side.
+--     A session saved before this packet has NULL in sides; an empty list means "no change of source". A session under 60 seconds is not saved, so its entries go with it.
+alter table public.timer_running add column if not exists sides jsonb not null default '[]'::jsonb;
+alter table public.timer_sessions add column if not exists sides jsonb;
+alter table public.timer_running drop constraint if exists timer_running_sides_is_list;
+alter table public.timer_running add constraint timer_running_sides_is_list check (jsonb_typeof(sides) = 'array');
+alter table public.timer_sessions drop constraint if exists timer_sessions_sides_is_list;
+alter table public.timer_sessions add constraint timer_sessions_sides_is_list check (sides is null or jsonb_typeof(sides) = 'array');
+
 -- 3. Row-level security: everyone sees only their own rows. The app can read the three tables (sessions, running, tags) and
 --    delete its own finished sessions; everything else goes through the functions below.
 alter table public.timer_sessions enable row level security;
@@ -159,7 +172,8 @@ as $$
     'paused_seconds', r.paused_seconds,
     'cap_at', public.timer_cap_at(r.started_at, r.tz),
     'tag', (select jsonb_build_object('id', t.id, 'name', t.name) from public.timer_tags t where t.id = r.tag_id and t.user_id = r.user_id),
-    'learn', case when r.learn_what is null and r.learn_via is null then null else jsonb_build_object('what', r.learn_what, 'via', r.learn_via, 'kind', r.learn_kind) end
+    'learn', case when r.learn_what is null and r.learn_via is null then null else jsonb_build_object('what', r.learn_what, 'via', r.learn_via, 'kind', r.learn_kind) end,
+    'sides', r.sides
   )
 $$;
 
@@ -314,10 +328,61 @@ begin
 end
 $$;
 
+-- 10b. timer_switch_side(p_via): the running session changes the source it learns from (Packet C2). The new source goes into timer_running.sides with the server time and the active seconds at that moment; learn_via stays as it was.
+--      Errors: NOT_RUNNING (nothing running, or paused: a change is only taken while the session runs), DAY_ENDED (past local midnight: call timer_end), SWITCH_NO_LEARN (the session has no learn label),
+--      LEARN_BAD_LABEL (the path has a wrong shape: the same check as timer_start), SWITCH_SAME_SIDE (the session is on that source already) and SWITCH_LIMIT (100 changes in one session).
+--      Answers like timer_resume: {server_now, running}.
+create or replace function public.timer_switch_side(p_via text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r public.timer_running;
+  v_side text;
+  v_secs integer;
+begin
+  if auth.uid() is null then
+    raise exception 'NOT_SIGNED_IN';
+  end if;
+  select * into r from public.timer_running where user_id = auth.uid() for update;
+  if r.user_id is null then
+    raise exception 'NOT_RUNNING';
+  end if;
+  if now() >= public.timer_cap_at(r.started_at, r.tz) then
+    raise exception 'DAY_ENDED';
+  end if;
+  if r.status <> 'running' then
+    raise exception 'NOT_RUNNING';
+  end if;
+  if r.learn_what is null and r.learn_via is null then
+    raise exception 'SWITCH_NO_LEARN';
+  end if;
+  if p_via is null or char_length(p_via) > 80 or p_via !~ '^[a-z0-9][a-z0-9.-]*(/[a-z0-9][a-z0-9.-]*)*$' then
+    raise exception 'LEARN_BAD_LABEL';
+  end if;
+  v_side := coalesce(r.sides -> (jsonb_array_length(r.sides) - 1) ->> 'via', r.learn_via);
+  if p_via is not distinct from v_side then
+    raise exception 'SWITCH_SAME_SIDE';
+  end if;
+  if jsonb_array_length(r.sides) >= 100 then
+    raise exception 'SWITCH_LIMIT';
+  end if;
+  v_secs := greatest(0, floor(extract(epoch from (now() - r.started_at)) - r.paused_seconds))::integer;
+  update public.timer_running
+    set sides = r.sides || jsonb_build_array(jsonb_build_object('at', now(), 'secs', v_secs, 'via', p_via))
+    where user_id = r.user_id
+    returning * into r;
+  return jsonb_build_object('server_now', now(), 'running', public.timer_row_json(r));
+end
+$$;
+
 -- 11. timer_end(): finish the session. Saves it if it counted 60 seconds or more; always clears the running row.
 --     If local midnight has passed, the session is cut at midnight and 'capped' is true.
 --     The pause log is saved with the session (pauses), and the time zone with it (tz). A pause that is still open
 --     at the end is closed at the end moment (Packet 09A). The answer has no new key: the app reads the same keys as before.
+--     Since Packet C2 the switch log of the running session is saved with it too (sides, see 2e).
 --     The tag of the running session is saved with the session (tag_id, Packet 10A), also when the tag was archived while the session ran.
 --     Since Packet B1 the learn label of the running session is saved with it too (learn_what, learn_via, learn_kind), and timer_end takes ONE optional argument,
 --     p_finished: for a session of kind 'redo' it is saved as learn_finished (true = the person ended the run as Finished; false or left out = Stopped).
@@ -357,9 +422,9 @@ begin
   end if;
   delete from public.timer_running where user_id = r.user_id;
   if v_active >= 60 and v_end > r.started_at then
-    insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished)
+    insert into public.timer_sessions (user_id, day, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, learn_finished, sides)
     values (r.user_id, (r.started_at at time zone r.tz)::date, r.started_at, v_end, v_active, v_pauses, r.tz, r.tag_id, r.learn_what, r.learn_via, r.learn_kind,
-            case when r.learn_kind = 'redo' then coalesce(p_finished, false) else null end)
+            case when r.learn_kind = 'redo' then coalesce(p_finished, false) else null end, r.sides)
     returning * into s;
     return jsonb_build_object(
       'server_now', now(),
@@ -517,6 +582,7 @@ revoke all on function public.timer_day_total(date) from public, anon;
 revoke all on function public.timer_start(text, uuid, text, text, text) from public, anon;
 revoke all on function public.timer_pause() from public, anon;
 revoke all on function public.timer_resume() from public, anon;
+revoke all on function public.timer_switch_side(text) from public, anon;
 revoke all on function public.timer_end(boolean) from public, anon;
 grant execute on function public.timer_cap_at(timestamptz, text) to authenticated;
 grant execute on function public.timer_row_json(public.timer_running) to authenticated;
@@ -525,6 +591,7 @@ grant execute on function public.timer_day_total(date) to authenticated;
 grant execute on function public.timer_start(text, uuid, text, text, text) to authenticated;
 grant execute on function public.timer_pause() to authenticated;
 grant execute on function public.timer_resume() to authenticated;
+grant execute on function public.timer_switch_side(text) to authenticated;
 grant execute on function public.timer_end(boolean) to authenticated;
 revoke all on function public.timer_tag_list() from public, anon;
 revoke all on function public.timer_tag_add(text) from public, anon;

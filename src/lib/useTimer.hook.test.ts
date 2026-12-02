@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   timerStart: vi.fn(),
   timerPause: vi.fn(),
   timerResume: vi.fn(),
+  timerSwitchSide: vi.fn(),
   timerEnd: vi.fn(),
   timerTagAdd: vi.fn(),
   timerTagArchive: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock("@/lib/timerApi", async (importOriginal) => {
 import { TimerError, type TimerTag } from "@/lib/timerApi"
 import { fillSlots } from "@/lib/lineMarkup"
 import { COMEBACK_BANKS, STOP_ALERT_BANKS, bankIdFor, isComebackBank } from "@/lib/stopAlertLines"
-import { activeSeconds, canGoBackIn, type TimerRow } from "@/lib/timerMaths"
+import { activeSeconds, canGoBackIn, currentSide, type RowSide, type TimerRow } from "@/lib/timerMaths"
 import { MILESTONE_BANKS, milestonePool } from "@/lib/milestoneLines"
 import { POLL_OFFLINE_MS, POLL_ONLINE_MS, problemText, useTimer, type AddTagResult, type TagEditResult, type TimerOptions, type TimerView } from "./useTimer"
 
@@ -92,6 +93,20 @@ function installFakeServer(): void {
     if (server.row === null || server.row.paused_at === null) throw new TimerError("NOT_PAUSED")
     const gone = (serverNow() - Date.parse(server.row.paused_at)) / 1000
     server.row = { ...server.row, status: "running", paused_at: null, paused_seconds: server.row.paused_seconds + gone }
+    return { serverNowMs: serverNow(), row: server.row }
+  })
+  // Packet C2: the same rules as timer_switch_side, in the same order (the day cut, then paused, then no learn label, then the same side, then the 100 limit). The mark is the active seconds of the session now.
+  api.timerSwitchSide.mockImplementation(async (via: string) => {
+    guard()
+    const row = server.row
+    if (row === null) throw new TimerError("NOT_RUNNING")
+    if (serverNow() >= Date.parse(row.cap_at)) throw new TimerError("DAY_ENDED")
+    if (row.status !== "running") throw new TimerError("NOT_RUNNING")
+    if (row.learn === undefined) throw new TimerError("SWITCH_NO_LEARN")
+    const sides = row.sides ?? []
+    if (via === currentSide(row.learn.via, sides)) throw new TimerError("SWITCH_SAME_SIDE")
+    if (sides.length >= 100) throw new TimerError("SWITCH_LIMIT")
+    server.row = { ...row, sides: [...sides, { at: iso(serverNow()), secs: activeSeconds(row, serverNow()), via }] }
     return { serverNowMs: serverNow(), row: server.row }
   })
   api.timerTagList.mockImplementation(async () => {
@@ -2114,6 +2129,152 @@ describe("useTimer: the learn pick (Packet C1)", () => {
     expect(view.learnPick).toBeNull()
   })
 })
+describe("useTimer: the switch of source of a running session (Packet C2, CONNECTIONS.md C89)", () => {
+  const COURSERA = "coursera/ibm-python/m1/1.1"
+  const LEARN = { what: "item:PY-2", via: COURSERA, kind: "first" } as const
+  const mark = (secs: number, via: string): RowSide => ({ at: iso(T0 - 1000), secs, via })
+  const switchCalls = (): unknown[][] => api.timerSwitchSide.mock.calls as unknown[][]
+
+  it("has no changes of source for an idle timer and for a session that was never switched", async () => {
+    await mount()
+    expect(view.runningSides).toEqual([])
+    server.row = runningRow(100, { learn: LEARN })
+    await press(view.retry)
+    expect(view.runningSides).toEqual([])
+  })
+
+  it("sends the source, and shows the running row of the answer with the new entry of the log", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    await press(() => view.switchSide("own"))
+    expect(switchCalls()).toEqual([["own"]])
+    expect(view.status).toBe("running")
+    expect(view.busy).toBe(false)
+    expect(view.runningSides).toEqual([{ at: iso(T0), secs: 100, via: "own" }])
+    expect(view.runningLearn).toEqual(LEARN)
+  })
+
+  it("keeps the clocks and the total of the day as they were", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    server.saved["2026-10-07"] = 1000
+    await mount()
+    await press(() => view.switchSide("own"))
+    expect(view.seconds).toBe(100)
+    expect(view.dayTotal).toBe(1100)
+    await settle(5000)
+    expect(view.seconds).toBe(105)
+  })
+
+  it("can switch back and forth, and every change is one more entry", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    await press(() => view.switchSide("own"))
+    await settle(30_000)
+    await press(() => view.switchSide(COURSERA))
+    expect(view.runningSides.map((s) => [s.secs, s.via])).toEqual([
+      [100, "own"],
+      [130, COURSERA],
+    ])
+  })
+
+  it("sends nothing while the session is paused, with no session, or with no source", async () => {
+    await mount()
+    await press(() => view.switchSide("own"))
+    server.row = runningRow(100, { learn: LEARN, status: "paused", paused_at: iso(T0 - 10_000) })
+    await press(view.retry)
+    expect(view.status).toBe("paused")
+    await press(() => view.switchSide("own"))
+    expect(switchCalls()).toEqual([])
+    expect(view.runningSides).toEqual([])
+  })
+
+  it("does not send a second change while the first one is on its way", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    const held = hold("timerSwitchSide")
+    await press(() => view.switchSide("own"))
+    expect(view.busy).toBe(true)
+    await press(() => view.switchSide("progit"))
+    expect(switchCalls().length).toBe(1)
+    server.row = { ...(server.row as TimerRow), sides: [mark(100, "own")] }
+    await release(() => held.answer({ serverNowMs: serverNow(), row: server.row }))
+    expect(view.busy).toBe(false)
+    expect(view.runningSides).toEqual([mark(100, "own")])
+  })
+
+  it("sends nothing without a connection", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    server.down = new TimerError("NO_CONNECTION")
+    await press(view.retry)
+    expect(view.link).toBe("offline")
+    await press(() => view.switchSide("own"))
+    expect(switchCalls()).toEqual([])
+  })
+
+  it("a switch that finds the session paused on another device reads the state again and shows it", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    server.row = { ...server.row, status: "paused", paused_at: iso(T0 - 5000) }
+    await press(() => view.switchSide("own"))
+    expect(switchCalls()).toEqual([["own"]])
+    expect(view.link).toBe("online")
+    expect(view.status).toBe("paused")
+    expect(view.runningSides).toEqual([])
+  })
+
+  it("a switch to the source another device already switched to reads the state again and shows the log", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    server.row = { ...server.row, sides: [mark(90, "own")] }
+    await press(() => view.switchSide("own"))
+    expect(view.link).toBe("online")
+    expect(view.problem).toBe("")
+    expect(view.runningSides).toEqual([mark(90, "own")])
+  })
+
+  it("a switch of a session that has no learn label (it was started with a tag on another device) reads the state again", async () => {
+    server.row = runningRow(100, { learn: LEARN })
+    await mount()
+    server.row = runningRow(100, { tag: { id: "t-work", name: "Work" } })
+    await press(() => view.switchSide("own"))
+    expect(view.link).toBe("online")
+    expect(view.runningLearn).toBeNull()
+    expect(view.runningTag).toBe("Work")
+  })
+
+  it("the 101st change says it in plain words and keeps the session running", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => mark(i, i % 2 === 0 ? "own" : COURSERA))
+    server.row = runningRow(500, { learn: LEARN, sides: full })
+    await mount()
+    expect(view.runningSides.length).toBe(100)
+    await press(() => view.switchSide("own"))
+    expect(view.link).toBe("problem")
+    expect(view.problem).toBe(problemText("SWITCH_LIMIT"))
+    expect(view.problem).toContain("100")
+    expect(view.status).toBe("running")
+    expect(view.runningSides.length).toBe(100)
+  })
+
+  it("shows the log of a session that was switched on another device", async () => {
+    server.row = runningRow(300, { learn: LEARN, sides: [mark(120, "own")] })
+    await mount()
+    expect(view.runningSides).toEqual([mark(120, "own")])
+  })
+
+  it("Pause, Resume and the stop alert keep the log", async () => {
+    server.row = runningRow(100, { learn: LEARN, sides: [mark(60, "own")] })
+    await mount()
+    await press(view.pause)
+    expect(view.runningSides).toEqual([mark(60, "own")])
+    await press(view.resume)
+    expect(view.runningSides).toEqual([mark(60, "own")])
+    await press(view.stop)
+    expect(view.stopAlert).not.toBeNull()
+    expect(view.runningSides).toEqual([mark(60, "own")])
+  })
+})
+
 describe("useTimer: adding a tag (Packet 10D)", () => {
   const WORK: TimerTag = { id: "t-work", name: "Work" }
   const STUDY: TimerTag = { id: "t-study", name: "Study" }

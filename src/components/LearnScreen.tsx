@@ -328,8 +328,20 @@ export default function LearnScreen({
     const entry = index.items.get(card.id)
     if (entry === undefined) return null
     const row = learn.state.items.find((r) => r.id === card.id)
-    const onAction = (action: ButtonAction) =>
-      action === "start-own" || action === "start-co" ? learn.start(card.id, entry.regionKey) : action === "end" ? learn.done(card.id) : learn.undo(card.id)
+    // One line for each action. "undo" is Undo Done (a hold on a finished item); "undo-start" is Undo a Start (six taps on a started item, Packet C1c): they are two different writes.
+    const onAction = (action: ButtonAction) => {
+      switch (action) {
+        case "start-own":
+        case "start-co":
+          return learn.start(card.id, entry.regionKey)
+        case "end":
+          return learn.done(card.id)
+        case "undo-start":
+          return learn.undoStart(card.id)
+        case "undo":
+          return learn.undo(card.id)
+      }
+    }
     return {
       mode: buttonMode(itemStatus(index, card.id, facts)),
       startedAtMs: row?.startedAtMs ?? null,

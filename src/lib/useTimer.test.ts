@@ -53,15 +53,15 @@ describe("keepTimeBase", () => {
 })
 
 describe("problemText", () => {
-  const SPECIAL: TimerErrorKind[] = ["NOT_SIGNED_IN", "BAD_TIMEZONE", "BAD_REPLY", "NOT_READY", "BAD_TAG_NAME", "TAG_NAME_TAKEN", "TAG_LIMIT", "TAG_NOT_FOUND"]
+  const SPECIAL: TimerErrorKind[] = ["NOT_SIGNED_IN", "BAD_TIMEZONE", "BAD_REPLY", "NOT_READY", "BAD_TAG_NAME", "TAG_NAME_TAKEN", "TAG_LIMIT", "TAG_NOT_FOUND", "SWITCH_LIMIT"]
   // Packet C1: the eight learn names that a Start with a learn label can get have one text of their own.
   const LEARN_PICK: TimerErrorKind[] = ["LEARN_WITH_TAG", "LEARN_BAD_LABEL", "LEARN_NOT_STARTED", "LEARN_ALREADY_DONE", "LEARN_NOT_FINISHED", "LEARN_GATE_PASSED", "LEARN_BAD_ITEM", "LEARN_BAD_GATE"]
   const OTHERS: TimerErrorKind[] = [...DATABASE_ERRORS.filter((name) => !SPECIAL.includes(name) && !LEARN_PICK.includes(name)), "NO_CONNECTION", "UNKNOWN"]
 
-  it("gives its own text to the eight problems the person can understand", () => {
+  it("gives its own text to the nine problems the person can understand (Packet C2 added SWITCH_LIMIT)", () => {
     const texts = SPECIAL.map((kind) => problemText(kind))
     for (const text of texts) expect(text.length).toBeGreaterThan(10)
-    expect(new Set(texts).size).toBe(8)
+    expect(new Set(texts).size).toBe(9)
   })
 
   it("gives the learn names of a Start one plain text that says the item cannot be timed that way", () => {

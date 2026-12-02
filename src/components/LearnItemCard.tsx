@@ -282,6 +282,18 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
     setTouched(true)
     setBriefOpen((on) => !on)
   }
+  // UNDO A START (Packet C1c, CONNECTIONS.md C88): once the database has accepted it, the item is as if it had not been started, so the card forgets that the answer was opened (the check is shown again,
+  // and a new Start needs its own look at the answer before End). A refused undo (time is logged) changes nothing here: the item is still started.
+  const forgetOnUndoStart =
+    (send: (action: ButtonAction) => Promise<LearnWriteResult>) =>
+    async (action: ButtonAction): Promise<LearnWriteResult> => {
+      const result = await send(action)
+      if (action === "undo-start" && result.ok) {
+        seenRef.current = false
+        setRevealed(false)
+      }
+      return result
+    }
   return (
     <div className="ab-learn-page ab-learn-cardpage" data-card={card.id} data-enter={enter}>
       <div className="ab-learn-cardbar" style={place(0)}>
@@ -516,7 +528,7 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
               mode={learn.mode}
               firstPassSeconds={learn.firstPassSeconds}
               getEndGate={getEndGate}
-              onAction={watchWrite(learn.onAction)}
+              onAction={forgetOnUndoStart(watchWrite(learn.onAction))}
               wellRef={wellRef}
               disabled={!learn.ready}
             />

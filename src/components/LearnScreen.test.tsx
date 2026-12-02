@@ -34,7 +34,7 @@ import { LEARN_INDEX, type LearnFacts, type LearnSessionUse } from "@/lib/learnR
 import { HOME_SCENE_COLOUR } from "@/lib/learnScenes"
 import { hubTiles, tierClosedMessage } from "@/lib/learnView"
 import type { GuideAddress } from "@/lib/screens"
-import { HOLD_MS } from "@/lib/learnStart"
+import { HOLD_MS, TAP_SETTLE_MS, UNDO_TAPS } from "@/lib/learnStart"
 import type { LearnControls } from "@/lib/useLearnState"
 import type { LearnTimeUse } from "@/lib/useLearnTimeUse"
 import LearnScreen, { type LearnScreenProps } from "./LearnScreen"
@@ -1018,7 +1018,12 @@ describe("LearnScreen: the shape of the page", () => {
 // the three actions are the three writes (Start with the region of the item), and the server clock is the one of learn.
 describe("LearnScreen: the item card with Start, End and Undo", () => {
   const NOW = 1_000_000_000_000
-  type FakeLearn = LearnControls & { start: Mock<LearnControls["start"]>; done: Mock<LearnControls["done"]>; undo: Mock<LearnControls["undo"]> }
+  type FakeLearn = LearnControls & {
+    start: Mock<LearnControls["start"]>
+    done: Mock<LearnControls["done"]>
+    undo: Mock<LearnControls["undo"]>
+    undoStart: Mock<LearnControls["undoStart"]>
+  }
 
   function row(id: string, over: Partial<LearnItemRow> = {}): LearnItemRow {
     const entry = LEARN_INDEX.items.get(id)
@@ -1038,6 +1043,7 @@ describe("LearnScreen: the item card with Start, End and Undo", () => {
       start: vi.fn(ok),
       done: vi.fn(ok),
       undo: vi.fn(ok),
+      undoStart: vi.fn(ok),
       reload: vi.fn(async () => {}),
       ...over,
     } as FakeLearn
@@ -1051,6 +1057,16 @@ describe("LearnScreen: the item card with Start, End and Undo", () => {
       button.dispatchEvent(pointer("pointerdown"))
       await vi.advanceTimersByTimeAsync(HOLD_MS + 200)
       button.dispatchEvent(pointer("pointerup"))
+    })
+  }
+
+  async function tapOnce(): Promise<void> {
+    const button = q(".ab-learn-sbbtn")
+    await act(async () => {
+      button.dispatchEvent(pointer("pointerdown"))
+      await vi.advanceTimersByTimeAsync(40)
+      button.dispatchEvent(pointer("pointerup"))
+      await vi.advanceTimersByTimeAsync(100)
     })
   }
 
@@ -1120,6 +1136,37 @@ describe("LearnScreen: the item card with Start, End and Undo", () => {
     expect(q(".ab-learn-sbmain").textContent).toBe("Finished")
     await hold()
     expect(learn.undo.mock.calls).toEqual([["PY-1"]])
+  })
+
+  it("Undo a Start (six taps on a started item, while End is still locked) is learn.undoStart with the item, and no other write (Packet C1c)", async () => {
+    const learn = learnOf([row("PY-1", { startedAtMs: NOW - 60_000 })])
+    show(subject("python", "PY-1"), { learn })
+    expect(q(".ab-learn-sbmain").textContent).toBe("Started")
+    expect(q(".ab-learn-sbhint").textContent).toBe("Hold to end\nTap 6 times to undo start")
+    for (let i = 0; i < UNDO_TAPS; i++) await tapOnce()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SETTLE_MS + 20)
+    })
+    expect(learn.undoStart.mock.calls).toEqual([["PY-1"]])
+    expect(learn.undo).not.toHaveBeenCalled()
+    expect(learn.done).not.toHaveBeenCalled()
+    expect(learn.start).not.toHaveBeenCalled()
+  })
+
+  it("three taps on a started item write nothing, and a hold on a finished item is still Undo Done, not Undo Start", async () => {
+    const started = learnOf([row("PY-1", { startedAtMs: NOW - 60_000 })])
+    show(subject("python", "PY-1"), { learn: started })
+    for (let i = 0; i < 3; i++) await tapOnce()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAP_SETTLE_MS + 700)
+    })
+    expect(started.undoStart).not.toHaveBeenCalled()
+    expect(started.start).not.toHaveBeenCalled()
+    const finished = learnOf([row("PY-1", { startedAtMs: NOW - 3_600_000, doneAtMs: NOW - 1000, doneDay: "2026-11-02" })])
+    show(subject("python", "PY-1"), { learn: finished })
+    await hold()
+    expect(finished.undo.mock.calls).toEqual([["PY-1"]])
+    expect(finished.undoStart).not.toHaveBeenCalled()
   })
 
   it("shows an item with an unmet HARD need as Locked, and sends nothing for it", async () => {

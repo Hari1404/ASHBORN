@@ -9,6 +9,7 @@ import {
   timerResume,
   timerStart,
   timerState,
+  timerSwitchSide,
   timerTagAdd,
   timerTagArchive,
   timerTagList,
@@ -31,6 +32,7 @@ import {
   milestoneDone,
   milestoneOnTime,
   milestoneWaiting,
+  type RowSide,
   type TimerRow,
 } from "@/lib/timerMaths"
 
@@ -52,7 +54,8 @@ export const POLL_OFFLINE_MS = 3000
 export const TIME_BASE_JITTER_MS = 1500
 
 // The errors that mean "the state on the server is not what this screen showed": the screen reads the state again and shows what is true.
-const CONFLICTS: readonly TimerErrorKind[] = ["ALREADY_RUNNING", "NOT_RUNNING", "NOT_PAUSED", "DAY_ENDED"]
+// Packet C2: a switch that finds the session paused, ended, without a learn label or already on that source (another device was first) reads the state again too.
+const CONFLICTS: readonly TimerErrorKind[] = ["ALREADY_RUNNING", "NOT_RUNNING", "NOT_PAUSED", "DAY_ENDED", "SWITCH_NO_LEARN", "SWITCH_SAME_SIDE"]
 
 export type TimeBase = { serverMs: number; localMs: number }
 
@@ -69,7 +72,7 @@ export type TimerStatus = "idle" | "running" | "paused"
 export type EndNotice = { saved: boolean; capped: boolean; seconds: number | null }
 
 type Reading = { row: TimerRow | null; time: TimeBase; savedSeconds: number; day: string }
-type Action = "start" | "pause" | "resume" | "end" | "stop" | "goback"
+type Action = "start" | "pause" | "resume" | "end" | "stop" | "goback" | "switch"
 
 // The stop alert as the hook keeps it. startedAt and pausedAt name the one pause the alert was opened for (see alertMatches).
 type AlertState = { line: string; seconds: number; canGoBack: boolean; startedAt: string; pausedAt: string }
@@ -90,6 +93,7 @@ export type ComebackView = { line: string }
 export type TimerOptions = { drawn?: () => MilestoneVisuals }
 
 const NOTHING_DRAWN: MilestoneVisuals = { ball: false }
+const NO_SIDES: readonly RowSide[] = []
 
 // The milestone message as the hook keeps it: the line (its [effect:words] marks still in it), how many minutes late it is when that is 5 or more (null for no tag), and the one session it belongs to (started_at).
 type MilestoneState = { line: string; earlier: number | null; startedAt: string }
@@ -118,6 +122,9 @@ export type TimerView = {
   // Packet C1: the learn pick made before Start (null for none) and the learn label of the running session (null for none). A session has one label: choosing a learn pick clears the tag pick and the other way round.
   learnPick: LearnLabel | null
   runningLearn: LearnLabel | null
+  // Packet C2, CONNECTIONS.md C89: the changes of source of the running session (empty for none) and the call that changes it. A change is only sent while the session runs (not paused); the database says the same.
+  runningSides: readonly RowSide[]
+  switchSide: (via: string) => void
   start: () => void
   pause: () => void
   resume: () => void
@@ -159,6 +166,8 @@ export function problemText(kind: TimerErrorKind): string {
       return "You have the most tags allowed. Remove one to add another."
     case "TAG_NOT_FOUND":
       return "That tag is not there any more. Close the list and open it again."
+    case "SWITCH_LIMIT":
+      return "This session has changed source 100 times. End it to start a new one."
     case "LEARN_WITH_TAG":
     case "LEARN_BAD_LABEL":
     case "LEARN_NOT_STARTED":
@@ -444,7 +453,7 @@ export function useTimer(options: TimerOptions = {}): TimerView {
   }, [adopt, fail, showLink])
 
   const act = useCallback(
-    async (kind: Action) => {
+    async (kind: Action, via: string | null = null) => {
       if (busyRef.current || linkRef.current !== "online") return
       busyRef.current = true
       setBusy(true)
@@ -496,6 +505,14 @@ export function useTimer(options: TimerOptions = {}): TimerView {
           }
           pendingRef.current = { seconds: open.seconds, startedAt: open.startedAt, pausedAt: open.pausedAt }
           showAlert(null)
+        } else if (kind === "switch") {
+          // Packet C2: only while the session runs and has a source to leave; the database checks the same. The answer is the running row with the new entry of the log.
+          const row = before?.row ?? null
+          if (via === null || row === null || row.status !== "running") return
+          const reply = await timerSwitchSide(via)
+          if (!aliveRef.current) return
+          const time = { serverMs: reply.serverNowMs, localMs: (sentAt + Date.now()) / 2 }
+          adopt({ row: reply.row, time, savedSeconds: before?.savedSeconds ?? 0, day: before?.day ?? "" })
         } else {
           // Read before adopt: adopting the running row forgets the pending comeback.
           const pending = kind === "resume" && pendingMatches(pendingRef.current, before?.row ?? null) ? pendingRef.current : null
@@ -673,6 +690,8 @@ export function useTimer(options: TimerOptions = {}): TimerView {
     runningTag: row === null ? null : (row.tag?.name ?? null),
     learnPick,
     runningLearn: row?.learn ?? null,
+    runningSides: row?.sides ?? NO_SIDES,
+    switchSide: (to: string) => void act("switch", to),
     start: () => void act("start"),
     pause: () => void act("pause"),
     resume: () => void act("resume"),

@@ -3,6 +3,7 @@
 -- Judgements (locked, open, late, red, green, minutes, windows) are NEVER saved: the app works them out from the facts, the content and the pace (DECISIONS_LEARN.md 12b).
 -- The database does not know the content or the ORDER (Q21): the app enforces the order and the needs. The database checks shapes, ownership and a few rules that must never break:
 --   * a gate pass is final: no function undoes it and a trigger refuses any change of it (Hari, 29 Nov 2026);
+--   * a Start can be undone (learn_undo_start, Packet C1c) only while NO time is logged on the item: it is the one place where a learn row is deleted;
 --   * Done of an item cannot be undone after its gate was passed, nor after the gate was set aside or any work was logged on the gate;
 --   * a timer session can carry a learn label only if its item or gate is in the right state (learn_check_label): 'first' needs a started item that is not done
 --     (a started region whose gate is not passed, for a gate); 'review' and 'redo' need a done item (a passed gate). A source-only session (a source, no item) is always fine.
@@ -10,7 +11,7 @@
 -- Ids are frozen (Q22): item ids like PY-13 (shape only: the content is in the app), and the 36 gates below (add-only: a later version of this file may ADD rows, never change or remove one).
 -- Every write goes through a function below and answers the whole state (learn_state). The app never writes a table itself.
 -- Errors are raised by name (the name is the whole message): LEARN_BAD_ITEM, LEARN_BAD_GATE, LEARN_BAD_REGION, LEARN_BAD_TZ, LEARN_BAD_LABEL, LEARN_NOT_STARTED, LEARN_ALREADY_DONE,
---   LEARN_NOT_FINISHED, LEARN_GATE_PASSED, LEARN_GATE_STARTED, LEARN_SESSION_NOT_FOUND.
+--   LEARN_NOT_FINISHED, LEARN_GATE_PASSED, LEARN_GATE_STARTED, LEARN_SESSION_NOT_FOUND, and since Packet C1c LEARN_HAS_TIME.
 
 -- 1. The gates: the frozen map between a gate TAG (what a session stores: 'gate:PYG-4') and the REGION KEY (what the region row is keyed by: 'python/D').
 --    Made from gate_ids.json of the Track 1 planner (checked against FROZEN_GATE_TAGS and FROZEN_REGION_KEYS in src/data/learn/frozenIds.ts). Everyone signed in may read it; nobody can write it from the app.
@@ -60,7 +61,7 @@ insert into public.learn_gates (gate_tag, region_key) values
   ('PBG-4', 'prob/D')
 on conflict (gate_tag) do nothing;
 
--- 2. The items a person started (one row per item; the first Start stands; Done sets done_at, undo clears it, no row is ever deleted by the app).
+-- 2. The items a person started (one row per item; the first Start stands; Done sets done_at, undo clears it; the ONE exception is learn_undo_start (Packet C1c, section 9b), which takes a mistaken Start back and deletes the row, only while no time is logged on the item).
 --    region_key is sent by the app at Start (the database does not know the content); it must be one of the 36 regions above.
 create table if not exists public.learn_item_state (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -340,6 +341,49 @@ begin
 end;
 $$;
 
+-- 9b. learn_undo_start(p_item): undo a Start that was a mistake (Packet C1c; DECISIONS_LEARN.md, "Undo a Start"). The item goes back to not started. This is the ONE place where a learn row is deleted.
+--     Allowed only while NO time is logged on the item: no saved session and no running session carries the label item:<id> (LEARN_HAS_TIME otherwise), so a time total never points at an item that was not started.
+--     A done item: LEARN_ALREADY_DONE (undo Done first). An item that is not started: nothing to undo, no error, nothing changes.
+--     The region goes back to not started too, but only when this was the only started item of the region and its gate was never touched (not passed, not set aside, and no saved or running session with the label of the gate);
+--     otherwise the region row stays, so a gate pass (final) and the lateness of a region that has work are never touched. Answers the whole state, like the other writes.
+create or replace function public.learn_undo_start(p_item text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_region text;
+  v_done timestamptz;
+  v_tag text;
+begin
+  if p_item is null or p_item !~ '^[A-Z]{2}-[0-9]{1,3}$' then
+    raise exception 'LEARN_BAD_ITEM';
+  end if;
+  select i.region_key, i.done_at into v_region, v_done
+    from public.learn_item_state i where i.user_id = auth.uid() and i.item_id = p_item for update;
+  if v_region is null then
+    return public.learn_state_json(auth.uid());
+  end if;
+  if v_done is not null then
+    raise exception 'LEARN_ALREADY_DONE';
+  end if;
+  if exists (select 1 from public.timer_sessions s where s.user_id = auth.uid() and s.learn_what = 'item:' || p_item)
+     or exists (select 1 from public.timer_running t where t.user_id = auth.uid() and t.learn_what = 'item:' || p_item) then
+    raise exception 'LEARN_HAS_TIME';
+  end if;
+  delete from public.learn_item_state where user_id = auth.uid() and item_id = p_item;
+  select g.gate_tag into v_tag from public.learn_gates g where g.region_key = v_region;
+  if not exists (select 1 from public.learn_item_state i where i.user_id = auth.uid() and i.region_key = v_region)
+     and not exists (select 1 from public.timer_sessions s where s.user_id = auth.uid() and s.learn_what = 'gate:' || v_tag)
+     and not exists (select 1 from public.timer_running t where t.user_id = auth.uid() and t.learn_what = 'gate:' || v_tag) then
+    delete from public.learn_region_state r
+      where r.user_id = auth.uid() and r.region_key = v_region and r.gate_passed_at is null and r.gate_set_aside_at is null;
+  end if;
+  return public.learn_state_json(auth.uid());
+end;
+$$;
+
 -- 10. learn_gate_pass(p_gate, p_tz): pass a gate (the person's own tap, no score). Needs the gate to be started (its region row exists). FINAL: the first pass stands,
 --     there is no function that undoes it. A set-aside date is cleared by the pass.
 create or replace function public.learn_gate_pass(p_gate text, p_tz text)
@@ -426,6 +470,7 @@ $$;
 --     * Own sessions only (LEARN_SESSION_NOT_FOUND). Shapes as in the checks of timer_sessions (LEARN_BAD_LABEL); an item needs a kind, no item means no kind.
 --     * A learn label replaces the timer tag of that session (one label per session); clearing the learn label leaves the tag alone.
 --     * learn_finished is kept only for kind 'redo' (otherwise it becomes NULL).
+--     * Since Packet C2: when the source (via) changes, the switch log of the session (sides) is emptied, because the whole session now belongs to the new source. The same source keeps the log.
 --     * The day of the session must fit the kind: 'first' = on or after the day the item (region) was started and not after the day it was done (passed):
 --       LEARN_NOT_STARTED, LEARN_ALREADY_DONE, LEARN_GATE_PASSED; 'review' and 'redo' = on or after the day it was done (passed): LEARN_NOT_FINISHED.
 --     Answers {id, what, via, kind, finished}.
@@ -480,7 +525,8 @@ begin
   v_finished := case when p_kind = 'redo' then p_finished else null end;
   update public.timer_sessions
     set learn_what = p_what, learn_via = p_via, learn_kind = p_kind, learn_finished = v_finished,
-        tag_id = case when p_what is not null or p_via is not null then null else tag_id end
+        tag_id = case when p_what is not null or p_via is not null then null else tag_id end,
+        sides = case when p_via is distinct from s.learn_via and s.sides is not null then '[]'::jsonb else s.sides end
     where id = p_session and user_id = auth.uid();
   return jsonb_build_object('id', p_session, 'what', p_what, 'via', p_via, 'kind', p_kind, 'finished', v_finished);
 end;
@@ -489,6 +535,8 @@ $$;
 -- 14. learn_time_use(): read-only. The saved learn sessions of the person added up per (what, via, kind): first pass, review and redo stay apart,
 --     a source-only session is a row with what = null. Every row: {what, via, kind, seconds, sessions, first_day, last_day, finished_runs, best_finished_seconds, last_finished_seconds}.
 --     The last three are for kind 'redo' only (a run counts when the person ended it as Finished); they are null otherwise. Worked out each time, nothing is saved.
+--     Since Packet C2 a session that changed its source while it ran (timer_sessions.sides) is split: each stretch between two marks counts for the source it was on, so the seconds of the rows still add up
+--     to the seconds of the sessions. A session with no change gives exactly one stretch, as before. The whole run of a redo (best and last finished seconds, finished runs) counts for the source it STARTED with.
 create or replace function public.learn_time_use()
 returns jsonb
 language sql
@@ -505,24 +553,36 @@ as $$
       'last_finished_seconds', t.last_finished_seconds
     ) order by t.what nulls first, t.via nulls first, t.kind nulls first), '[]'::jsonb)
   from (
-    select s.learn_what as what, s.learn_via as via, s.learn_kind as kind,
-           sum(s.active_seconds)::bigint as seconds,
-           count(*)::bigint as sessions,
+    select s.learn_what as what, p.via as via, s.learn_kind as kind,
+           sum(p.seconds)::bigint as seconds,
+           count(distinct s.id)::bigint as sessions,
            min(s.day) as first_day, max(s.day) as last_day,
-           case when s.learn_kind = 'redo' then count(*) filter (where s.learn_finished)::bigint end as finished_runs,
-           case when s.learn_kind = 'redo' then min(s.active_seconds) filter (where s.learn_finished) end as best_finished_seconds,
-           case when s.learn_kind = 'redo' then (array_agg(s.active_seconds order by s.ended_at desc) filter (where s.learn_finished))[1] end as last_finished_seconds
+           case when s.learn_kind = 'redo' then count(*) filter (where s.learn_finished and p.first_piece)::bigint end as finished_runs,
+           case when s.learn_kind = 'redo' then min(s.active_seconds) filter (where s.learn_finished and p.first_piece) end as best_finished_seconds,
+           case when s.learn_kind = 'redo' then (array_agg(s.active_seconds order by s.ended_at desc) filter (where s.learn_finished and p.first_piece))[1] end as last_finished_seconds
     from public.timer_sessions s
-    where s.user_id = auth.uid() and (s.learn_what is not null or s.learn_via is not null)
-    group by s.learn_what, s.learn_via, s.learn_kind
+    cross join lateral (
+      select m.via,
+             greatest(0, least(coalesce(lead(m.secs) over (order by m.pos), s.active_seconds), s.active_seconds) - least(m.secs, s.active_seconds)) as seconds,
+             m.pos = 0 as first_piece
+      from (
+        select 0 as pos, s.learn_via as via, 0 as secs
+        union all
+        select e.pos::integer, e.entry ->> 'via', (e.entry ->> 'secs')::integer
+        from jsonb_array_elements(coalesce(s.sides, '[]'::jsonb)) with ordinality as e(entry, pos)
+      ) m
+    ) p
+    where s.user_id = auth.uid() and (s.learn_what is not null or s.learn_via is not null) and (p.seconds > 0 or p.first_piece)
+    group by s.learn_what, p.via, s.learn_kind
   ) t;
 $$;
 
--- 15. Who may call what: signed-in people call the nine functions; nobody else; the helpers only by the functions themselves.
+-- 15. Who may call what: signed-in people call the ten functions; nobody else; the helpers only by the functions themselves.
 revoke all on function public.learn_state() from public, anon;
 revoke all on function public.learn_start(text, text, text) from public, anon;
 revoke all on function public.learn_done(text, text) from public, anon;
 revoke all on function public.learn_undo_done(text) from public, anon;
+revoke all on function public.learn_undo_start(text) from public, anon;
 revoke all on function public.learn_gate_pass(text, text) from public, anon;
 revoke all on function public.learn_gate_set_aside(text, text) from public, anon;
 revoke all on function public.learn_gate_resume(text) from public, anon;
@@ -537,6 +597,7 @@ grant execute on function public.learn_state() to authenticated;
 grant execute on function public.learn_start(text, text, text) to authenticated;
 grant execute on function public.learn_done(text, text) to authenticated;
 grant execute on function public.learn_undo_done(text) to authenticated;
+grant execute on function public.learn_undo_start(text) to authenticated;
 grant execute on function public.learn_gate_pass(text, text) to authenticated;
 grant execute on function public.learn_gate_set_aside(text, text) to authenticated;
 grant execute on function public.learn_gate_resume(text) to authenticated;

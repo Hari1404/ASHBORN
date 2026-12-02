@@ -10,10 +10,10 @@ import TimerBall from "@/components/TimerBall"
 import { learnLabelLine } from "@/lib/learnLabel"
 import { LITE_LEVEL } from "@/lib/lite"
 import type { MilestoneVisuals } from "@/lib/milestoneLines"
-import { learnChoices } from "@/lib/timerLearn"
+import { learnChoices, runningSwitch, sideColour, sideWord, splitText } from "@/lib/timerLearn"
 import { useLearnState } from "@/lib/useLearnState"
 import { canDrawWebgl2 } from "@/lib/timerWarmup"
-import { formatClock, qualityOf } from "@/lib/timerMaths"
+import { currentSide, formatClock, qualityOf, sideSeconds } from "@/lib/timerMaths"
 import { useTimer, type EndNotice } from "@/lib/useTimer"
 import { useMemo, useState } from "react"
 import "../timer.css"
@@ -47,13 +47,34 @@ export default function TimerScreen() {
   const [mode, setMode] = useState<"tag" | "learn">("tag")
   const learn = useLearnState()
   const choices = useMemo(() => learnChoices(learn.facts), [learn.facts])
-  const runningLearnLine = timer.runningLearn === null ? null : learnLabelLine(timer.runningLearn)
   const ready = timer.link === "online" && !timer.busy
+
+  // Packets C2 and C3 (CONNECTIONS.md C89 and C90): while a session runs on an item with a source of its own, the two sides can be switched. The side shown is the one the person just tapped until the database has answered (then the answer decides).
+  const [tapped, setTapped] = useState<string | null>(null)
+  const [nudge, setNudge] = useState(0)
+  // The tapped side is forgotten the moment the call is over (adjusted while drawing, not in an effect: the screen never draws the old tap once more).
+  const [wasBusy, setWasBusy] = useState(timer.busy)
+  if (wasBusy !== timer.busy) {
+    setWasBusy(timer.busy)
+    if (!timer.busy) setTapped(null)
+  }
+  const running = timer.status !== "idle"
+  const sw = running ? runningSwitch(timer.runningLearn) : null
+  const startVia = timer.runningLearn?.via ?? null
+  const sideNow = sw === null ? null : ((timer.busy ? tapped : null) ?? currentSide(startVia, timer.runningSides))
+  const split = sw === null ? null : sideSeconds(startVia, timer.runningSides, timer.seconds)
+  const splitLine = split === null ? "" : splitText(split)
+  const lineColour = sw === null || sideNow === null ? undefined : sideColour(sideNow, sw.colour)
+  // The line under the clock names the source the session is on NOW (not the one it started with).
+  const runningLearnLine =
+    timer.runningLearn === null ? null : learnLabelLine(sideNow === null ? timer.runningLearn : { ...timer.runningLearn, via: sideNow })
 
   let note = ""
   if (timer.link === "offline") note = "No connection. Waiting to reconnect."
   else if (timer.link === "problem") note = timer.problem
   else if (timer.notice !== null) note = noticeText(timer.notice)
+  // The stop alert also says the time of each source (Packet C2, CONNECTIONS.md C89). Only the alert says it: the line behind it (inert) stays as it is, so the words are not there twice.
+  const alertNote = note !== "" ? note : splitLine
 
   return (
     <main className="ab-timer" data-state={timer.status} data-link={timer.link}>
@@ -71,7 +92,7 @@ export default function TimerScreen() {
           </p>
           <p className="ab-timer-small">{formatClock(timer.dayTotal)}</p>
           {runningLearnLine !== null ? (
-            <p className="ab-tag-line" role="note" aria-label={"Learning: " + runningLearnLine}>
+            <p className="ab-tag-line" role="note" aria-label={"Learning: " + runningLearnLine} style={lineColour === undefined ? undefined : { color: lineColour }}>
               {runningLearnLine}
             </p>
           ) : null}
@@ -91,7 +112,7 @@ export default function TimerScreen() {
             Try again
           </button>
         ) : null}
-        <div className="ab-timer-actions">
+        <div className="ab-timer-actions" data-run={sw !== null ? "true" : undefined}>
           {timer.link === "loading" ? <div className="ab-tag-wait" aria-hidden="true" /> : null}
           {timer.link !== "loading" && timer.status === "idle" ? (
             <GooeyNav
@@ -123,6 +144,40 @@ export default function TimerScreen() {
             </button>
           ) : (
             <>
+              {sw !== null && sideNow !== null ? (
+                <div
+                  className="ab-learn-run"
+                  data-paused={timer.status === "paused" ? "true" : undefined}
+                  data-nudge={nudge === 0 ? "0" : nudge % 2 === 1 ? "1" : "2"}
+                  onClickCapture={(event) => {
+                    // A paused session cannot switch (the database refuses it too): the tap is stopped here and the switch shakes once.
+                    if (timer.status !== "paused") return
+                    event.stopPropagation()
+                    event.preventDefault()
+                    setNudge((n) => n + 1)
+                  }}
+                >
+                  <GooeyNav
+                    className="ab-learn-run-nav"
+                    ariaLabel="Learning from"
+                    size="md"
+                    flat={LITE_LEVEL > 0}
+                    disabled={!ready && timer.status !== "paused"}
+                    items={sw.sides.map((path) => ({ label: sideWord(path) }))}
+                    activeIndex={Math.max(0, sw.sides.indexOf(sideNow))}
+                    color={sideColour(sideNow, sw.colour)}
+                    colors={sw.sides.map((path) => sideColour(path, sw.colour))}
+                    animationTime={560}
+                    particleCount={12}
+                    onChange={(index) => {
+                      const to = sw.sides[index]
+                      if (!ready || to === undefined || to === sideNow || timer.status !== "running") return
+                      setTapped(to)
+                      timer.switchSide(to)
+                    }}
+                  />
+                </div>
+              ) : null}
               <button
                 className="ab-timer-pill"
                 type="button"
@@ -148,6 +203,16 @@ export default function TimerScreen() {
             </>
           )}
         </div>
+        {sw !== null && split !== null ? (
+          <div className="ab-learn-split" data-paused={timer.status === "paused" ? "true" : undefined}>
+            <div className="ab-learn-bar" aria-hidden="true">
+              {sw.sides.map((path) => (
+                <i key={path} style={{ flexGrow: Math.max(split[path] ?? 0, 1), background: sideColour(path, sw.colour) }} />
+              ))}
+            </div>
+            <p>{timer.status === "paused" ? "Resume to switch \u00b7 " + splitLine : splitLine}</p>
+          </div>
+        ) : null}
       </div>
       {timer.comeback === null ? null : <Comeback line={timer.comeback.line} onGone={timer.clearComeback} />}
       {timer.milestone === null ? null : (
@@ -158,7 +223,7 @@ export default function TimerScreen() {
           line={timer.stopAlert.line}
           canGoBack={timer.stopAlert.canGoBack}
           disabled={!ready}
-          note={note}
+          note={alertNote}
           onDone={timer.end}
           onGoBack={timer.goBack}
         />

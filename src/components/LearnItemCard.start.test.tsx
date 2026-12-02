@@ -14,7 +14,7 @@ vi.mock("@/lib/learnMotion", () => ({ prefersReducedMotion: () => motion.reduced
 import { TIER1_SUBJECTS } from "@/data/learn/tier1"
 import { itemCard, timeLine, type ItemCard } from "@/lib/learnCard"
 import { LEARN_INDEX, NO_FACTS } from "@/lib/learnRules"
-import { ANSWER_WAIT_MS, HOLD_MS, type ButtonAction } from "@/lib/learnStart"
+import { ANSWER_WAIT_MS, HOLD_MS, TAP_SETTLE_MS, UNDO_TAPS, type ButtonAction } from "@/lib/learnStart"
 import type { LearnWriteResult } from "@/lib/useLearnState"
 import LearnItemCard, { type CardLearn } from "./LearnItemCard"
 
@@ -68,6 +68,20 @@ async function holdStart(): Promise<void> {
     button.dispatchEvent(pointer("pointerdown"))
     await vi.advanceTimersByTimeAsync(HOLD_MS + 200)
     button.dispatchEvent(pointer("pointerup"))
+  })
+}
+async function sixTaps(): Promise<void> {
+  const button = q(".ab-learn-sbbtn")
+  for (let i = 0; i < UNDO_TAPS; i++) {
+    await act(async () => {
+      button.dispatchEvent(pointer("pointerdown"))
+      await vi.advanceTimersByTimeAsync(40)
+      button.dispatchEvent(pointer("pointerup"))
+      await vi.advanceTimersByTimeAsync(100)
+    })
+  }
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(TAP_SETTLE_MS + 20)
   })
 }
 function click(el: Element): void {
@@ -283,6 +297,67 @@ describe("LearnItemCard with Start: End needs the answer opened once", () => {
     clock.now = START_MS + 200_000 // the clock moved, the card has not drawn it yet
     await holdStart()
     expect(hint()).toBe("Answer opens in 1:40")
+  })
+})
+
+describe("LearnItemCard with Start: Undo a Start (Packet C1c)", () => {
+  const LONG_AGO = START_MS - 3_600_000
+  const actionsOf = (learn: ReturnType<typeof learnOf>): string[] => learn.onAction.mock.calls.map((c) => c[0])
+
+  it("sends undo-start after six taps on a started item (even while the answer is still locked)", async () => {
+    const learn = learnOf({ mode: "started", startedAtMs: START_MS, serverNowMs: () => START_MS + 60_000 })
+    show(cardOf("PY-1"), learn)
+    await sixTaps()
+    expect(actionsOf(learn)).toEqual(["undo-start"])
+  })
+
+  it("forgets that the answer was opened: a new Start needs the answer looked at again before End", async () => {
+    const first = learnOf({ mode: "started", startedAtMs: LONG_AGO })
+    show(cardOf("PY-1"), first)
+    click(reveal()) // the answer opens
+    click(reveal()) // and closes again: it was seen once, so End would be allowed now
+    await sixTaps()
+    expect(actionsOf(first)).toEqual(["undo-start"])
+    show(cardOf("PY-1"), learnOf({ mode: "idle" })) // the database has taken the Start back
+    const second = learnOf({ mode: "started", startedAtMs: LONG_AGO }) // and a new Start was made (its wait is long over)
+    show(cardOf("PY-1"), second)
+    await holdStart()
+    expect(second.onAction).not.toHaveBeenCalled()
+    expect(hint()).toBe("Reveal the answer first")
+  })
+
+  it("closes an answer that was showing when the Start was taken back: the unstarted item says Start first", async () => {
+    const learn = learnOf({ mode: "started", startedAtMs: LONG_AGO })
+    show(cardOf("PY-1"), learn)
+    click(reveal())
+    expect(reveal().textContent).toBe("Back to the check")
+    await sixTaps()
+    show(cardOf("PY-1"), learnOf({ mode: "idle" }))
+    expect(reveal().textContent).toBe("Start first to unlock the answer")
+    expect(reveal().disabled).toBe(true)
+  })
+
+  it("a refused undo changes nothing on the card: the answer stays seen and End is still allowed", async () => {
+    const learn = learnOf({ mode: "started", startedAtMs: LONG_AGO })
+    learn.onAction.mockResolvedValueOnce({ ok: false, kind: "LEARN_HAS_TIME", text: "Time is logged on this item, so the start can't be undone." })
+    show(cardOf("PY-1"), learn)
+    click(reveal())
+    click(reveal())
+    await sixTaps()
+    expect(hint()).toBe("Time is logged on this item, so the start can't be undone.")
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100)
+    })
+    await holdStart()
+    expect(actionsOf(learn)).toEqual(["undo-start", "end"])
+  })
+
+  it("an End still opens the answer lock the same way as before (six taps are not needed, the hold is End)", async () => {
+    const learn = learnOf({ mode: "started", startedAtMs: LONG_AGO })
+    show(cardOf("PY-1"), learn)
+    click(reveal())
+    await holdStart()
+    expect(actionsOf(learn)).toEqual(["end"])
   })
 })
 

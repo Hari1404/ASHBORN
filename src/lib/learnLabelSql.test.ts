@@ -27,11 +27,11 @@ describe("the shapes of a label: every copy in the SQL files is the same as the 
     expect([...learnSql.matchAll(/'\^\(item:/g)]).toHaveLength(2)
   })
 
-  it("the source path (3 copies in timer_schema.sql, 1 in learn_schema.sql) and its length", () => {
+  it("the source path (4 copies in timer_schema.sql: both tables, timer_start and, since Packet C2, timer_switch_side; 1 in learn_schema.sql) and its length", () => {
     const path = `~ '${whole(SOURCE_PATH_SHAPE)}'`
-    expect(copies(timerSql, path)).toBe(3)
+    expect(copies(timerSql, path)).toBe(4)
     expect(copies(learnSql, path)).toBe(1)
-    expect([...timerSql.matchAll(/~ '\^\[a-z0-9\]/g)]).toHaveLength(3)
+    expect([...timerSql.matchAll(/~ '\^\[a-z0-9\]/g)]).toHaveLength(4)
     expect([...learnSql.matchAll(/~ '\^\[a-z0-9\]/g)]).toHaveLength(1)
     expect(timerSql).toContain(`char_length(learn_via) <= ${SOURCE_PATH_MAX_LENGTH}`)
   })

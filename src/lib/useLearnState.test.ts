@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The real learnApi is replaced by a fake database, so no test ever calls the network. The reader and the facts are the real ones:
 // the fake answers with the JSON the database sends (learn_state_json), so the whole path from the answer to the screen is tested.
-const api = vi.hoisted(() => ({ learnState: vi.fn(), learnStart: vi.fn(), learnDone: vi.fn(), learnUndoDone: vi.fn() }))
+const api = vi.hoisted(() => ({ learnState: vi.fn(), learnStart: vi.fn(), learnDone: vi.fn(), learnUndoDone: vi.fn(), learnUndoStart: vi.fn() }))
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
 vi.mock("@/lib/learnApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/learnApi")>()
@@ -178,6 +178,75 @@ describe("writing: the database answers, then the screen changes", () => {
     expect(latest.facts.items["PY-13"]?.doneDay).toBeNull()
   })
 
+  it("Undo Start takes the item back to not started: the facts of the answer replace the old ones (Packet C1c)", async () => {
+    api.learnState.mockResolvedValue(answer([item()]))
+    await mount()
+    expect(latest.facts.items["PY-13"]).toEqual({ startedDay: "2026-11-30", doneDay: null })
+    api.learnUndoStart.mockResolvedValue(answer([]))
+    let result: unknown
+    await act(async () => {
+      result = await latest.undoStart("PY-13")
+    })
+    expect(api.learnUndoStart).toHaveBeenCalledWith("PY-13")
+    expect(result).toEqual({ ok: true })
+    expect(latest.facts.items["PY-13"]).toBeUndefined()
+    expect(latest.busy).toBe(false)
+    expect(latest.problem).toBeNull()
+  })
+
+  it("a refused Undo Start (time is logged) says why in plain words, keeps the item started, and does not read again", async () => {
+    api.learnState.mockResolvedValue(answer([item()]))
+    await mount()
+    api.learnUndoStart.mockRejectedValue(new TimerError("LEARN_HAS_TIME", "x"))
+    let result: unknown
+    await act(async () => {
+      result = await latest.undoStart("PY-13")
+    })
+    expect(result).toEqual({ ok: false, kind: "LEARN_HAS_TIME", text: learnProblemText("LEARN_HAS_TIME") })
+    expect(learnProblemText("LEARN_HAS_TIME")).toBe("Time is logged on this item, so the start can't be undone.")
+    expect(latest.facts.items["PY-13"]).toBeDefined()
+    expect(api.learnState).toHaveBeenCalledTimes(1)
+  })
+
+  it("an Undo Start that finds the item done (done on another device) shows the true state: a read follows", async () => {
+    api.learnState.mockResolvedValueOnce(answer([item()]))
+    await mount()
+    api.learnUndoStart.mockRejectedValue(new TimerError("LEARN_ALREADY_DONE", "x"))
+    api.learnState.mockResolvedValue(answer([item({ done_at: "2026-11-30T09:30:00+00:00", done_day: "2026-11-30" })]))
+    let result: unknown
+    await act(async () => {
+      result = await latest.undoStart("PY-13")
+    })
+    await settle()
+    expect(result).toEqual({ ok: false, kind: "LEARN_ALREADY_DONE", text: learnProblemText("LEARN_ALREADY_DONE") })
+    expect(api.learnState).toHaveBeenCalledTimes(2)
+    expect(latest.facts.items["PY-13"]?.doneDay).toBe("2026-11-30")
+  })
+
+  it("an Undo Start waits like any other write: nothing changes until the answer, and a second write is BUSY", async () => {
+    api.learnState.mockResolvedValue(answer([item()]))
+    await mount()
+    let release: (value: unknown) => void = () => {}
+    api.learnUndoStart.mockReturnValue(new Promise((resolve) => (release = resolve)))
+    let first: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      first = latest.undoStart("PY-13")
+    })
+    expect(latest.busy).toBe(true)
+    expect(latest.facts.items["PY-13"]).toBeDefined() // no optimistic change
+    let second: unknown
+    await act(async () => {
+      second = await latest.undoStart("PY-13")
+    })
+    expect(second).toEqual({ ok: false, kind: "BUSY", text: learnProblemText("BUSY") })
+    expect(api.learnUndoStart).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      release(answer([]))
+      await first
+    })
+    expect(latest.facts.items["PY-13"]).toBeUndefined()
+  })
+
   it("nothing changes on the screen until the database has answered, and only one write runs at a time", async () => {
     await mount()
     let release: (value: unknown) => void = () => {}
@@ -286,7 +355,7 @@ describe("writing: the database answers, then the screen changes", () => {
 
 describe("the words and the end", () => {
   it("every error has plain words, and no word is empty", () => {
-    for (const kind of ["BUSY", "NO_CONNECTION", "NOT_SIGNED_IN", "NOT_READY", "BAD_TIMEZONE", "BAD_REPLY", "UNKNOWN", "LEARN_NOT_STARTED", "LEARN_ALREADY_DONE", "LEARN_GATE_PASSED", "LEARN_GATE_STARTED", "LEARN_BAD_ITEM", "LEARN_BAD_REGION", "LEARN_BAD_GATE", "LEARN_BAD_TZ", "LEARN_SESSION_NOT_FOUND", "LEARN_BAD_LABEL", "LEARN_WITH_TAG", "LEARN_NOT_FINISHED"] as const) {
+    for (const kind of ["BUSY", "NO_CONNECTION", "NOT_SIGNED_IN", "NOT_READY", "BAD_TIMEZONE", "BAD_REPLY", "UNKNOWN", "LEARN_NOT_STARTED", "LEARN_ALREADY_DONE", "LEARN_HAS_TIME", "LEARN_GATE_PASSED", "LEARN_GATE_STARTED", "LEARN_BAD_ITEM", "LEARN_BAD_REGION", "LEARN_BAD_GATE", "LEARN_BAD_TZ", "LEARN_SESSION_NOT_FOUND", "LEARN_BAD_LABEL", "LEARN_WITH_TAG", "LEARN_NOT_FINISHED"] as const) {
       expect(learnProblemText(kind).length, kind).toBeGreaterThan(10)
     }
   })
