@@ -1,14 +1,30 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
-import { Bug, Crosshair, Eye, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
+import { Bug, Check, Crosshair, Eye, Flag, Lock, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
+import HoldButton from "@/components/HoldButton"
 import LearnStartButton from "@/components/LearnStartButton"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
 import type { AbilityKind } from "@/data/learn/tier1"
 import { SUBJECT_EFFECT } from "@/lib/learnEffects"
 import type { SourceSplit } from "@/lib/learnRules"
-import { CARD_NO_NEEDS, CARD_NO_VIA, COUNT_UP_MS, countUpValue, sourceBlend, timeLine, type CardBlock, type GateCard, type ItemCard } from "@/lib/learnCard"
+import {
+  CARD_NO_NEEDS,
+  CARD_NO_VIA,
+  COUNT_UP_MS,
+  GATE_LAST,
+  GATE_NO_NEEDS,
+  countUpValue,
+  gateButton,
+  sourceBlend,
+  timeLine,
+  type CardBlock,
+  type GateButtonMode,
+  type GateButtonStep,
+  type GateCard,
+  type ItemCard,
+} from "@/lib/learnCard"
 import { prefersReducedMotion } from "@/lib/learnMotion"
-import { ANSWER_WAIT_MS, answerLock, answerLockText, endGate, type AnswerLock, type ButtonAction, type ButtonMode, type EndGate } from "@/lib/learnStart"
+import { ANSWER_WAIT_MS, HOLD_MS, answerLock, answerLockText, endGate, type AnswerLock, type ButtonAction, type ButtonMode, type EndGate } from "@/lib/learnStart"
 import type { TextPart } from "@/lib/learnView"
 import { guideHash } from "@/lib/screens"
 import type { LearnWriteResult } from "@/lib/useLearnState"
@@ -544,12 +560,125 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
     </div>
   )
 }
-// THE GATE PAGE (Packet 12G1). A gate has its tile in the grid of its region and its own tag (PYG-1). Its page is EMPTY on purpose: it says which gate it is and nothing else, because what a gate page shows is planned later. It uses the same title tile as an item card (class ab-learn-ctitle), so the card opens and closes with the same move.
-export type LearnGatePageProps = { gate: GateCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter }
+// THE GATE PAGE (Packet 12G1 made it empty; Packet D fills it, DECISIONS_LEARN.md 19u). A gate has its tile in the grid of its region and its own tag (PYG-1). It uses the same title tile as an item card (class ab-learn-ctitle), so the card opens and closes with the same move.
+// Three tiles and a foot. The TITLE tile also holds what the task USES (chips: a plain word, or a link when the word is an item, as NumPy and pandas are; the words of a chip sit in ONE span, because a chip is a flex box and would drop the spaces round a piece of code). The TASK tile holds the task and the answer, hidden until it is opened (the same Reveal button as the check of an item, but never locked
+// by a wait: a gate has no clock). The NEXT tile says which region comes after the gate and what it needs from other subjects (chips that jump there). The foot holds the time line and the Pass button.
+// THE PASS BUTTON passes the gate with a hold of HOLD_MS. It is shut until the answer has been opened once in THIS view (the page is made new for every gate, so it starts shut), and while the items of the region are not done (it says why). A pass is final (19o): nothing here takes it back,
+// and there is no soft warning. It shows only what the database has said: after every write the HoldButton is made new, and "passed" comes only from the facts the Learn screen hands in (gate.status).
+// Without `learn` (null or not given) the page is read only: the Pass button is not drawn.
+export type GateLearn = {
+  ready: boolean // the first read of the database has worked; before that nothing can be passed
+  problem: string | null // the plain words of a read that failed, or null
+  onPass: () => Promise<LearnWriteResult> // the write (learn_gate_pass)
+}
 
-export function LearnGatePage({ gate, backRef, enter = "open" }: LearnGatePageProps) {
+export type LearnGatePageProps = { gate: GateCard; backRef: RefObject<HTMLAnchorElement | null>; enter?: CardEnter; learn?: GateLearn | null }
+
+const PASS_NOTE_MS = 5000
+const PASS_DIM = { bg: "color-mix(in srgb, var(--ab-learn-dim) 8%, transparent)", text: "var(--ab-learn-dim)", fill: "#5b6270", fillText: "#ffffff" }
+const PASS_LOOK: Record<GateButtonMode, { bg: string; text: string; fill: string; fillText: string }> = {
+  locked: PASS_DIM,
+  closed: PASS_DIM,
+  ready: { bg: "color-mix(in srgb, var(--ab-learn-s) 10%, transparent)", text: "var(--ab-learn-s)", fill: "#2f9e6b", fillText: "#ffffff" },
+  passed: { bg: "rgba(82, 217, 140, 0.12)", text: "#52d98c", fill: "#5b6270", fillText: "#ffffff" },
+}
+
+type PassNote = { kind: "error" | "busy"; text: string }
+
+function GatePassButton({ step, ready, onPass }: { step: GateButtonStep; ready: boolean; onPass: () => Promise<LearnWriteResult> }) {
+  const [nonce, setNonce] = useState(0)
+  const [note, setNote] = useState<PassNote | null>(null)
+  const [shake, setShake] = useState<"a" | "b" | null>(null)
+  const pending = useRef(false)
+  const mounted = useRef(true)
+  const timer = useRef(0)
+  // A HoldButton keeps the callbacks of the render in which the press began, so the hold reads what is true NOW from here.
+  const latest = useRef({ onPass, mode: step.mode })
+  useEffect(() => {
+    latest.current = { onPass, mode: step.mode }
+  })
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      window.clearTimeout(timer.current)
+    }
+  }, [])
+  const onHold = async (): Promise<void> => {
+    if (pending.current || latest.current.mode !== "ready") {
+      setNonce((n) => n + 1)
+      return
+    }
+    pending.current = true
+    window.clearTimeout(timer.current)
+    setNote({ kind: "busy", text: "Saving\u2026" })
+    let result: LearnWriteResult
+    try {
+      result = await latest.current.onPass()
+    } catch {
+      result = { ok: false, kind: "UNKNOWN", text: "Something went wrong. Try again." }
+    }
+    pending.current = false
+    if (!mounted.current) return
+    setNonce((n) => n + 1) // the HoldButton is made new: empty fill, the words of the mode the page hands in
+    if (result.ok) {
+      setNote(null)
+      return
+    }
+    setShake((s) => (s === "a" ? "b" : "a"))
+    setNote({ kind: "error", text: result.text })
+    timer.current = window.setTimeout(() => setNote(null), PASS_NOTE_MS)
+  }
+  const look = PASS_LOOK[step.mode]
+  const icon = step.mode === "locked" || step.mode === "closed" ? <Lock size={18} strokeWidth={2} aria-hidden="true" /> : step.mode === "passed" ? <Check size={18} strokeWidth={2.4} aria-hidden="true" /> : <Flag size={18} strokeWidth={2} aria-hidden="true" />
   return (
-    <div className="ab-learn-page ab-learn-cardpage" data-card={gate.id} data-enter={enter}>
+    <div className="ab-learn-sb" data-pass={step.mode} data-note={note?.kind} data-shake={shake ?? undefined}>
+      <span className="ab-learn-sbwell">
+        <HoldButton
+          key={`${step.mode}:${nonce}`}
+          className="ab-learn-sbbtn"
+          size="lg"
+          radius={999}
+          holdTime={HOLD_MS}
+          backgroundColor={look.bg}
+          textColor={look.text}
+          fillColor={look.fill}
+          fillTextColor={look.fillText}
+          doneLabel={"Saving\u2026"}
+          resetAfter={0}
+          disabled={!ready || step.mode !== "ready"}
+          onHold={() => void onHold()}
+        >
+          <span className="ab-learn-sbmain">
+            {icon}
+            {step.label}
+          </span>
+          <span className="ab-learn-sbfill">
+            Passing
+            <Flag size={18} strokeWidth={2} aria-hidden="true" />
+          </span>
+        </HoldButton>
+      </span>
+      <span className="ab-learn-sbline" aria-live="polite">
+        <span className="ab-learn-sbhint">{note === null ? step.line : note.text}</span>
+      </span>
+    </div>
+  )
+}
+
+export function LearnGatePage({ gate, backRef, enter = "open", learn = null }: LearnGatePageProps) {
+  const [revealed, setRevealed] = useState(false)
+  const [seen, setSeen] = useState(false) // the answer has been opened once in this view
+  const [touched, setTouched] = useState(false)
+  const toggleAnswer = (): void => {
+    setTouched(true)
+    if (!revealed) setSeen(true)
+    setRevealed((on) => !on)
+  }
+  const step = gateButton(gate.status, gate.reason, gate.passedDay, seen)
+  const lastGate = gate.next.href === null && gate.next.words === GATE_LAST
+  return (
+    <div className="ab-learn-page ab-learn-cardpage" data-card={gate.id} data-enter={enter} data-gate={gate.status}>
       <div className="ab-learn-cardbar" style={place(0)}>
         <a ref={backRef} className="ab-learn-back" href={guideHash(gate.subject)}>
           {`\u2190 ${gate.subjectName}`}
@@ -565,10 +694,103 @@ export function LearnGatePage({ gate, backRef, enter = "open" }: LearnGatePagePr
             <div className="ab-learn-ccode">{gate.code}</div>
             <LearnTitle text={gate.title} effect={SUBJECT_EFFECT[gate.subject]} baseMs={enter === "open" ? TITLE_START_MS : 0} still={enter === "step"} />
             <div className="ab-learn-ccrumb">{gate.crumb}</div>
+            <div className="ab-learn-cneeds">
+              <span className="ab-learn-cneedcap">Uses</span>
+              {gate.uses.map((use, i) =>
+                use.href === null ? (
+                  <span key={i} className="ab-learn-cuse">
+                    <span>
+                      <Parts parts={use.parts} />
+                    </span>
+                  </span>
+                ) : (
+                  <a key={i} className="ab-learn-cuse" href={use.href} data-link="true">
+                    <span>
+                      <Parts parts={use.parts} />
+                    </span>
+                  </a>
+                ),
+              )}
+            </div>
+          </div>
+          <SpotGlow />
+        </section>
+
+        <section
+          className="ab-learn-ctile ab-learn-ctask"
+          data-spot="glow"
+          data-open={revealed ? "true" : "false"}
+          data-touched={touched ? "true" : undefined}
+          style={place(1)}
+          aria-labelledby={`ab-learn-task-${gate.id}`}
+        >
+          <div className="ab-learn-chead">
+            <h2 className="ab-learn-ch2" id={`ab-learn-task-${gate.id}`}>
+              {revealed ? "The answer" : "The task"}
+            </h2>
+          </div>
+          <div className="ab-learn-cqa" aria-live="polite">
+            <div key={revealed ? "answer" : "task"} className="ab-learn-cswap">
+              <Blocks blocks={revealed ? gate.answer : gate.task} />
+            </div>
+          </div>
+          <button type="button" className="ab-learn-cbtn" aria-expanded={revealed} onClick={toggleAnswer}>
+            {revealed ? "Back to the task" : "Reveal the answer"}
+          </button>
+          <SpotGlow />
+        </section>
+
+        <section className="ab-learn-ctile ab-learn-cnext" data-spot="glow" style={place(2)} aria-labelledby={`ab-learn-next-${gate.id}`}>
+          <div className="ab-learn-chead">
+            <h2 className="ab-learn-ch2" id={`ab-learn-next-${gate.id}`}>
+              After this gate
+            </h2>
+          </div>
+          <div className="ab-learn-cscroll">
+            {gate.next.href === null ? (
+              <p className="ab-learn-cnone">{gate.next.words}</p>
+            ) : (
+              <a className="ab-learn-cnextlink" href={gate.next.href}>
+                {gate.next.words}
+              </a>
+            )}
+            {lastGate ? null : (
+              <div className="ab-learn-cneeds">
+                <span className="ab-learn-cneedcap">Needs next</span>
+                {gate.needsNext.length === 0 ? (
+                  <span className="ab-learn-cnone">{GATE_NO_NEEDS}</span>
+                ) : (
+                  gate.needsNext.map((need) => (
+                    <a key={need.href + need.label + need.hard} className="ab-learn-cneed" href={need.href} data-hard={need.hard ? "true" : "false"}>
+                      <b>{need.label}</b>
+                      {need.hard ? null : <i className="ab-learn-chint">hint</i>}
+                      <span>
+                        <Parts parts={need.why} />
+                      </span>
+                    </a>
+                  ))
+                )}
+              </div>
+            )}
           </div>
           <SpotGlow />
         </section>
       </div>
+      <div className="ab-learn-cfoot" style={place(6)} data-learn={learn === null ? undefined : "true"}>
+        <span className="ab-learn-cap">Time</span>
+        <span className="ab-learn-ctime">{gate.time}</span>
+        {learn === null ? null : (
+          <>
+            <span className="ab-learn-sp" />
+            <GatePassButton step={step} ready={learn.ready} onPass={learn.onPass} />
+          </>
+        )}
+      </div>
+      {learn === null || learn.problem === null ? null : (
+        <p className="ab-learn-cproblem" role="status">
+          {learn.problem}
+        </p>
+      )}
     </div>
   )
 }

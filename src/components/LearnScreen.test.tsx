@@ -592,7 +592,7 @@ describe("LearnScreen: the item card that the address names", () => {
 })
 
 describe("LearnScreen: the gate page that the address names", () => {
-  it("shows the empty gate page for a gate tag, with the title tile, the way back and the arrow to the last item", () => {
+  it("shows the gate page for a gate tag: the title tile with what the task uses, the task, what comes after, the way back and the arrow to the last item", () => {
     show(subject("python", "PYG-1"))
     expect(has("[data-card=PYG-1]")).toBe(true)
     expect(has(".ab-learn-region")).toBe(false)
@@ -601,7 +601,46 @@ describe("LearnScreen: the gate page that the address names", () => {
     expect(q(".ab-learn-back").getAttribute("href")).toBe("#guide/python")
     expect(q("a[data-step=prev]").getAttribute("href")).toBe("#guide/python/PY-5")
     expect(q("[data-step=next]").tagName).toBe("SPAN")
-    expect(has(".ab-learn-cneeds")).toBe(false)
+    expect(all(".ab-learn-ctitle .ab-learn-cuse").map((c) => c.textContent)).toEqual(["variables", "arithmetic", "types", "input"])
+    expect(q(".ab-learn-ctask h2").textContent).toBe("The task")
+    expect(all(".ab-learn-ctask .ab-learn-csteps li").length).toBe(2)
+    expect(q(".ab-learn-cnext .ab-learn-cnextlink").getAttribute("href")).toBe("#guide/python/PY-6")
+    expect(q(".ab-learn-cnext .ab-learn-cnone").textContent).toBe("Nothing more to finish first")
+    expect(has(".ab-learn-ccheck")).toBe(false)
+    expect(has(".ab-learn-sb")).toBe(false) // no database handed in: read only, no Pass button
+  })
+
+  it("makes the uses that are items links, opens the answer in the place of the task, and says what the next region needs", () => {
+    show(subject("numpy", "NPG-1"))
+    expect(all<HTMLAnchorElement>("a.ab-learn-cuse").map((a) => a.getAttribute("href"))).toEqual(["#guide/numpy/NP-2", "#guide/numpy/NP-3", "#guide/numpy/NP-4"])
+    const task = q(".ab-learn-ctask").textContent
+    click(q(".ab-learn-ctask .ab-learn-cbtn"))
+    expect(q(".ab-learn-ctask h2").textContent).toBe("The answer")
+    expect(q(".ab-learn-ctask .ab-learn-cbtn").textContent).toBe("Back to the task")
+    expect(q(".ab-learn-ctask").textContent).not.toBe(task)
+    click(q(".ab-learn-ctask .ab-learn-cbtn"))
+    expect(q(".ab-learn-ctask h2").textContent).toBe("The task")
+    again(subject("python", "PYG-8"))
+    expect(all(".ab-learn-cnext .ab-learn-cneed b").map((b) => b.textContent)).toEqual(["Terminal A", "Terminal B"])
+    again(subject("python", "PYG-11"))
+    expect(q(".ab-learn-cnext .ab-learn-cnone").textContent).toBe("Nothing comes after this gate")
+    expect(has(".ab-learn-cnext .ab-learn-cneeds")).toBe(false)
+  })
+
+  it("keeps the words of a Uses chip in ONE span, so the spaces round a piece of code are not lost (a chip is a flex box, and its pieces would sit with no gap)", () => {
+    show(subject("python", "PYG-11"))
+    const chips = all(".ab-learn-ctitle .ab-learn-cuse")
+    expect(chips.map((c) => c.textContent)).toContain("the random module")
+    for (const chip of chips) {
+      expect(chip.children.length).toBe(1)
+      expect(chip.children[0]?.tagName).toBe("SPAN")
+    }
+    expect(chips[0]?.querySelector("span > code.ab-learn-code")?.textContent).toBe("random")
+    again(subject("numpy", "NPG-1"))
+    for (const link of all<HTMLAnchorElement>("a.ab-learn-cuse")) {
+      expect(link.children.length).toBe(1)
+      expect(link.children[0]?.tagName).toBe("SPAN")
+    }
   })
 
   it("comes back to the subject from the gate page, and the last item of the region shows the arrow to the gate once it is open", () => {
@@ -1023,6 +1062,7 @@ describe("LearnScreen: the item card with Start, End and Undo", () => {
     done: Mock<LearnControls["done"]>
     undo: Mock<LearnControls["undo"]>
     undoStart: Mock<LearnControls["undoStart"]>
+    gatePass: Mock<LearnControls["gatePass"]>
   }
 
   function row(id: string, over: Partial<LearnItemRow> = {}): LearnItemRow {
@@ -1044,6 +1084,7 @@ describe("LearnScreen: the item card with Start, End and Undo", () => {
       done: vi.fn(ok),
       undo: vi.fn(ok),
       undoStart: vi.fn(ok),
+      gatePass: vi.fn(ok),
       reload: vi.fn(async () => {}),
       ...over,
     } as FakeLearn
@@ -1299,5 +1340,155 @@ describe("LearnScreen: the item card with Start, End and Undo", () => {
     await hold()
     expect(learn.done).not.toHaveBeenCalled()
     expect(q(".ab-learn-sbhint").textContent).toBe("Reveal the answer first")
+  })
+})
+
+// The gate page with the Pass button (Packet D, DECISIONS_LEARN.md 19u): a hold of HOLD_MS passes the gate with its tag; it stays shut until the items are done and the answer was opened once in this view; a pass is final.
+describe("LearnScreen: the gate page with the Pass button", () => {
+  type FakeGateLearn = LearnControls & { gatePass: Mock<LearnControls["gatePass"]> }
+  const ITEMS_A = itemIds("python", "python/A")
+
+  function gateFacts(done: string[], passedDay: string | null = null): LearnFacts {
+    return {
+      items: doneFacts(done).items,
+      regions: done.length === 0 ? {} : { "python/A": { startedDay: "2026-11-01", gatePassedDay: passedDay } },
+    }
+  }
+  function learnOf(facts: LearnFacts, over: Partial<LearnControls> = {}): FakeGateLearn {
+    return {
+      state: { serverNowMs: 1, items: [], regions: [] },
+      facts,
+      loaded: true,
+      busy: false,
+      problem: null,
+      serverNowMs: () => 1,
+      start: vi.fn(async () => ({ ok: true as const })),
+      done: vi.fn(async () => ({ ok: true as const })),
+      undo: vi.fn(async () => ({ ok: true as const })),
+      undoStart: vi.fn(async () => ({ ok: true as const })),
+      gatePass: vi.fn(async () => ({ ok: true as const })),
+      reload: vi.fn(async () => {}),
+      ...over,
+    } as FakeGateLearn
+  }
+  function pointer(type: string): Event {
+    return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 })
+  }
+  async function hold(): Promise<void> {
+    const button = q(".ab-learn-sbbtn")
+    await act(async () => {
+      button.dispatchEvent(pointer("pointerdown"))
+      await vi.advanceTimersByTimeAsync(HOLD_MS + 200)
+      button.dispatchEvent(pointer("pointerup"))
+    })
+  }
+  const button = (): HTMLButtonElement => q<HTMLButtonElement>(".ab-learn-sbbtn")
+  const words = (): string => q(".ab-learn-sbmain").textContent ?? ""
+  const hint = (): string => q(".ab-learn-sbhint").textContent ?? ""
+  const reveal = (): void => click(q(".ab-learn-ctask .ab-learn-cbtn"))
+
+  beforeEach(() => {
+    motion.reduced = true
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it("keeps a locked gate shut and says why, and a hold on it writes nothing", async () => {
+    const learn = learnOf(gateFacts(ITEMS_A.slice(0, 2)))
+    show(subject("python", "PYG-1"), { learn })
+    expect(words()).toBe("Locked")
+    expect(hint()).toBe("Finish PY-3 to PY-5 first")
+    expect(button().disabled).toBe(true)
+    reveal() // looking at the answer does not open a locked gate
+    expect(words()).toBe("Locked")
+    await hold()
+    expect(learn.gatePass).not.toHaveBeenCalled()
+  })
+
+  it("keeps an open gate shut until the answer has been opened once, then a hold passes it with the tag of the gate", async () => {
+    const learn = learnOf(gateFacts(ITEMS_A))
+    show(subject("python", "PYG-1"), { learn })
+    expect(words()).toBe("Pass this gate")
+    expect(hint()).toBe("Open the answer first")
+    expect(button().disabled).toBe(true)
+    await hold()
+    expect(learn.gatePass).not.toHaveBeenCalled()
+    reveal()
+    expect(hint()).toContain("Hold to pass")
+    expect(button().disabled).toBe(false)
+    await hold()
+    expect(learn.gatePass.mock.calls).toEqual([["PYG-1"]])
+  })
+
+  it("keeps the gate ready after the answer is closed again: it was seen", () => {
+    show(subject("python", "PYG-1"), { learn: learnOf(gateFacts(ITEMS_A)) })
+    reveal()
+    reveal()
+    expect(q(".ab-learn-ctask h2").textContent).toBe("The task")
+    expect(button().disabled).toBe(false)
+  })
+
+  it("shows a passed gate as final: the day, no way to press it, and no write", async () => {
+    const learn = learnOf(gateFacts(ITEMS_A, "2026-11-05"))
+    show(subject("python", "PYG-1"), { learn })
+    expect(words()).toBe("Gate passed")
+    expect(hint()).toBe("Passed on 5 Nov 2026")
+    expect(button().disabled).toBe(true)
+    await hold()
+    expect(learn.gatePass).not.toHaveBeenCalled()
+  })
+
+  it("takes a pass from the facts only: after the write the button says passed when the facts say so, and not before", async () => {
+    const learn = learnOf(gateFacts(ITEMS_A))
+    show(subject("python", "PYG-1"), { learn })
+    reveal()
+    await hold()
+    expect(learn.gatePass).toHaveBeenCalledTimes(1)
+    expect(words()).toBe("Pass this gate") // the facts have not changed yet: nothing is claimed
+    again(subject("python", "PYG-1"), { learn: learnOf(gateFacts(ITEMS_A, "2026-12-02")) })
+    expect(words()).toBe("Gate passed")
+  })
+
+  it("says why in the hint when the database refuses the pass, and leaves the gate ready to try again", async () => {
+    const learn = learnOf(gateFacts(ITEMS_A), { gatePass: vi.fn(async () => ({ ok: false as const, kind: "NO_CONNECTION" as const, text: "No connection. The screen shows what was saved last." })) })
+    show(subject("python", "PYG-1"), { learn })
+    reveal()
+    await hold()
+    expect(hint()).toBe("No connection. The screen shows what was saved last.")
+    expect(words()).toBe("Pass this gate")
+    expect(button().disabled).toBe(false)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5200)
+    })
+    expect(hint()).toContain("Hold to pass")
+  })
+
+  it("keeps the button shut before the first read of the database has worked, and shows the words of a read that failed", () => {
+    show(subject("python", "PYG-1"), { learn: learnOf(gateFacts(ITEMS_A), { loaded: false, problem: "No connection. The screen shows what was saved last." }) })
+    reveal()
+    expect(button().disabled).toBe(true)
+    expect(q(".ab-learn-cproblem").textContent).toBe("No connection. The screen shows what was saved last.")
+  })
+
+  it("makes a new page for another gate: the answer seen on the first one is not carried over", () => {
+    const learn = learnOf({ items: doneFacts(itemIds("python")).items, regions: {} })
+    show(subject("python", "PYG-1"), { learn })
+    reveal()
+    expect(button().disabled).toBe(false)
+    again(subject("python", "PYG-2"), { learn })
+    expect(q("[data-card]").dataset.card).toBe("PYG-2")
+    expect(hint()).toBe("Open the answer first")
+    expect(button().disabled).toBe(true)
   })
 })

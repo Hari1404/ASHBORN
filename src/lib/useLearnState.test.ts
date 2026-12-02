@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The real learnApi is replaced by a fake database, so no test ever calls the network. The reader and the facts are the real ones:
 // the fake answers with the JSON the database sends (learn_state_json), so the whole path from the answer to the screen is tested.
-const api = vi.hoisted(() => ({ learnState: vi.fn(), learnStart: vi.fn(), learnDone: vi.fn(), learnUndoDone: vi.fn(), learnUndoStart: vi.fn() }))
+const api = vi.hoisted(() => ({ learnState: vi.fn(), learnStart: vi.fn(), learnDone: vi.fn(), learnUndoDone: vi.fn(), learnUndoStart: vi.fn(), learnGatePass: vi.fn() }))
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
 vi.mock("@/lib/learnApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/learnApi")>()
@@ -282,6 +282,59 @@ describe("writing: the database answers, then the screen changes", () => {
     expect(result).toEqual({ ok: false, kind: "LEARN_GATE_PASSED", text: learnProblemText("LEARN_GATE_PASSED") })
     expect(latest.facts.items["PY-13"]?.doneDay).toBe("2026-11-30")
     expect(api.learnState).toHaveBeenCalledTimes(1)
+  })
+
+  // A gate pass is final (DECISIONS_LEARN.md 19o), so what the screen shows must always be what the database said (CONNECTIONS.md C91).
+  function passedAnswer() {
+    return readLearnState({
+      server_now: "2026-11-30T10:00:00+00:00",
+      items: [item({ done_at: "2026-11-30T09:30:00+00:00", done_day: "2026-11-30" })],
+      regions: [{ ...region(), gate_passed_at: "2026-11-30T10:00:00+00:00", gate_passed_day: "2026-11-30" }],
+    })
+  }
+
+  it("Pass a gate sends the tag and the time zone of the device, and the answer replaces the facts: the gate is passed only once the database has said so (Packet D)", async () => {
+    api.learnState.mockResolvedValue(answer([item({ done_at: "2026-11-30T09:30:00+00:00", done_day: "2026-11-30" })]))
+    await mount()
+    expect(latest.facts.regions["python/D"]?.gatePassedDay).toBeNull()
+    api.learnGatePass.mockResolvedValue(passedAnswer())
+    let result: unknown
+    await act(async () => {
+      result = await latest.gatePass("PYG-4")
+    })
+    expect(api.learnGatePass).toHaveBeenCalledWith("PYG-4", "Asia/Kolkata")
+    expect(result).toEqual({ ok: true })
+    expect(latest.facts.regions["python/D"]?.gatePassedDay).toBe("2026-11-30")
+    expect(latest.busy).toBe(false)
+    expect(latest.problem).toBeNull()
+  })
+
+  it("a refused pass says why in plain words and leaves the gate unpassed", async () => {
+    api.learnState.mockResolvedValue(answer([item({ done_at: "2026-11-30T09:30:00+00:00", done_day: "2026-11-30" })]))
+    await mount()
+    api.learnGatePass.mockRejectedValue(new TimerError("LEARN_BAD_GATE", "x"))
+    let result: unknown
+    await act(async () => {
+      result = await latest.gatePass("PYG-4")
+    })
+    expect(result).toEqual({ ok: false, kind: "LEARN_BAD_GATE", text: learnProblemText("LEARN_BAD_GATE") })
+    expect(latest.facts.regions["python/D"]?.gatePassedDay).toBeNull()
+    expect(api.learnState).toHaveBeenCalledTimes(1)
+  })
+
+  it("a pass whose answer did not come back is followed by a read, and a pass that did reach the server then shows as passed", async () => {
+    api.learnState.mockResolvedValueOnce(answer([item({ done_at: "2026-11-30T09:30:00+00:00", done_day: "2026-11-30" })]))
+    await mount()
+    api.learnGatePass.mockRejectedValue(new TimerError("NO_CONNECTION", "timed out"))
+    api.learnState.mockResolvedValue(passedAnswer()) // the write did reach the server
+    let result: { ok: boolean } | undefined
+    await act(async () => {
+      result = await latest.gatePass("PYG-4")
+    })
+    await settle()
+    expect(result?.ok).toBe(false)
+    expect(api.learnState).toHaveBeenCalledTimes(2)
+    expect(latest.facts.regions["python/D"]?.gatePassedDay).toBe("2026-11-30")
   })
 
   it("a write that may or may not have reached the server is followed by a read, and the screen shows what is true", async () => {

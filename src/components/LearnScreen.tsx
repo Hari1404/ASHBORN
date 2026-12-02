@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react"
 import { flushSync } from "react-dom"
-import LearnItemCard, { LearnGatePage, type CardEnter, type CardLearn } from "@/components/LearnItemCard"
+import LearnItemCard, { LearnGatePage, type CardEnter, type CardLearn, type GateLearn } from "@/components/LearnItemCard"
 import LearnScene from "@/components/LearnScene"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
@@ -316,8 +316,8 @@ export default function LearnScreen({
   const view = useMemo(() => (subjectId === null ? null : subjectView(subjectId, index, facts)), [subjectId, index, facts])
   const card = useMemo(() => (subjectId === null || itemId === null ? null : itemCard(subjectId, itemId, index, facts)), [subjectId, itemId, index, facts])
   const gate = useMemo(
-    () => (subjectId === null || itemId === null || card !== null ? null : gateCard(subjectId, itemId, index)),
-    [subjectId, itemId, card, index],
+    () => (subjectId === null || itemId === null || card !== null ? null : gateCard(subjectId, itemId, index, facts)),
+    [subjectId, itemId, card, index, facts],
   )
 
   // What the card needs to Start, End and Undo (Packet B2). The mode is the status of the item; the three actions are the three writes (Start with the region of the item); the lock runs on the server clock.
@@ -353,6 +353,9 @@ export default function LearnScreen({
       onAction,
     }
   })()
+
+  // What the gate page needs to PASS the gate (Packet D, DECISIONS_LEARN.md 19u): one write, the tag of the gate. A page with no database (learn null) is read only: no Pass button.
+  const gateLearn: GateLearn | null = gate === null || learn === null ? null : { ready: learn.loaded, problem: learn.problem, onPass: () => learn.gatePass(gate.id) }
 
   useLearnSpotlight(rootRef)
 
@@ -494,7 +497,7 @@ export default function LearnScreen({
       ) : card !== null ? (
         <LearnItemCard key={card.id} card={card} backRef={backRef} enter={shown.enter} learn={cardLearn} />
       ) : gate !== null ? (
-        <LearnGatePage key={gate.id} gate={gate} backRef={backRef} enter={shown.enter} />
+        <LearnGatePage key={gate.id} gate={gate} backRef={backRef} enter={shown.enter} learn={gateLearn} />
       ) : (
         <SubjectPage view={view} notice={resolved.notice} backRef={backRef} />
       )}

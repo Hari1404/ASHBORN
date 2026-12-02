@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { EMPTY_LEARN_STATE, factsFromState, learnDone, learnStart, learnState, learnUndoDone, learnUndoStart, type LearnState } from "@/lib/learnApi"
+import { EMPTY_LEARN_STATE, factsFromState, learnDone, learnGatePass, learnStart, learnState, learnUndoDone, learnUndoStart, type LearnState } from "@/lib/learnApi"
 import type { LearnFacts } from "@/lib/learnRules"
 import { TimerError, deviceTimeZone, type TimerErrorKind } from "@/lib/timerApi"
 import { estimateServerNowMs } from "@/lib/timerMaths"
@@ -27,6 +27,7 @@ export type LearnControls = {
   done: (item: string) => Promise<LearnWriteResult>
   undo: (item: string) => Promise<LearnWriteResult>
   undoStart: (item: string) => Promise<LearnWriteResult> // Packet C1c: take a Start back (only with no time logged on the item)
+  gatePass: (gate: string) => Promise<LearnWriteResult> // Packet D: pass a gate (its tag, PYG-1). Final: the database has no call that takes it back
   reload: () => Promise<void>
 }
 
@@ -143,6 +144,7 @@ export function useLearnState(): LearnControls {
   const done = useCallback((item: string) => write((zone) => learnDone(item, zone)), [write])
   const undo = useCallback((item: string) => write(() => learnUndoDone(item)), [write])
   const undoStart = useCallback((item: string) => write(() => learnUndoStart(item)), [write])
+  const gatePass = useCallback((gate: string) => write((zone) => learnGatePass(gate, zone)), [write])
 
   useEffect(() => {
     mounted.current = true
@@ -167,6 +169,6 @@ export function useLearnState(): LearnControls {
     return b === null ? null : estimateServerNowMs(b.serverMs, b.localMs, Date.now())
   }, [])
 
-  return { state, facts, loaded, busy, problem, serverNowMs, start, done, undo, undoStart, reload: read }
+  return { state, facts, loaded, busy, problem, serverNowMs, start, done, undo, undoStart, gatePass, reload: read }
 }
 // AB:LEARN.STATE:END

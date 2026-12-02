@@ -1,7 +1,26 @@
 import { describe, expect, it } from "vitest"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
-import { CARD_NO_NEEDS, CARD_NO_TIME, COUNT_UP_MS, countUpValue, gateCard, itemCard, needChips, sourceBlend, stepBlocks, textBlocks, timeLine, titleSize, type CardBlock } from "./learnCard"
-import { LEARN_INDEX, SEED_ITEM_MINUTES } from "./learnRules"
+import {
+  CARD_NO_NEEDS,
+  CARD_NO_TIME,
+  COUNT_UP_MS,
+  GATE_LAST,
+  countUpValue,
+  dayWords,
+  gateButton,
+  gateCard,
+  gateTimeLine,
+  itemCard,
+  needChips,
+  sourceBlend,
+  splitUses,
+  stepBlocks,
+  textBlocks,
+  timeLine,
+  titleSize,
+  type CardBlock,
+} from "./learnCard"
+import { LEARN_INDEX, SEED_ITEM_MINUTES, type LearnFacts } from "./learnRules"
 import { gateTagMap } from "./learnView"
 
 // What the item card shows (Packet 12B2), worked out from the real content of Tier 1. The words of the content are not guarded here, only how they are cut and joined.
@@ -184,7 +203,7 @@ describe("itemCard: one item", () => {
     }
   })
 
-  it("makes the empty gate page of a gate tag, and nothing for a tag of another subject or an unknown one", () => {
+  it("makes the page of a gate tag, and nothing for a tag of another subject or an unknown one", () => {
     const gate = gateCard("python", "PYG-1")
     expect(gate).toMatchObject({ id: "PYG-1", code: "PYG-1", ghost: "1", subject: "python", subjectName: "Python", regionKey: "python/A", prev: "PY-5" })
     expect(gate?.crumb.startsWith("Python \u00b7 region A ")).toBe(true)
@@ -193,6 +212,66 @@ describe("itemCard: one item", () => {
     expect(gateCard("numpy", "PYG-1")).toBeNull()
     expect(gateCard("python", "PYG-99")).toBeNull()
     expect(gateCard("python", "PY-1")).toBeNull()
+  })
+
+  it("fills the gate page: the uses, the task and the hidden answer as steps, the time line, and where the next region is", () => {
+    const gate = gateCard("python", "PYG-1")
+    expect(gate?.uses.map((u) => u.label)).toEqual(["variables", "arithmetic", "types", "`input`"])
+    expect(gate?.uses.map((u) => u.parts.some((p) => p.code))).toEqual([false, false, false, true]) // the word in backticks is drawn as code
+    expect(gate?.uses.every((u) => u.href === null)).toBe(true)
+    expect(gate?.task[0]).toMatchObject({ kind: "steps", numbered: true })
+    expect(stepTexts(gate?.task[0]).length).toBe(2)
+    expect(gate?.answer.length).toBeGreaterThan(0)
+    expect(gate?.time).toBe("about 60 to 120 min")
+    expect(gate?.next).toEqual({ words: "Region B \u00b7 Text", href: "#guide/python/PY-6" })
+    expect(gate?.needsNext).toEqual([])
+  })
+
+  it("makes a use that is an item (NumPy and pandas name items) a link to that item, and leaves a plain word alone", () => {
+    const gate = gateCard("numpy", "NPG-1")
+    expect(gate?.uses.map((u) => [u.label, u.href])).toEqual([
+      ["NP-2", "#guide/numpy/NP-2"],
+      ["NP-3", "#guide/numpy/NP-3"],
+      ["NP-4", "#guide/numpy/NP-4"],
+    ])
+  })
+
+  it("says what the next region needs from other subjects, and drops what the order already gives", () => {
+    expect(gateCard("python", "PYG-8")?.needsNext.map((n) => n.label)).toEqual(["Terminal A", "Terminal B"])
+    expect(gateCard("prob", "PBG-2")?.needsNext.map((n) => [n.label, n.hard])).toEqual([["NumPy E", false]])
+    expect(gateCard("python", "PYG-7")?.needsNext).toEqual([]) // PYG-7 comes before the region that needs Terminal
+  })
+
+  it("says that nothing comes after the last gate of a subject, with no link and nothing to finish first", () => {
+    const gate = gateCard("python", "PYG-11")
+    expect(gate?.next).toEqual({ words: GATE_LAST, href: null })
+    expect(gate?.needsNext).toEqual([])
+  })
+
+  it("takes the status of the gate, why it is locked and the day it was passed from the facts", () => {
+    const itemsA = Object.fromEntries(
+      (LEARN_INDEX.regions.get("python/A")?.itemIds ?? []).map((id) => [id, { startedDay: "2026-11-01", doneDay: "2026-11-02" }]),
+    )
+    expect(gateCard("python", "PYG-1")).toMatchObject({ status: "locked", reason: "Finish PY-1 to PY-5 first", passedDay: null })
+    const open: LearnFacts = { items: itemsA, regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: null } } }
+    expect(gateCard("python", "PYG-1", LEARN_INDEX, open)).toMatchObject({ status: "open", reason: null, passedDay: null })
+    const passed: LearnFacts = { items: itemsA, regions: { "python/A": { startedDay: "2026-11-01", gatePassedDay: "2026-11-05" } } }
+    expect(gateCard("python", "PYG-1", LEARN_INDEX, passed)).toMatchObject({ status: "passed", reason: null, passedDay: "2026-11-05" })
+  })
+
+  it("has a task, an answer and uses for every gate of every subject, and a link only to an item that exists", () => {
+    const tags = [...gateTagMap().byTag.keys()]
+    expect(tags.length).toBe(36)
+    for (const tag of tags) {
+      const key = gateTagMap().byTag.get(tag)
+      const at = key === undefined ? undefined : LEARN_INDEX.regions.get(key)
+      const gate = at === undefined ? null : gateCard(at.subject, tag)
+      expect(gate, tag).not.toBeNull()
+      expect(gate?.task.length, tag).toBeGreaterThan(0)
+      expect(gate?.answer.length, tag).toBeGreaterThan(0)
+      expect(gate?.uses.length, tag).toBeGreaterThan(0)
+      for (const use of gate?.uses ?? []) if (use.href !== null) expect(LEARN_INDEX.items.has(use.label), tag + " " + use.label).toBe(true)
+    }
   })
 
   it("is null for an unknown item and for an item of another subject", () => {
@@ -315,5 +394,43 @@ describe("sourceBlend: the bar under the time line (19q)", () => {
 
   it("says under 1 min for seconds below a minute", () => {
     expect(sourceBlend({ coursera: 0, own: 20, other: 0 })?.label).toBe("own under 1 min")
+  })
+})
+
+// The words and rules of the gate page that are not content (Packet D, DECISIONS_LEARN.md 19u).
+describe("the gate page helpers", () => {
+  it("cuts the uses at a comma or a semicolon and not inside backticks", () => {
+    expect(splitUses("variables, arithmetic, `input`")).toEqual(["variables", "arithmetic", "`input`"])
+    expect(splitUses("a; b ,c")).toEqual(["a", "b", "c"])
+    expect(splitUses("`f(a, b)`, tuples")).toEqual(["`f(a, b)`", "tuples"])
+    expect(splitUses("  ")).toEqual([])
+  })
+
+  it("writes a day in words, and gives anything that is not a day back as it was", () => {
+    expect(dayWords("2026-12-02")).toBe("2 Dec 2026")
+    expect(dayWords("2026-01-15")).toBe("15 Jan 2026")
+    expect(dayWords("yesterday")).toBe("yesterday")
+    expect(dayWords("2026-13-01")).toBe("2026-13-01")
+  })
+
+  it("says the range alone when the time is not known, and the logged time before it when it is", () => {
+    expect(gateTimeLine(null)).toBe("about 60 to 120 min")
+    expect(gateTimeLine(3600)).toContain("about 60 to 120 min")
+    expect(gateTimeLine(3600).startsWith("about")).toBe(false)
+  })
+
+  it("has four modes of the Pass button: locked says why, closed asks for the answer, ready asks for a hold, passed is final", () => {
+    expect(gateButton("locked", "Finish PY-1 to PY-5 first", null, true)).toEqual({ mode: "locked", label: "Locked", line: "Finish PY-1 to PY-5 first" })
+    expect(gateButton("locked", null, null, false).line).toBe("Finish the items first")
+    expect(gateButton("open", null, null, false)).toMatchObject({ mode: "closed", label: "Pass this gate", line: "Open the answer first" })
+    expect(gateButton("open", null, null, true)).toMatchObject({ mode: "ready", label: "Pass this gate" })
+    expect(gateButton("open", null, null, true).line).toContain("cannot be taken back")
+    expect(gateButton("passed", null, "2026-11-05", false)).toEqual({ mode: "passed", label: "Gate passed", line: "Passed on 5 Nov 2026" })
+    expect(gateButton("passed", null, null, false).line).toBe("A passed gate cannot be taken back")
+  })
+
+  it("never lets a locked gate be passed, whether or not the answer was seen", () => {
+    expect(gateButton("locked", "x", null, true).mode).toBe("locked")
+    expect(gateButton("locked", "x", null, false).mode).toBe("locked")
   })
 })

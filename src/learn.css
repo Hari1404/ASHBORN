@@ -1172,7 +1172,9 @@
   }
   .ab-learn-ctitle,
   .ab-learn-csrc,
-  .ab-learn-ccheck {
+  .ab-learn-ccheck,
+  .ab-learn-ctask,
+  .ab-learn-cnext {
     grid-column: 1 / -1;
   }
   /* Under 900 px the page itself scrolls, so a tile is as tall as its words and nothing scrolls inside a tile (it was a fixed 320 px with its own scroll box: two scrolls on top of each other, and the words cut off at the edge). The padding of a scroll box (room for its scroll bar and its fade) goes with the box. */
@@ -1210,7 +1212,9 @@
   }
   .ab-learn-ctitle,
   .ab-learn-csrc,
-  .ab-learn-ccheck {
+  .ab-learn-ccheck,
+  .ab-learn-ctask,
+  .ab-learn-cnext {
     grid-column: auto;
   }
   .ab-learn-cghost {
@@ -1234,6 +1238,77 @@
   .ab-learn-cbtn,
   .ab-learn-cinfo,
   .ab-learn-cwinbtn {
+    transition: none;
+  }
+}
+/* THE GATE PAGE (Packet D, DECISIONS_LEARN.md 19u; LearnGatePage in LearnItemCard.tsx). It is built from the pieces of the item card: the same bar, title tile, tiles, answer button (ab-learn-cbtn), scroll boxes, chips (ab-learn-cneed) and foot. Three tiles: the title tile (which also holds the Uses chips), the task tile (the task, and the answer once it is opened: it takes the place of the check) and "After this gate". A gate page has no check tile, so none of the rules that place an item card by hand (they all read :has(> .ab-learn-ccheck)) touch it; its own places are below.
+   From 900 px wide: two columns, the title tile above the "After this gate" tile on the left and the task tile as tall as both on the right; the page is as tall as the window, as the item card is. Under 900 px the tiles stack and the page scrolls (see the 899 px rules above, which name the task and the next tile). The Pass button is the Start / End button of the item card (ab-learn-sb, in the part of this file that follows this one: the start button), told apart by data-pass. */
+.ab-learn-cuse {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 2px 12px;
+  border-radius: 16px;
+  border: 1px solid #ffffff22;
+  background: #ffffff08;
+  color: #d8cfe3;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.ab-learn-cuse[data-link="true"] {
+  border-color: color-mix(in srgb, var(--ab-learn-s) 40%, transparent);
+  background: color-mix(in srgb, var(--ab-learn-s) 8%, transparent);
+  color: var(--ab-learn-s);
+}
+.ab-learn-cuse[data-link="true"]:focus-visible,
+.ab-learn-cnextlink:focus-visible {
+  outline: 2px solid var(--ab-learn-s);
+  outline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .ab-learn-cuse[data-link="true"] {
+    min-height: 44px;
+  }
+}
+.ab-learn-ctask {
+  transition: border-color 0.25s;
+}
+.ab-learn-ctask[data-open="true"] {
+  border-color: color-mix(in srgb, var(--ab-learn-s) 45%, transparent);
+}
+.ab-learn-cnextlink {
+  display: inline-block;
+  padding: 6px 0;
+  font-size: 16px;
+  color: var(--ab-learn-s);
+  text-underline-offset: 3px;
+}
+.ab-learn-sb[data-pass] .ab-learn-sbline {
+  min-height: 34px; /* two lines of the hint are 33.6 px (12 px words, 16.8 px line), so the foot does not jump when the hint changes from one line to two */
+}
+@media (min-width: 900px) {
+  .ab-learn-cgrid:has(> .ab-learn-ctask) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ctask) > .ab-learn-ctitle {
+    grid-area: 1 / 1;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ctask) > .ab-learn-ctask {
+    grid-area: 1 / 2 / span 2;
+  }
+  .ab-learn-cgrid:has(> .ab-learn-ctask) > .ab-learn-cnext {
+    grid-area: 2 / 1;
+  }
+}
+@media (min-width: 1280px) {
+  .ab-learn-cgrid:has(> .ab-learn-ctask) {
+    grid-template-columns: minmax(352px, 1fr) minmax(0, 1.7fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-ctask {
     transition: none;
   }
 }

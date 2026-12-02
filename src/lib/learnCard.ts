@@ -19,10 +19,11 @@
 import { ITEM_BRIEFS, type BriefSection } from "../data/learn/briefs"
 import { SUBJECT_COLOURS, type SubjectId } from "../data/learn/subjectColours"
 import type { AbilityKind } from "../data/learn/tier1"
-import { LEARN_INDEX, NO_FACTS, SEED_ITEM_MINUTES, gateStatus, needsOfItem, type LearnFacts, type LearnIndex, type SourceSplit } from "./learnRules"
+import type { Need } from "../data/learn/needs"
+import { LEARN_INDEX, NO_FACTS, SEED_GATE_MINUTES, SEED_ITEM_MINUTES, gateStatus, needsOfItem, type GateStatus, type LearnFacts, type LearnIndex, type SourceSplit } from "./learnRules"
 import { findSource } from "./learnSources"
 import { loggedText } from "./learnStart"
-import { capFirst, gateTagMap, inlineParts, plainText, regionLetter, type TextPart } from "./learnView"
+import { capFirst, gateReason, gateTagMap, inlineParts, plainText, regionLetter, type TextPart } from "./learnView"
 import { guideHash } from "./screens"
 
 export type CardBlock =
@@ -150,8 +151,13 @@ export function stepBlocks(text: string, numbered: boolean): CardBlock[] {
 type Chip = { subject: SubjectId; hard: boolean; whyText: string; firstOrder: number; lastOrder: number; first: string; last: string; label: string; href: string }
 
 export function needChips(index: LearnIndex, id: string): CardNeed[] {
+  return chipsOfNeeds(index, needsOfItem(index, id))
+}
+
+// The same chips for any list of needs (the card of an item and the page of a gate both use it).
+export function chipsOfNeeds(index: LearnIndex, needs: readonly Need[]): CardNeed[] {
   const chips: Chip[] = []
-  for (const need of needsOfItem(index, id)) {
+  for (const need of needs) {
     if (need.target.kind === "item") {
       const at = index.items.get(need.target.id)
       if (at === undefined) continue
@@ -232,8 +238,11 @@ export function itemCard(
         : { idea: inlineParts(capFirst(region.idea)), sections: brief.map((section) => ({ title: section.t, parts: inlineParts(section.x) })) },
   }
 }
-// ---- The gate page (Packet 12G1) ----
-// The gate has its tile in the grid of its region and its own tag (PYG-1). Its page is EMPTY on purpose: what a gate page shows is planned later. It only says which gate it is.
+// ---- The gate page (Packet 12G1 made the empty page; Packet D fills it, DECISIONS_LEARN.md 19u) ----
+// A gate has its tile in the grid of its region and its own tag (PYG-1). Its page shows the region task (the task, the answer that stays hidden until it is opened), what the task USES (chips: words, or the
+// items of NumPy and pandas, which are links), what the NEXT region needs (chips, jump links) and, at the foot, the time and the Pass button. A gate has no end time and no time rules (19o).
+export type CardUse = { label: string; parts: TextPart[]; href: string | null } // href: the item, when the word is an item id (NumPy and pandas name items); null for a plain word
+export type GateNext = { words: string; href: string | null } // "Region B \u00b7 Text" and the link to its first item; null at the last gate of a subject
 export type GateCard = {
   id: string // the gate tag, PYG-1
   code: string
@@ -246,15 +255,86 @@ export type GateCard = {
   regionKey: string
   crumb: string
   prev: string | null // the last item of the region
+  uses: CardUse[] // what the task uses
+  task: CardBlock[] // the task, as numbered steps or paragraphs (like the check of an item)
+  answer: CardBlock[] // the answer, hidden until it is opened
+  status: GateStatus // locked, open or passed (learnRules.gateStatus)
+  reason: string | null // why it is locked ("Finish PY-1 to PY-5 first"), null when it is not
+  passedDay: string | null // the local day it was passed
+  next: GateNext // the region after this gate
+  needsNext: CardNeed[] // what the next region needs besides what the order already gives; empty: nothing more
+  time: string // the time line of a gate with the time not known
 }
 
-// The page of one gate, or null when the tag is not a gate of that subject.
-export function gateCard(subject: SubjectId, tag: string, index: LearnIndex = LEARN_INDEX): GateCard | null {
+// The words of the gate page that are not content.
+export const GATE_NO_NEEDS = "Nothing more to finish first"
+export const GATE_LAST = "Nothing comes after this gate"
+const ID_SHAPE = /^[A-Z]{2}-\d+$/
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+// "variables, arithmetic, `input`" -> three words. A comma or a semicolon that is inside backticks does not cut.
+export function splitUses(text: string): string[] {
+  const out: string[] = []
+  let cur = ""
+  let code = false
+  for (const ch of text) {
+    if (ch === "`") code = !code
+    if (!code && (ch === "," || ch === ";")) {
+      if (cur.trim() !== "") out.push(cur.trim())
+      cur = ""
+      continue
+    }
+    cur += ch
+  }
+  if (cur.trim() !== "") out.push(cur.trim())
+  return out
+}
+
+// "2026-12-02" -> "2 Dec 2026"; anything else comes back as it was.
+export function dayWords(day: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  const month = m === null ? undefined : MONTHS[Number(m[2]) - 1]
+  return m === null || month === undefined ? day : `${Number(m[3])} ${month} ${m[1]}`
+}
+
+// The time line of a gate: the time that was logged ONLY when it is known, then the placeholder range of a gate (60 to 120 min). Not known = the range alone (the same rule as timeLine).
+export function gateTimeLine(seconds: number | null): string {
+  const range = `about ${SEED_GATE_MINUTES.low} to ${SEED_GATE_MINUTES.high} min`
+  return seconds === null ? range : `${loggedText(seconds)} \u00b7 ${range}`
+}
+
+// What the next region needs that the order does not already give: a need whose target is in the same subject at or before this region is dropped (it is met when you are here).
+function needsNextOf(index: LearnIndex, key: string): { next: GateNext; needs: Need[] } {
+  const at = index.regions.get(key)
+  if (at === undefined) return { next: { words: GATE_LAST, href: null }, needs: [] }
+  const order = index.regionOrder.get(at.subject) ?? []
+  const nextKey = order[at.order + 1]
+  const nextAt = nextKey === undefined ? undefined : index.regions.get(nextKey)
+  if (nextKey === undefined || nextAt === undefined) return { next: { words: GATE_LAST, href: null }, needs: [] }
+  const lastItem = index.items.get(at.itemIds[at.itemIds.length - 1] ?? "")
+  const keep = (need: Need): boolean => {
+    if (need.target.kind === "region") {
+      const target = index.regions.get(need.target.key)
+      return target === undefined || target.subject !== at.subject || target.order > at.order
+    }
+    const target = index.items.get(need.target.id)
+    return target === undefined || target.subject !== at.subject || (lastItem !== undefined && target.order > lastItem.order)
+  }
+  const first = nextAt.itemIds[0]
+  return {
+    next: { words: `Region ${regionLetter(nextAt.region.id)} \u00b7 ${nextAt.region.n}`, href: first === undefined ? null : guideHash(nextAt.subject, first) },
+    needs: (index.regionNeeds[nextKey] ?? []).filter(keep),
+  }
+}
+
+// The page of one gate, or null when the tag is not a gate of that subject. facts: the status of the gate and why it is locked.
+export function gateCard(subject: SubjectId, tag: string, index: LearnIndex = LEARN_INDEX, facts: LearnFacts = NO_FACTS): GateCard | null {
   const key = gateTagMap(index).byTag.get(tag)
   const at = key === undefined ? undefined : index.regions.get(key)
   const subjectNode = index.subjects.find((s) => s.id === subject)
   if (at === undefined || subjectNode === undefined || at.subject !== subject) return null
   const title = plainText(at.region.task.t)
+  const next = needsNextOf(index, at.region.key)
   return {
     id: tag,
     code: tag,
@@ -267,6 +347,30 @@ export function gateCard(subject: SubjectId, tag: string, index: LearnIndex = LE
     regionKey: at.region.key,
     crumb: `${subjectNode.name} \u00b7 region ${regionLetter(at.region.id)} ${at.region.n} \u00b7 gate`,
     prev: at.itemIds[at.itemIds.length - 1] ?? null,
+    uses: splitUses(at.region.task.u).map((word) => {
+      const item = ID_SHAPE.test(word) ? index.items.get(word) : undefined
+      return { label: word, parts: inlineParts(word), href: item === undefined ? null : guideHash(item.subject, word) }
+    }),
+    task: stepBlocks(at.region.task.k, true),
+    answer: stepBlocks(at.region.task.a, false),
+    status: gateStatus(index, at.region.key, facts),
+    reason: gateReason(index, at.region.key, facts),
+    passedDay: facts.regions[at.region.key]?.gatePassedDay ?? null,
+    next: next.next,
+    needsNext: chipsOfNeeds(index, next.needs),
+    time: gateTimeLine(null),
   }
+}
+
+// THE PASS BUTTON (DECISIONS_LEARN.md 19u). Four modes: locked (the items are not done), closed (open, but the answer has not been opened yet in this view), ready (hold 1.5 seconds to pass), passed (final).
+// It never says anything the database has not said: passed comes only from the facts.
+export type GateButtonMode = "locked" | "closed" | "ready" | "passed"
+export type GateButtonStep = { mode: GateButtonMode; label: string; line: string }
+
+export function gateButton(status: GateStatus, reason: string | null, passedDay: string | null, answerSeen: boolean): GateButtonStep {
+  if (status === "passed") return { mode: "passed", label: "Gate passed", line: passedDay === null ? "A passed gate cannot be taken back" : `Passed on ${dayWords(passedDay)}` }
+  if (status === "locked") return { mode: "locked", label: "Locked", line: reason ?? "Finish the items first" }
+  if (!answerSeen) return { mode: "closed", label: "Pass this gate", line: "Open the answer first" }
+  return { mode: "ready", label: "Pass this gate", line: "Hold to pass. A passed gate cannot be taken back" }
 }
 // AB:LEARN.CARD:END
