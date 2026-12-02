@@ -610,6 +610,15 @@ describe("LearnScreen: the gate page that the address names", () => {
     expect(has(".ab-learn-sb")).toBe(false) // no database handed in: read only, no Pass button
   })
 
+  it("keeps the two arrows of the gate bar in ONE group at its right end, as the item card does (the Menu button sits at the top right; DECISIONS_LEARN.md 19v)", () => {
+    show(subject("python", "PYG-1"))
+    const bar = q(".ab-learn-cardbar")
+    expect(Array.from(bar.children).map((c) => c.className)).toEqual(["ab-learn-back", "ab-learn-sp", "ab-learn-barend"])
+    expect(Array.from(q(".ab-learn-barend").children).map((c) => c.getAttribute("data-step"))).toEqual(["prev", "next"])
+    expect(has(".ab-learn-cwinwrap")).toBe(false)
+    expect(has(".ab-learn-pos")).toBe(false)
+  })
+
   it("makes the uses that are items links, opens the answer in the place of the task, and says what the next region needs", () => {
     show(subject("numpy", "NPG-1"))
     expect(all<HTMLAnchorElement>("a.ab-learn-cuse").map((a) => a.getAttribute("href"))).toEqual(["#guide/numpy/NP-2", "#guide/numpy/NP-3", "#guide/numpy/NP-4"])

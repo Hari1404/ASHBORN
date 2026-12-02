@@ -504,6 +504,7 @@
   --ab-learn-enter-gap: 20ms;
   --ab-learn-enter-ms: 220ms;
 }
+/* THE BAR AND THE MENU BUTTON (DECISIONS_LEARN.md 19v). The Menu button (StaggeredMenu, menu.css) is fixed at the top right of the window: 24 px from the edge and about 77 px wide, so its left edge is 101 px from the right edge of the window, at the height of this bar, and it is drawn over the bar (z-index 40 against 30), so it hid the arrows and took their taps. The bar is 18 px from the edge of the window and its page is 1320 px wide at most, so the right end of the bar is 18 px from the edge on a window up to 1320 px wide and (window - 1320) / 2 + 18 px from it on a wider one. The bar therefore leaves 96 px free at its right end (101 - 18 = 83 px for the button, and 13 px of air), less what the window gives by itself: nothing is left free from a window 1512 px wide, where the button is out in the margin and the arrows sit at the edge of the tiles again. The 96 px is the 101 px of the button less the 18 px of the page, plus the air: if the button gets wider or moves, this number goes with it (CONNECTIONS.md C92). The right side of the bar is ONE group, ab-learn-barend, so that the phone rules below can move it as a whole. The group has no position of its own: the Windows note hangs from the bar (position: relative here), not from the group. */
 .ab-learn-cardbar {
   position: relative;
   z-index: 30;
@@ -511,9 +512,16 @@
   align-items: center;
   gap: 10px;
   margin: 4px 0 14px;
+  padding-right: max(0px, 96px - max(0px, (100vw - 1320px) / 2));
 }
 .ab-learn-sp {
   flex: 1;
+}
+.ab-learn-barend {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
 }
 .ab-learn-pos {
   letter-spacing: 0.08em;
@@ -1203,6 +1211,15 @@
   }
 }
 @media (max-width: 599px) {
+  /* The bar on a phone (DECISIONS_LEARN.md 19v): the back button alone on the first row, level with the Menu button, and the right side of the bar (the Windows note, the count and the arrows) on a row of its own, to the right. Nothing is reserved at the right end any more: the Menu button is on the first row, and the second row is below it. The gap of the bar (10 px) is the space between the rows. */
+  .ab-learn-cardbar {
+    flex-wrap: wrap;
+    padding-right: 0;
+  }
+  .ab-learn-barend {
+    flex: 0 0 100%;
+    justify-content: flex-end;
+  }
   .ab-learn-cgrid {
     grid-template-columns: minmax(0, 1fr);
   }

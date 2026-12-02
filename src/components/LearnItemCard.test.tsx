@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, createRef } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The big title and the less-motion question are stand-ins (their own tests are in LearnTitle.test.tsx and learnMotion.test.ts). The title stand-in shows the props it was given.
@@ -462,16 +463,18 @@ describe("LearnItemCard: the Windows note (the red ! button)", () => {
   const button = (): HTMLButtonElement => q<HTMLButtonElement>(".ab-learn-cwinbtn")
   const open = (): boolean => has(".ab-learn-cwinpop")
 
-  it("is a round button in the bar, between the space and the position, with the name Windows note, and nothing is shown at first", () => {
+  it("is a round button in the bar, in the group at its right end between the space and the position, with the name Windows note, and nothing is shown at first", () => {
     show(cardOf("PY-1"))
-    expect(kids(q(".ab-learn-cardbar"))).toBe("ab-learn-back ab-learn-sp ab-learn-cwinwrap ab-learn-cap ab-learn-pos ab-learn-sq ab-learn-sq")
+    expect(kids(q(".ab-learn-cardbar"))).toBe("ab-learn-back ab-learn-sp ab-learn-barend")
+    expect(kids(q(".ab-learn-barend"))).toBe("ab-learn-cwinwrap ab-learn-cap ab-learn-pos ab-learn-sq ab-learn-sq")
     expect(button().type).toBe("button")
     expect(button().getAttribute("aria-label")).toBe("Windows note")
     expect(button().getAttribute("aria-expanded")).toBe("false")
     expect(button().hasAttribute("aria-controls")).toBe(false)
     expect(open()).toBe(false)
     show(cardOf("PY-13"))
-    expect(kids(q(".ab-learn-cardbar"))).toBe("ab-learn-back ab-learn-sp ab-learn-cap ab-learn-pos ab-learn-sq ab-learn-sq")
+    expect(kids(q(".ab-learn-cardbar"))).toBe("ab-learn-back ab-learn-sp ab-learn-barend")
+    expect(kids(q(".ab-learn-barend"))).toBe("ab-learn-cap ab-learn-pos ab-learn-sq ab-learn-sq")
   })
 
   it("opens on a click, names itself Windows note, shows the words of the note and hangs from the bar, not from the grid", () => {
@@ -679,5 +682,87 @@ describe("LearnItemCard: the number behind the title", () => {
     act(() => root?.unmount())
     root = null
     expect(cancel).toHaveBeenCalled()
+  })
+})
+
+describe("LearnItemCard: the bar and the Menu button (DECISIONS_LEARN.md 19v)", () => {
+  // The Menu button is fixed at the top right and was drawn over the arrows of the bar. The fix is in the css (learn.css, the card-view part), which jsdom cannot draw: these tests hold the shape of the markup that the css needs (ONE group at the right end of the bar) and the text of the rules. The picture itself was measured in Chromium (CONNECTIONS.md C92, Check by hand).
+
+  it("keeps the count and both arrows (and the Windows note where there is one) in ONE group at the right end of the bar, with the back button and the space before it", () => {
+    for (const id of ["PY-1", "PY-13"]) {
+      show(cardOf(id))
+      const bar = q(".ab-learn-cardbar")
+      expect(Array.from(bar.children).map((c) => c.className)).toEqual(["ab-learn-back", "ab-learn-sp", "ab-learn-barend"])
+      const group = q(".ab-learn-barend")
+      expect(group.parentElement).toBe(bar)
+      expect(group.querySelectorAll(".ab-learn-sq").length).toBe(2)
+      expect(group.querySelector(".ab-learn-pos")).not.toBeNull()
+      expect(bar.querySelectorAll(".ab-learn-sq").length).toBe(2)
+      expect(bar.querySelectorAll(".ab-learn-pos").length).toBe(1)
+    }
+    show(cardOf("PY-1"))
+    expect(q(".ab-learn-barend").contains(q(".ab-learn-cwinwrap"))).toBe(true)
+    expect(q(".ab-learn-cwinwrap").parentElement).toBe(q(".ab-learn-barend"))
+  })
+
+  it("keeps the group when an arrow is dead: the first item of a region has no ‹ and still has both squares in the group", () => {
+    show(cardOf("PY-1"))
+    expect(all(".ab-learn-barend .ab-learn-sq").map((a) => a.getAttribute("data-step"))).toEqual(["prev", "next"])
+    expect(q("[data-step=prev]").tagName).toBe("SPAN")
+  })
+
+  describe("the css", () => {
+    const css = readFileSync("src/learn.css", "utf8").replace(/\r\n/g, "\n")
+    // The tag lines are built here, not written out: check-tags would read a written-out tag line in this file as a tag of this file.
+    const tagLine = (name: string, edge: "START" | "END"): string => "/* " + "AB" + ":" + name + ":" + edge + " */"
+    const block = css.slice(css.indexOf(tagLine("LEARN.CARD-VIEW", "START")), css.indexOf(tagLine("LEARN.CARD-VIEW", "END")))
+    const rule = (text: string, selector: string): string => {
+      const at = text.indexOf("\n" + selector + " {")
+      return at < 0 ? "" : text.slice(at + 1, text.indexOf("}", at) + 1)
+    }
+    const phoneStart = block.indexOf("@media (max-width: 599px) {")
+    const phone = block.slice(phoneStart, block.indexOf("\n}\n", phoneStart))
+    const CLEAR = "padding-right: max(0px, 96px - max(0px, (100vw - 1320px) / 2));"
+
+    it("has the card-view part of the file in one piece", () => {
+      expect(block.length).toBeGreaterThan(1000)
+      expect(phoneStart).toBeGreaterThan(0)
+    })
+
+    it("keeps the right end of the bar 96 px free, less what a wide window gives by itself, so the arrows stop left of the Menu button", () => {
+      expect(rule(block, ".ab-learn-cardbar")).toContain(CLEAR)
+    })
+
+    it("works the 96 px and the 1320 px out of the files it depends on: the page is 1320 px wide at most, the page has 18 px at its sides, and the Menu button has 24 px of padding at the right (menu.css)", () => {
+      expect(rule(block, ".ab-learn-cardpage")).toContain("max-width: 1320px;")
+      expect(css).toMatch(/\.ab-learn-page \{[^}]*padding: max\(16px, env\(safe-area-inset-top\)\) 18px 40px;/)
+      const menuCss = readFileSync("src/menu.css", "utf8").replace(/\r\n/g, "\n")
+      expect(menuCss).toMatch(/\.ab-menu \.sm-scope \.staggered-menu-header \{[^}]*padding: 20px 24px;/)
+    })
+
+    it("makes the group a row of its own that does not shrink, and gives it no position (the Windows note hangs from the bar)", () => {
+      const group = rule(block, ".ab-learn-barend")
+      expect(group).toContain("display: flex;")
+      expect(group).toContain("flex: none;")
+      expect(group).toContain("align-items: center;")
+      expect(group).toContain("gap: 10px;")
+      expect(group).not.toContain("position")
+      expect(rule(block, ".ab-learn-cardbar")).toContain("position: relative;")
+    })
+
+    it("on a phone puts the group on a second row, to the right, and reserves nothing at the end of the bar", () => {
+      expect(phoneStart).toBeGreaterThan(0)
+      const bar = rule(phone, "  .ab-learn-cardbar").replace(/\n  /g, "\n")
+      expect(bar).toContain("flex-wrap: wrap;")
+      expect(bar).toContain("padding-right: 0;")
+      const group = rule(phone, "  .ab-learn-barend").replace(/\n  /g, "\n")
+      expect(group).toContain("flex: 0 0 100%;")
+      expect(group).toContain("justify-content: flex-end;")
+    })
+
+    it("lets the phone rule win by coming after the rule it overrides", () => {
+      expect(block.indexOf(CLEAR)).toBeGreaterThan(0)
+      expect(phoneStart).toBeGreaterThan(block.indexOf(CLEAR))
+    })
   })
 })

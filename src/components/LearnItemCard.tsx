@@ -317,15 +317,18 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
           {`\u2190 ${card.subjectName}`}
         </a>
         <span className="ab-learn-sp" />
-        {card.windows === null ? null : <WindowsNote id={card.id} blocks={card.windows} />}
-        <span className="ab-learn-cap ab-learn-pos">{`${card.position} / ${card.total}`}</span>
-        <StepLink href={card.prev === null ? null : guideHash(card.subject, card.prev)} label="Previous item" mark={"\u2039"} step="prev" />
-        <StepLink
-          href={card.next === null || card.nextLocked ? null : guideHash(card.subject, card.next)}
-          label={card.nextIsGate ? (card.nextLocked ? "Gate, locked" : "Gate") : "Next item"}
-          mark={"\u203a"}
-          step="next"
-        />
+        {/* The right side of the bar is ONE group (the Windows note, the count and the two arrows), so that learn.css can keep it clear of the Menu button and, on a phone, put it on a row of its own. */}
+        <div className="ab-learn-barend">
+          {card.windows === null ? null : <WindowsNote id={card.id} blocks={card.windows} />}
+          <span className="ab-learn-cap ab-learn-pos">{`${card.position} / ${card.total}`}</span>
+          <StepLink href={card.prev === null ? null : guideHash(card.subject, card.prev)} label="Previous item" mark={"\u2039"} step="prev" />
+          <StepLink
+            href={card.next === null || card.nextLocked ? null : guideHash(card.subject, card.next)}
+            label={card.nextIsGate ? (card.nextLocked ? "Gate, locked" : "Gate") : "Next item"}
+            mark={"\u203a"}
+            step="next"
+          />
+        </div>
       </div>
       <div className="ab-learn-cgrid">
         <section
@@ -684,8 +687,10 @@ export function LearnGatePage({ gate, backRef, enter = "open", learn = null }: L
           {`\u2190 ${gate.subjectName}`}
         </a>
         <span className="ab-learn-sp" />
-        <StepLink href={gate.prev === null ? null : guideHash(gate.subject, gate.prev)} label="Previous item" mark={"\u2039"} step="prev" />
-        <StepLink href={null} label="Next item" mark={"\u203a"} step="next" />
+        <div className="ab-learn-barend">
+          <StepLink href={gate.prev === null ? null : guideHash(gate.subject, gate.prev)} label="Previous item" mark={"\u2039"} step="prev" />
+          <StepLink href={null} label="Next item" mark={"\u203a"} step="next" />
+        </div>
       </div>
       <div className="ab-learn-cgrid">
         <section className="ab-learn-ctile ab-learn-ctitle" data-size={gate.titleSize} data-spot="glow" aria-label="This gate">
