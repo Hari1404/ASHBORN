@@ -61,14 +61,16 @@ export const REGION_NEEDS: Readonly<Record<string, readonly Need[]>> = {
     hard("python/F", "lists"),
     hardItem("PY-24", "tuples: the pairs that `.items()` gives"),
   ],
-  "python/H": pythonAtoF("PY-31 to PY-34 use functions, loops, lists, strings and `sorted`"),
+  // Packet F1 (DECISIONS_LEARN.md 19w): the hard gate PYG-8 asks for lengths and distances, so la/A comes first. The next region of a subject waits for the gate before it, so Python I and what needs Python I wait for la/A as well.
+  "python/H": [...pythonAtoF("PY-31 to PY-34 use functions, loops, lists, strings and `sorted`"), hard("la/A", "length and distance: you can only call an answer wrong if you know the right one")],
   "python/I": [
     ...pythonAtoF("regions A to F"),
     hard("terminal/TA", "terminal commands: make a folder, change into it"),
     hard("terminal/TB", "terminal commands: copy a file, delete a folder, save output with `>`, run a file"),
   ],
   "python/J": [...pythonAtoF("regions A to F"), hardItem("PY-34", "`assert`"), hardItem("PY-35", "`import math`")],
-  "python/K": [...pythonAtoF("loops, functions, lists"), hardItem("PY-35", "`import`")],
+  // Packet F1: the hard gate PYG-11 checks a simulation against the exact answer by counting, which prob/A teaches.
+  "python/K": [...pythonAtoF("loops, functions, lists"), hardItem("PY-35", "`import`"), hard("prob/A", "the exact answer by counting, which the simulation is checked against")],
   // Terminal
   "terminal/TB": [hard("terminal/TA", "`mkdir`, `cd`, `ls`")],
   // NumPy

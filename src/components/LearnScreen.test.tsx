@@ -24,6 +24,8 @@ vi.mock("@/components/LearnTitle", async () => {
 })
 const motion = vi.hoisted(() => ({ reduced: false }))
 vi.mock("@/lib/learnMotion", () => ({ prefersReducedMotion: () => motion.reduced }))
+// Packet F1 (DECISIONS_LEARN.md 19w): a gate that has a document is READ down a page (src/components/LearnGateReading.tsx; its tests are in LearnGatePage.read.test.tsx). The tests of THIS file are about the screen and about the tile page, which is the page of every gate that has no document (25 of the 36 gates today, and any gate whose document is missing), so the documents are switched off here: every gate of this file gets the tile page.
+vi.mock("@/lib/learnGateDoc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/learnGateDoc")>()), hasGateDoc: () => false, prefetchGateDoc: () => {} }))
 
 import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
 import type { LearnItemRow } from "@/lib/learnApi"

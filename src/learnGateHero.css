@@ -1,0 +1,131 @@
+/* AB:LEARN.GATE-HERO:START */
+/* The head of a gate page with the paper look (src/components/LearnGateHero.tsx, Packet F2). It reads the gate's own tokens (--ab-gp-*, set by the look of the gate, e.g. src/gateTheme10.css); the values after the commas are only what shows for the moment before that file has arrived. Everything is scoped to .ab-gh, nothing is written on the root of the page. */
+.ab-gh {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.ab-gh-eye {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  max-width: 100%;
+  margin: 18px 0 14px;
+  padding: 4px 16px 4px 6px;
+  border: 2px solid var(--ab-gp-ink, #221e11);
+  border-radius: 999px;
+  font: 600 13px / 1.45 var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ab-gp-ac, #5b21b6);
+}
+.ab-gh-eyet {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* the tag of the gate (PYG-10) is not broken at its hyphen when the pill wraps on a phone */
+.ab-gh-tag {
+  white-space: nowrap;
+}
+.ab-gh-badge,
+.ab-gh-reg {
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.ab-gh-badge {
+  background: var(--ab-gp-nv, #0d1b2a);
+  color: var(--ab-gp-tl, #5ad1c8);
+  letter-spacing: 0.08em;
+  text-transform: none;
+}
+.ab-gh-reg {
+  background: var(--ab-gp-as, #e7dcf9);
+  color: var(--ab-gp-ac, #5b21b6);
+}
+.ab-gh-title {
+  margin: 0 0 22px;
+  font: 900 clamp(42px, 7.2vw, 90px) / 0.92 var(--ab-gp-f1, Georgia, serif);
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  color: var(--ab-gp-ink, #221e11);
+}
+.ab-gh-w {
+  --ab-gh-i: 0;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 0.06em;
+  background: linear-gradient(#0000 62%, color-mix(in srgb, var(--ab-gp-tl, #5ad1c8) 40%, transparent) 62% 88%, #0000 88%);
+  overflow-wrap: anywhere;
+}
+.ab-gh-uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 26px;
+}
+.ab-gh-cap {
+  margin-right: 6px;
+  font: 500 12px / 1 var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ab-gp-mu, #5c5744);
+}
+.ab-gh-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font: 600 13px / 1.4 var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
+  text-decoration: none;
+  transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.ab-gh-chip[data-kind="id"] {
+  background: var(--ab-gp-nv, #0d1b2a);
+  color: var(--ab-gp-tl, #5ad1c8);
+}
+.ab-gh-chip[data-kind="word"] {
+  border: 1.5px solid var(--ab-gp-ink, #221e11);
+  background: transparent;
+  color: var(--ab-gp-ink, #221e11);
+  font-weight: 500;
+}
+a.ab-gh-chip:hover {
+  transform: rotate(-4deg) scale(1.08);
+}
+a.ab-gh-chip:focus-visible {
+  outline: 3px solid var(--ab-gp-ac, #5b21b6);
+  outline-offset: 3px;
+}
+/* a piece of code inside a chip takes the colour of the chip (the app's code colour is white, which is lost on paper) */
+.ab-gh-code {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ab-learn-gpage[data-enter="open"] .ab-gh-w {
+    animation: ab-gh-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--ab-gh-i, 0) * 120ms + 150ms);
+  }
+}
+@keyframes ab-gh-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em) scaleY(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 599px) {
+  .ab-gh-eye {
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+  }
+}
+/* AB:LEARN.GATE-HERO:END */

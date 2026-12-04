@@ -239,7 +239,10 @@ describe("itemCard: one item", () => {
   it("says what the next region needs from other subjects, and drops what the order already gives", () => {
     expect(gateCard("python", "PYG-8")?.needsNext.map((n) => n.label)).toEqual(["Terminal A", "Terminal B"])
     expect(gateCard("prob", "PBG-2")?.needsNext.map((n) => [n.label, n.hard])).toEqual([["NumPy E", false]])
-    expect(gateCard("python", "PYG-7")?.needsNext).toEqual([]) // PYG-7 comes before the region that needs Terminal
+    // Packet F1 (19w): the hard gate PYG-8 needs la/A and PYG-11 needs prob/A, so the gate before each of them says so on its Needs next.
+    expect(gateCard("python", "PYG-7")?.needsNext.map((n) => [n.label, n.hard])).toEqual([["Linear algebra A", true]])
+    expect(gateCard("python", "PYG-10")?.needsNext.map((n) => [n.label, n.hard])).toEqual([["Probability A", true]])
+    expect(gateCard("python", "PYG-6")?.needsNext).toEqual([]) // PYG-6 comes before a region that needs nothing from another subject
   })
 
   it("says that nothing comes after the last gate of a subject, with no link and nothing to finish first", () => {

@@ -1329,6 +1329,91 @@
     transition: none;
   }
 }
+/* THE GATE THAT IS READ (Packet F1, DECISIONS_LEARN.md 19w). A gate that has a document is not a grid of tiles: the page (ab-learn-gpage) is NOT as tall as the window and it scrolls like any page. It shares the bar, the title tile, After this gate, the foot and the arrival variables of the card page; the words in between are the reading column (src/learnGate.css, loaded with src/components/LearnGateReading.tsx). The column (ab-learn-gcol) is 760 px wide at most and sits in the middle under the bar, which keeps its 1320 px (the bar leaves its right end free for the Menu button, C92). */
+.ab-learn-gpage {
+  --ab-learn-enter-base: 350ms;
+  --ab-learn-enter-gap: 55ms;
+  --ab-learn-enter-ms: 450ms;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1320px; /* the same as the card page: the bar keeps its right end free for the Menu button by that number (C92, and a test compares the two) */
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-bottom: 36px;
+}
+.ab-learn-gpage[data-enter="step"] {
+  --ab-learn-enter-base: 0ms;
+  --ab-learn-enter-gap: 20ms;
+  --ab-learn-enter-ms: 220ms;
+}
+.ab-learn-gpage[data-enter="step"] .ab-learn-ctitle::after {
+  animation: none;
+}
+.ab-learn-gcol {
+  box-sizing: border-box;
+  max-width: 760px;
+  margin: 0 auto;
+}
+/* A gate with the paper look wraps its column (ab-learn-gwrap, Packet F2, DECISIONS_LEARN.md 19y) so that the contents list of src/components/LearnGateFrame.tsx can stand at its left. From 900 px wide the wrap is a grid of the list (220 px, column 1) and the column (820 px at most, column 2), 56 px apart, in the middle of the page; the column is PLACED in column 2, row 1 by its own rule, so the room at the left is kept whether the list (a lazy chunk) has arrived or not and the words never jump sideways when it does. Under 900 px the wrap is a plain block and the list is not drawn. The css of the list is src/learnGateFrame.css. */
+.ab-learn-gwrap {
+  display: block;
+}
+@media (min-width: 900px) {
+  .ab-learn-gwrap {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 820px);
+    column-gap: 56px;
+    justify-content: center;
+  }
+  .ab-learn-gwrap > .ab-learn-gcol {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+}
+.ab-learn-ghead {
+  margin-bottom: 24px;
+}
+.ab-learn-ghead .ab-learn-ctitle {
+  min-height: 230px;
+}
+/* The title tile of a gate that is read has no fixed height (the item card's grid gives its tile one): its box grows with its words, so the Uses chips under the title are never cut at the edge, whatever the height of the window and the room kept for the big number. */
+.ab-learn-ghead .ab-learn-ctitle .ab-learn-cscroll {
+  flex: 1 0 auto;
+}
+.ab-learn-gpage .ab-learn-cnext {
+  margin-top: 4px;
+}
+/* On a gate that is read there is no grid to give the After this gate tile a height, and its scroll box (flex: 1 1 0) shrank to nothing from 900 px wide, which cut the next region and what it needs after one line (found in Chromium at 1365 px, Checkpoint 8). The tile is as tall as its words, like the one under 900 px. */
+.ab-learn-gpage .ab-learn-cnext .ab-learn-cscroll {
+  flex: 0 0 auto;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.ab-learn-gwait {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0 0 40px;
+}
+@media (min-width: 600px) {
+  .ab-learn-ghead .ab-learn-ctitle .ab-learn-cscroll {
+    padding-top: calc(clamp(90px, 22vh, 190px) * 0.82 - 24px);
+  }
+}
+@media (max-width: 599px) {
+  .ab-learn-ghead .ab-learn-ctitle .ab-learn-cscroll {
+    padding-top: 76px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-gpage .ab-learn-ctile::before,
+  .ab-learn-gpage .ab-learn-ctile:not(.ab-learn-ctitle),
+  .ab-learn-gpage .ab-learn-cardbar,
+  .ab-learn-gpage .ab-learn-cfoot {
+    animation: none;
+  }
+}
 /* AB:LEARN.CARD-VIEW:END */
 /* AB:LEARN.START-BUTTON:START */
 /* The Start / End button of the item card (LearnStartButton.tsx, Packet B2). It is the HoldButton of the Pro Timer, shaped like the sketch: a pill 224 by 58 px with the hint under it. The label is drawn three times by HoldButton (the button, the fill, the crest of the fill) and holds two words: the button shows ab-learn-sbmain, the fill (hb-fill) and its crest (hb-crest) show ab-learn-sbfill ("Start", "Ending", "Undoing"). The doubled class lifts these rules over the utility classes of HoldButton. */

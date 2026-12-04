@@ -1,0 +1,212 @@
+/* AB:LEARN.GATE-FRAME:START */
+/* What a paper gate has around its words (Packet F2, DECISIONS_LEARN.md 19y; the markup is src/components/LearnGateFrame.tsx). It is loaded with that component, which is a lazy chunk used only for a gate that has a look, so none of it is in the first Learn chunk. The colours come from the tokens of the gate's own theme file (--ab-gp-*, src/gateTheme10.css); the fallbacks here are only for a gate whose theme has not written them. The look of the marker (its border, its fill, its needle) and the tilt and ink of the stamp are written in the theme file, which is scoped to the page and so wins over what is written here.
+   Everything stands inside the page of the gate (.ab-learn-gpage), which is its own stacking context: the progress band is z-index 20 in it, under the bar (30) and far under the Menu button, which is outside the page (z-index 40, C92).
+   THE PROGRESS LINE. The page writes ONE number, --ab-gp-p (0 at the top, 1 at the end), on itself; the line and the marker read it and nothing else. It is a band fixed at the top of the window: a dotted line that grows from the left edge and the marker at its end. The marker stops 130 px short of the right edge so that it never goes under the Menu button (its left edge is 101 px from the edge of the window and it throws a halo of 8 px, so 130 less the 18 px of the marker leaves 11 px free of the button itself; this number goes with the 96 px of the bar, C92). The marker is 18 px and not the 22 px of the target, so that at the top, where it stands over the left edge, it does not touch the back button (18 px from the edge). The band has a paper backing that comes in while the first few dozen pixels are scrolled, so that words running up under the line are hidden; at the very top it is clear, so nothing is drawn over the back button. */
+.ab-learn-gpage[data-look="paper"] {
+  --ab-gp-p: 0; /* the page writes it while it is scrolled (LearnGateFrame.tsx); this is its value before the first read */
+}
+
+.ab-gf-prog {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: calc(env(safe-area-inset-top, 0px) + 26px);
+  pointer-events: none;
+}
+.ab-gf-prog::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ab-gp-bg, #f4f3f0);
+  border-bottom: 1px solid var(--ab-gp-ln, #d8d6cf);
+  opacity: min(1, calc(var(--ab-gp-p, 0) * 60));
+}
+.ab-gf-line {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 0;
+  height: 6px;
+  width: calc(18px + var(--ab-gp-p, 0) * (100% - 130px));
+  overflow: hidden;
+}
+/* The dots slide to the right, 12 px (one period) every second, by moving a strip that is one period wider than the line: a transform, so it costs the page nothing. */
+.ab-gf-line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  right: 0;
+  background: repeating-linear-gradient(90deg, var(--ab-gp-ac, #5b21b6) 0 6px, transparent 6px 12px);
+  animation: ab-gf-slide 1s linear infinite;
+}
+@keyframes ab-gf-slide {
+  to {
+    transform: translateX(12px);
+  }
+}
+.ab-gf-mark {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 2px);
+  left: calc(var(--ab-gp-p, 0) * (100% - 130px));
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--ab-gp-ink, #221e11);
+  background: var(--ab-gp-ac, #5b21b6);
+}
+/* THE HEIGHT OF THE PAGE. The reading column (learnGate.css) skips the layout of the sections that are not near the window (content-visibility: auto), and counts each of them as 760 px until it has been drawn. The list and the progress line need the true height from the start: a click on an entry asks the browser to scroll to a place that lies below sections it has not drawn, the browser works out where that is from the 760 px, and the page stops short (seen at 1000 px wide: a click on The answer stopped in the middle of Step 2); the progress number is a share of the height, and the marker jumped as the real heights came in. So a page that has this frame draws every section from the start (the rule has three classes, learnGate.css has two). A gate with no frame keeps the saving. */
+.ab-learn-gpage[data-look="paper"] .ab-gate-sec {
+  content-visibility: visible;
+}
+/* A section that the list scrolls to stops below the band, not under it. */
+[data-rail] {
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 44px);
+}
+/* THE CONTENTS LIST. For a laptop: from 900 px wide the page is a grid of the list (220 px, column 1) and the reading column (learn.css, .ab-learn-gwrap); under 900 px it is not drawn. It is sticky at 96 px under the top of the window and starts low, below the head of the page (400 px, or less on a window that is not tall, so its four entries are always in the window). The selector of an entry is two classes: the rule .ab-learn button { color: inherit; font: inherit } (learn.css) is as specific as one class and comes first in the sheet order of a build, so a one-class rule here would lose to it (the same trap as the Pass button, notes 9). */
+.ab-gf-rail {
+  display: none;
+}
+@media (min-width: 900px) {
+  .ab-gf-rail {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + 96px);
+    box-sizing: border-box;
+    max-height: calc(100vh - 130px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding-top: min(400px, calc(100vh - 360px));
+  }
+  .ab-gf-rail::-webkit-scrollbar {
+    display: none;
+  }
+}
+.ab-gf-rail .ab-gf-ent {
+  position: relative;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 4px 8px 22px;
+  border: 0;
+  border-bottom: 1px dashed var(--ab-gp-ln, #d8d6cf);
+  background: none;
+  text-align: left;
+  font: 500 12.5px / 1.4 var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
+  color: var(--ab-gp-mu, #5f5b50);
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    padding 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.ab-gf-rail .ab-gf-ent:hover {
+  color: var(--ab-gp-ink, #221e11);
+}
+.ab-gf-rail .ab-gf-ent:focus-visible {
+  outline: 3px solid var(--ab-gp-ac, #5b21b6);
+  outline-offset: 3px;
+}
+/* The arrow of the entry in view: it grows out of the left edge. */
+.ab-gf-rail .ab-gf-ent::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 0;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--ab-gp-ac, #5b21b6);
+  clip-path: polygon(0 0, 60% 0, 100% 50%, 60% 100%, 0 100%);
+  transition: width 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.ab-gf-rail .ab-gf-ent[data-on="true"] {
+  padding-left: 30px;
+  color: var(--ab-gp-ac, #5b21b6);
+}
+.ab-gf-rail .ab-gf-ent[data-on="true"]::before {
+  width: 16px;
+}
+@media (pointer: coarse) {
+  .ab-gf-rail .ab-gf-ent {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+/* THE STAMP of a passed gate. It stands in the foot (position: relative there, in the theme file), to the left of the Pass button (224 px wide, 26 px of air), tilted by the gate's own angle and inked in its own green. A gate that was passed in this view has it hit on the page once (data-fresh; the thump of the target); one that was already passed when the page opened has it at rest. Under 600 px there is no room beside the button, so a foot that has the stamp gets 98 px more room at its top and the stamp is smaller and stands there, at the left, above the button. */
+.ab-gf-stamp {
+  position: absolute;
+  z-index: 1;
+  right: 250px;
+  top: calc(50% + 12px);
+  width: 150px;
+  height: auto;
+  translate: 0 -50%;
+  rotate: var(--ab-gp-sa, -8deg);
+  color: var(--ab-gp-ok, #12803f);
+  opacity: 0.9;
+  pointer-events: none;
+  overflow: visible;
+}
+.ab-gf-s1 {
+  font: 500 11px var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
+  letter-spacing: 0.2em;
+}
+.ab-gf-s2 {
+  font: 900 30px var(--ab-gp-f1, Georgia, serif);
+  letter-spacing: 0.06em;
+}
+.ab-gf-s3 {
+  font: 500 9.5px var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
+}
+.ab-gf-stamp[data-fresh="true"] {
+  animation: ab-gf-thump 0.6s cubic-bezier(0.2, 1.5, 0.3, 1) both;
+}
+@keyframes ab-gf-thump {
+  0% {
+    opacity: 0;
+    scale: 2.8;
+    rotate: -34deg;
+  }
+  55% {
+    opacity: 0.95;
+    scale: 0.93;
+    rotate: var(--ab-gp-sa, -8deg);
+  }
+  100% {
+    opacity: 0.9;
+    scale: 1;
+    rotate: var(--ab-gp-sa, -8deg);
+  }
+}
+@media (max-width: 599px) {
+  .ab-learn-gpage[data-look="paper"] .ab-learn-cfoot:has(> .ab-gf-stamp) {
+    padding-top: 128px;
+  }
+  .ab-gf-stamp {
+    left: 4px;
+    right: auto;
+    top: 14px;
+    width: 108px;
+    translate: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gf-line::before,
+  .ab-gf-stamp[data-fresh="true"] {
+    animation: none;
+  }
+  .ab-gf-rail .ab-gf-ent,
+  .ab-gf-rail .ab-gf-ent::before {
+    transition: none;
+  }
+}
+/* AB:LEARN.GATE-FRAME:END */

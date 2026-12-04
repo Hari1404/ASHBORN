@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
+import { Fragment, Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { Bug, Check, Crosshair, Eye, Flag, Lock, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
 import HoldButton from "@/components/HoldButton"
 import LearnStartButton from "@/components/LearnStartButton"
@@ -14,20 +14,25 @@ import {
   GATE_LAST,
   GATE_NO_NEEDS,
   countUpValue,
+  dayWords,
   gateButton,
   sourceBlend,
   timeLine,
+  titleSize as sizeOfTitle,
   type CardBlock,
   type GateButtonMode,
   type GateButtonStep,
   type GateCard,
   type ItemCard,
 } from "@/lib/learnCard"
+import { prefetchGateDoc } from "@/lib/learnGateDoc"
 import { prefersReducedMotion } from "@/lib/learnMotion"
 import { ANSWER_WAIT_MS, HOLD_MS, answerLock, answerLockText, endGate, type AnswerLock, type ButtonAction, type ButtonMode, type EndGate } from "@/lib/learnStart"
 import type { TextPart } from "@/lib/learnView"
 import { guideHash } from "@/lib/screens"
 import type { LearnWriteResult } from "@/lib/useLearnState"
+import type { SceneState } from "@/lib/sceneRuntime"
+import { useGateDoc } from "@/lib/useGateDoc"
 import { useLearnFinish } from "@/lib/useLearnFinish"
 
 // AB:LEARN.CARD-VIEW:START
@@ -266,6 +271,11 @@ const OPEN_LOCK: AnswerLock = { kind: "open" }
 
 export default function LearnItemCard({ card, backRef, enter = "open", learn = null }: LearnItemCardProps) {
   const [revealed, setRevealed] = useState(false)
+  // The arrow of the last item of a region leads to its gate: fetch the text of that gate now, quietly (learnGateDoc.ts: not on data-saver, not when it has no document).
+  const gateAhead = card.nextIsGate ? card.next : null
+  useEffect(() => {
+    prefetchGateDoc(gateAhead)
+  }, [gateAhead])
   // THE ANSWER LOCK (learnStart.ts, PLAN pick 4): while the item is started and not done the answer opens ANSWER_WAIT_MS after the server's time of Start, and End needs the answer opened once in THIS view
   // (seenRef; the card is made new for every item, so it starts false). The seconds are never counted: every second the card only asks the server clock again (serverNowMs) and draws what is left.
   const seenRef = useRef(false)
@@ -586,9 +596,18 @@ const PASS_LOOK: Record<GateButtonMode, { bg: string; text: string; fill: string
   passed: { bg: "rgba(82, 217, 140, 0.12)", text: "#52d98c", fill: "#5b6270", fillText: "#ffffff" },
 }
 
+// The same four modes on a page with the paper look: ink on paper while it is shut, the navy and teal of the gate when it is ready, the green of the target once it is passed.
+const PAPER_DIM = { bg: "color-mix(in srgb, #221e11 9%, transparent)", text: "#5c5744", fill: "#5b6270", fillText: "#ffffff" }
+const PAPER_PASS_LOOK: Record<GateButtonMode, { bg: string; text: string; fill: string; fillText: string }> = {
+  locked: PAPER_DIM,
+  closed: PAPER_DIM,
+  ready: { bg: "#0d1b2a", text: "#5ad1c8", fill: "#14532d", fillText: "#b6f5cf" },
+  passed: { bg: "#14532d", text: "#b6f5cf", fill: "#0d1b2a", fillText: "#5ad1c8" },
+}
+
 type PassNote = { kind: "error" | "busy"; text: string }
 
-function GatePassButton({ step, ready, onPass }: { step: GateButtonStep; ready: boolean; onPass: () => Promise<LearnWriteResult> }) {
+function GatePassButton({ step, ready, onPass, paper = false }: { step: GateButtonStep; ready: boolean; onPass: () => Promise<LearnWriteResult>; paper?: boolean }) {
   const [nonce, setNonce] = useState(0)
   const [note, setNote] = useState<PassNote | null>(null)
   const [shake, setShake] = useState<"a" | "b" | null>(null)
@@ -632,7 +651,7 @@ function GatePassButton({ step, ready, onPass }: { step: GateButtonStep; ready: 
     setNote({ kind: "error", text: result.text })
     timer.current = window.setTimeout(() => setNote(null), PASS_NOTE_MS)
   }
-  const look = PASS_LOOK[step.mode]
+  const look = (paper ? PAPER_PASS_LOOK : PASS_LOOK)[step.mode]
   const icon = step.mode === "locked" || step.mode === "closed" ? <Lock size={18} strokeWidth={2} aria-hidden="true" /> : step.mode === "passed" ? <Check size={18} strokeWidth={2.4} aria-hidden="true" /> : <Flag size={18} strokeWidth={2} aria-hidden="true" />
   return (
     <div className="ab-learn-sb" data-pass={step.mode} data-note={note?.kind} data-shake={shake ?? undefined}>
@@ -669,57 +688,251 @@ function GatePassButton({ step, ready, onPass }: { step: GateButtonStep; ready: 
   )
 }
 
+// The pieces of the gate page, drawn the same on the old page (tiles) and on the page that is read (a gate with a document).
+function GateTitleTile({ gate, title, enter }: { gate: GateCard; title: string; enter: CardEnter }) {
+  return (
+    <section className="ab-learn-ctile ab-learn-ctitle" data-size={sizeOfTitle(title)} data-spot="glow" aria-label="This gate">
+      <Ghost value={gate.ghost} play={enter === "open"} />
+      <div className="ab-learn-cscroll">
+        <div className="ab-learn-ccode">{gate.code}</div>
+        <LearnTitle key={title} text={title} effect={SUBJECT_EFFECT[gate.subject]} baseMs={enter === "open" ? TITLE_START_MS : 0} still={enter === "step"} />
+        <div className="ab-learn-ccrumb">{gate.crumb}</div>
+        <div className="ab-learn-cneeds">
+          <span className="ab-learn-cneedcap">Uses</span>
+          {gate.uses.map((use, i) =>
+            use.href === null ? (
+              <span key={i} className="ab-learn-cuse">
+                <span>
+                  <Parts parts={use.parts} />
+                </span>
+              </span>
+            ) : (
+              <a key={i} className="ab-learn-cuse" href={use.href} data-link="true">
+                <span>
+                  <Parts parts={use.parts} />
+                </span>
+              </a>
+            ),
+          )}
+        </div>
+      </div>
+      <SpotGlow />
+    </section>
+  )
+}
+
+function GateNextTile({ gate, at }: { gate: GateCard; at: number }) {
+  const lastGate = gate.next.href === null && gate.next.words === GATE_LAST
+  return (
+    <section className="ab-learn-ctile ab-learn-cnext" data-spot="glow" style={place(at)} aria-labelledby={`ab-learn-next-${gate.id}`}>
+      <div className="ab-learn-chead">
+        <h2 className="ab-learn-ch2" id={`ab-learn-next-${gate.id}`}>
+          After this gate
+        </h2>
+      </div>
+      <div className="ab-learn-cscroll">
+        {gate.next.href === null ? (
+          <p className="ab-learn-cnone">{gate.next.words}</p>
+        ) : (
+          <a className="ab-learn-cnextlink" href={gate.next.href}>
+            {gate.next.words}
+          </a>
+        )}
+        {lastGate ? null : (
+          <div className="ab-learn-cneeds">
+            <span className="ab-learn-cneedcap">Needs next</span>
+            {gate.needsNext.length === 0 ? (
+              <span className="ab-learn-cnone">{GATE_NO_NEEDS}</span>
+            ) : (
+              gate.needsNext.map((need) => (
+                <a key={need.href + need.label + need.hard} className="ab-learn-cneed" href={need.href} data-hard={need.hard ? "true" : "false"}>
+                  <b>{need.label}</b>
+                  {need.hard ? null : <i className="ab-learn-chint">hint</i>}
+                  <span>
+                    <Parts parts={need.why} />
+                  </span>
+                </a>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+      <SpotGlow />
+    </section>
+  )
+}
+
+function GateBar({ gate, backRef, arrows = true }: { gate: GateCard; backRef: RefObject<HTMLAnchorElement | null>; arrows?: boolean }) {
+  return (
+    <div className="ab-learn-cardbar" style={place(0)}>
+      <a ref={backRef} className="ab-learn-back" href={guideHash(gate.subject)}>
+        {`\u2190 ${gate.subjectName}`}
+      </a>
+      <span className="ab-learn-sp" />
+      {arrows ? (
+        <div className="ab-learn-barend">
+          <StepLink href={gate.prev === null ? null : guideHash(gate.subject, gate.prev)} label="Previous item" mark={"\u2039"} step="prev" />
+          <StepLink href={null} label="Next item" mark={"\u203a"} step="next" />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// The foot of a gate page: the Pass button, and on a paper gate that is passed the stamp. There is no time in it (the owner, 3 Dec 2026: a gate can take more or less time than any number said here, so the page says none; DECISIONS_LEARN.md 19y). data-rail marks it as the Pass entry of the contents list of a paper gate.
+function GateFoot({ step, learn, at, paper = false, stamp = null }: { step: GateButtonStep; learn: GateLearn | null; at: number; paper?: boolean; stamp?: ReactNode }) {
+  if (learn === null) return null
+  return (
+    <div className="ab-learn-cfoot" style={place(at)} data-learn="true" data-rail="pass">
+      <span className="ab-learn-sp" />
+      <GatePassButton step={step} ready={learn.ready} onPass={learn.onPass} paper={paper} />
+      {stamp}
+    </div>
+  )
+}
+
+// A gate that has a document (Packet F1, DECISIONS_LEARN.md 19w) is READ down a page: the title tile, the reading column (src/components/LearnGateReading.tsx, loaded only now), After this gate and the foot. The text comes from useGateDoc; the renderer chunk is asked for at the same time, so the two loads run side by side.
+// While the text is on its way the column says so, and when the load failed it says so and offers Try again. The title is the title of the hard gate (the title of the old task stays in tier1.ts), and the time line is the seed of that gate's own text.
+const GateReading = lazy(() => import("@/components/LearnGateReading"))
+
+// The scene above the title of a hard gate (Packet F2). One lazy unit per gate: opening a gate downloads that gate's scene, its css and its fonts, and nothing of the others. A gate with no entry here has no scene yet.
+const GATE_SCENES: Record<string, ReturnType<typeof lazy<(props: { state: SceneState; instant?: boolean }) => ReactNode>>> = {
+  "PYG-10": lazy(() => import("@/components/gateScenes/GateScene10")),
+}
+
+// The look of a hard gate (Packet F2). A gate with an entry here is drawn as a paper page: the paper behind it, the bar with the back button only (no arrows), the hero of src/components/LearnGateHero.tsx instead of the dark title tile. The css of the look (src/gateTheme10.css) comes with the scene module above, so a gate with a look needs a scene. badge: the short mark in the pill of the hero.
+const GATE_LOOKS: Record<string, { badge: string; stamp: string }> = {
+  "PYG-10": { badge: "\u00b11e-9", stamp: "LEVEL" },
+}
+const GateHero = lazy(() => import("@/components/LearnGateHero"))
+// The progress line, the contents list and the stamp of a paper gate (src/components/LearnGateFrame.tsx): one lazy unit, loaded only for a gate that has a look.
+const GateRail = lazy(() => import("@/components/LearnGateFrame").then((m) => ({ default: m.GateRail })))
+const GateStamp = lazy(() => import("@/components/LearnGateFrame").then((m) => ({ default: m.GateStamp })))
+
+// The HoldButton says "holding" on its own button (data-phase) and has no event for it, so the page watches that one attribute below its own root, with ONE MutationObserver that is removed when the page goes. It is how the scene knows the 1.5 s hold has begun.
+function useHolding(root: RefObject<HTMLElement | null>): boolean {
+  const [holding, setHolding] = useState(false)
+  useEffect(() => {
+    const el = root.current
+    if (el === null) return undefined
+    const read = (): void => setHolding(el.querySelector('.ab-learn-sbbtn[data-phase="holding"]') !== null)
+    const watch = new MutationObserver(read)
+    watch.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-phase"] })
+    return () => watch.disconnect()
+  }, [root])
+  return holding
+}
+
+function GateWait({ text, retry }: { text: string; retry: (() => void) | null }) {
+  return (
+    <div className="ab-learn-gwait" role="status">
+      <p className="ab-learn-cnone">{text}</p>
+      {retry === null ? null : (
+        <button type="button" className="ab-learn-cbtn" onClick={retry}>
+          Try again
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function LearnGatePage({ gate, backRef, enter = "open", learn = null }: LearnGatePageProps) {
   const [revealed, setRevealed] = useState(false)
   const [seen, setSeen] = useState(false) // the answer has been opened once in this view
   const [touched, setTouched] = useState(false)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const holding = useHolding(pageRef)
+  const docState = useGateDoc(gate.id)
+  const read = docState.status !== "none"
+  useEffect(() => {
+    if (read) void import("@/components/LearnGateReading")
+  }, [read])
   const toggleAnswer = (): void => {
     setTouched(true)
     if (!revealed) setSeen(true)
     setRevealed((on) => !on)
   }
   const step = gateButton(gate.status, gate.reason, gate.passedDay, seen)
-  const lastGate = gate.next.href === null && gate.next.words === GATE_LAST
+  const [openedPassed] = useState(() => step.mode === "passed") // a gate that is already passed when the page opens shows the finished frame at once
+  const Scene = GATE_SCENES[gate.id]
+  const sceneState: SceneState = step.mode === "passed" ? "done" : step.mode === "ready" ? (holding ? "hold" : "ready") : "closed"
+  const problem =
+    learn === null || learn.problem === null ? null : (
+      <p className="ab-learn-cproblem" role="status">
+        {learn.problem}
+      </p>
+    )
+  if (docState.status !== "none") {
+    const doc = docState.status === "ready" ? docState.doc : null
+    const step1Answer: ReactNode = <Blocks blocks={gate.answer} />
+    const look = GATE_LOOKS[gate.id]
+    const stamp =
+      look !== undefined && step.mode === "passed" ? (
+        <Suspense fallback={null}>
+          <GateStamp tag={gate.id} word={look.stamp} day={gate.passedDay === null ? "" : dayWords(gate.passedDay)} fresh={!openedPassed} />
+        </Suspense>
+      ) : null
+    const column = (
+      <div className="ab-learn-gcol">
+        {Scene === undefined ? null : (
+          <Suspense fallback={null}>
+            <Scene state={sceneState} instant={openedPassed} />
+          </Suspense>
+        )}
+        <div className="ab-learn-ghead">
+          {look === undefined ? (
+            <GateTitleTile gate={gate} title={doc === null ? gate.title : doc.title} enter={enter} />
+          ) : (
+            <Suspense fallback={null}>
+              <GateHero gate={gate} doc={doc} title={doc === null ? gate.title : doc.title} badge={look.badge} />
+            </Suspense>
+          )}
+        </div>
+        {doc !== null ? (
+          <Suspense fallback={<GateWait text={"Loading the gate\u2026"} retry={null} />}>
+            <GateReading doc={doc} revealed={revealed} onToggle={toggleAnswer} step1Answer={step1Answer} />
+          </Suspense>
+        ) : docState.status === "error" ? (
+          <GateWait text="The text of this gate could not be loaded." retry={docState.retry} />
+        ) : (
+          <GateWait text={"Loading the gate\u2026"} retry={null} />
+        )}
+        <GateNextTile gate={gate} at={2} />
+        <GateFoot step={step} learn={learn} at={6} paper={look !== undefined} stamp={stamp} />
+        {problem}
+      </div>
+    )
+    return (
+      <div
+        ref={pageRef}
+        className="ab-learn-page ab-learn-gpage"
+        data-card={gate.id}
+        data-enter={enter}
+        data-gate={gate.status}
+        data-read={docState.status}
+        data-look={look === undefined ? undefined : "paper"}
+      >
+        <GateBar gate={gate} backRef={backRef} arrows={look === undefined} />
+        {look === undefined ? (
+          column
+        ) : (
+          <div className="ab-learn-gwrap">
+            {doc === null ? null : (
+              <Suspense fallback={null}>
+                <GateRail page={pageRef} step2Title={doc.step2.title} />
+              </Suspense>
+            )}
+            {column}
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="ab-learn-page ab-learn-cardpage" data-card={gate.id} data-enter={enter} data-gate={gate.status}>
-      <div className="ab-learn-cardbar" style={place(0)}>
-        <a ref={backRef} className="ab-learn-back" href={guideHash(gate.subject)}>
-          {`\u2190 ${gate.subjectName}`}
-        </a>
-        <span className="ab-learn-sp" />
-        <div className="ab-learn-barend">
-          <StepLink href={gate.prev === null ? null : guideHash(gate.subject, gate.prev)} label="Previous item" mark={"\u2039"} step="prev" />
-          <StepLink href={null} label="Next item" mark={"\u203a"} step="next" />
-        </div>
-      </div>
+      <GateBar gate={gate} backRef={backRef} />
       <div className="ab-learn-cgrid">
-        <section className="ab-learn-ctile ab-learn-ctitle" data-size={gate.titleSize} data-spot="glow" aria-label="This gate">
-          <Ghost value={gate.ghost} play={enter === "open"} />
-          <div className="ab-learn-cscroll">
-            <div className="ab-learn-ccode">{gate.code}</div>
-            <LearnTitle text={gate.title} effect={SUBJECT_EFFECT[gate.subject]} baseMs={enter === "open" ? TITLE_START_MS : 0} still={enter === "step"} />
-            <div className="ab-learn-ccrumb">{gate.crumb}</div>
-            <div className="ab-learn-cneeds">
-              <span className="ab-learn-cneedcap">Uses</span>
-              {gate.uses.map((use, i) =>
-                use.href === null ? (
-                  <span key={i} className="ab-learn-cuse">
-                    <span>
-                      <Parts parts={use.parts} />
-                    </span>
-                  </span>
-                ) : (
-                  <a key={i} className="ab-learn-cuse" href={use.href} data-link="true">
-                    <span>
-                      <Parts parts={use.parts} />
-                    </span>
-                  </a>
-                ),
-              )}
-            </div>
-          </div>
-          <SpotGlow />
-        </section>
+        <GateTitleTile gate={gate} title={gate.title} enter={enter} />
 
         <section
           className="ab-learn-ctile ab-learn-ctask"
@@ -745,57 +958,10 @@ export function LearnGatePage({ gate, backRef, enter = "open", learn = null }: L
           <SpotGlow />
         </section>
 
-        <section className="ab-learn-ctile ab-learn-cnext" data-spot="glow" style={place(2)} aria-labelledby={`ab-learn-next-${gate.id}`}>
-          <div className="ab-learn-chead">
-            <h2 className="ab-learn-ch2" id={`ab-learn-next-${gate.id}`}>
-              After this gate
-            </h2>
-          </div>
-          <div className="ab-learn-cscroll">
-            {gate.next.href === null ? (
-              <p className="ab-learn-cnone">{gate.next.words}</p>
-            ) : (
-              <a className="ab-learn-cnextlink" href={gate.next.href}>
-                {gate.next.words}
-              </a>
-            )}
-            {lastGate ? null : (
-              <div className="ab-learn-cneeds">
-                <span className="ab-learn-cneedcap">Needs next</span>
-                {gate.needsNext.length === 0 ? (
-                  <span className="ab-learn-cnone">{GATE_NO_NEEDS}</span>
-                ) : (
-                  gate.needsNext.map((need) => (
-                    <a key={need.href + need.label + need.hard} className="ab-learn-cneed" href={need.href} data-hard={need.hard ? "true" : "false"}>
-                      <b>{need.label}</b>
-                      {need.hard ? null : <i className="ab-learn-chint">hint</i>}
-                      <span>
-                        <Parts parts={need.why} />
-                      </span>
-                    </a>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-          <SpotGlow />
-        </section>
+        <GateNextTile gate={gate} at={2} />
       </div>
-      <div className="ab-learn-cfoot" style={place(6)} data-learn={learn === null ? undefined : "true"}>
-        <span className="ab-learn-cap">Time</span>
-        <span className="ab-learn-ctime">{gate.time}</span>
-        {learn === null ? null : (
-          <>
-            <span className="ab-learn-sp" />
-            <GatePassButton step={step} ready={learn.ready} onPass={learn.onPass} />
-          </>
-        )}
-      </div>
-      {learn === null || learn.problem === null ? null : (
-        <p className="ab-learn-cproblem" role="status">
-          {learn.problem}
-        </p>
-      )}
+      <GateFoot step={step} learn={learn} at={6} />
+      {problem}
     </div>
   )
 }

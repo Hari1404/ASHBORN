@@ -254,6 +254,7 @@ export type GateCard = {
   colour: string
   regionKey: string
   crumb: string
+  regionName: string // the name of the region, "Numbers on a computer"
   prev: string | null // the last item of the region
   uses: CardUse[] // what the task uses
   task: CardBlock[] // the task, as numbered steps or paragraphs (like the check of an item)
@@ -303,6 +304,12 @@ export function gateTimeLine(seconds: number | null): string {
   return seconds === null ? range : `${loggedText(seconds)} \u00b7 ${range}`
 }
 
+// The time line of a gate that has its own document (Packet F1, DECISIONS_LEARN.md 19w): the seed of that gate's own text (an estimate nobody has timed) in place of the range of 60 to 120 minutes; the logged time comes first when it is known, as in gateTimeLine.
+export function gateSeedTimeLine(seconds: number | null, seedMinutes: number): string {
+  const seed = `about ${seedMinutes} min`
+  return seconds === null ? seed : `${loggedText(seconds)} \u00b7 ${seed}`
+}
+
 // What the next region needs that the order does not already give: a need whose target is in the same subject at or before this region is dropped (it is met when you are here).
 function needsNextOf(index: LearnIndex, key: string): { next: GateNext; needs: Need[] } {
   const at = index.regions.get(key)
@@ -346,6 +353,7 @@ export function gateCard(subject: SubjectId, tag: string, index: LearnIndex = LE
     colour: SUBJECT_COLOURS[subject],
     regionKey: at.region.key,
     crumb: `${subjectNode.name} \u00b7 region ${regionLetter(at.region.id)} ${at.region.n} \u00b7 gate`,
+    regionName: at.region.n,
     prev: at.itemIds[at.itemIds.length - 1] ?? null,
     uses: splitUses(at.region.task.u).map((word) => {
       const item = ID_SHAPE.test(word) ? index.items.get(word) : undefined

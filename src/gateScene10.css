@@ -1,0 +1,241 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-10 (Packet F2, src/components/gateScenes/GateScene10.tsx). Ported from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 10 (.s10, .hd10 ... .st10). The dead rules of that file (.bm, .pa, .pb, .sm, .ep and the keyframes w10 and i10: a balance that gate 10 does not draw) are not ported.
+   Everything is scoped to .ab-gs10 (the scene root) and its own custom properties; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) and data-k (0 reading, 1 all read, 2 done), as in the target. The scene has its own dark panel, so it reads the same on a light page and on a dark one. data-paused (set by the scene runtime) pauses the css animations. */
+.ab-gs10 {
+  --ab-gs10-bk: #0d1b2a;
+  --ab-gs10-tl: #5ad1c8;
+  --ab-gs10-am: #ffc857;
+  --ab-gs10-rx: #ff5a4f;
+  --ab-gs10-f1: "Playfair Display", Georgia, serif;
+  --ab-gs10-f3: "Source Code Pro", ui-monospace, Menlo, Consolas, monospace;
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 14px 20px;
+  margin: 0 0 8px;
+  padding: 16px 18px 18px;
+  background: var(--ab-gs10-bk);
+  border: 3px solid #050b12;
+  border-radius: 18px;
+  box-shadow: 0 8px 0 #050b12;
+  color: #dce6ef;
+  font: 500 13px var(--ab-gs10-f3);
+}
+.ab-gs10 *,
+.ab-gs10 *::before,
+.ab-gs10 *::after {
+  box-sizing: border-box;
+}
+.ab-gs10-hd {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ab-gs10-hd strong {
+  font: 700 20px var(--ab-gs10-f1);
+  letter-spacing: 0.04em;
+  color: var(--ab-gs10-tl);
+}
+.ab-gs10-hd em {
+  font-style: normal;
+  color: #7f95aa;
+}
+.ab-gs10-led {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ab-gs10-rx);
+  box-shadow: 0 0 8px var(--ab-gs10-rx);
+}
+.ab-gs10[data-s="ready"] .ab-gs10-led {
+  background: var(--ab-gs10-am);
+}
+.ab-gs10[data-s="hold"] .ab-gs10-led {
+  animation: ab-gs10-blink 0.3s steps(2) infinite;
+}
+.ab-gs10[data-s="done"] .ab-gs10-led {
+  background: #3ddc84;
+  box-shadow: 0 0 10px #3ddc84;
+}
+.ab-gs10-dial {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: auto;
+  border-radius: 50%;
+  border: 3px solid #24425e;
+  background:
+    repeating-conic-gradient(from -1deg, #5ad1c855 0 2deg, #0000 2deg 15deg),
+    radial-gradient(circle, #112538 60%, #0a1520);
+}
+.ab-gs10-ring {
+  position: absolute;
+  inset: 36px;
+  border-radius: 50%;
+  border: 2px dashed var(--ab-gs10-tl);
+  transition: border-color 0.2s;
+}
+.ab-gs10[data-k="2"] .ab-gs10-ring {
+  border-style: solid;
+  border-color: #3ddc84;
+  box-shadow: 0 0 18px #3ddc8466;
+}
+.ab-gs10-needle {
+  position: absolute;
+  left: calc(50% - 3px);
+  top: 20px;
+  width: 6px;
+  height: 80px;
+  transform-origin: 50% 100%;
+  rotate: 0deg;
+  border-radius: 3px;
+  background: linear-gradient(var(--ab-gs10-am) 62%, #0000 62%);
+  transition: rotate 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.ab-gs10-val {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 30px;
+  text-align: center;
+}
+.ab-gs10-val small {
+  display: block;
+  font-size: 10px;
+  color: #7f95aa;
+}
+.ab-gs10-val b {
+  font-size: 13px;
+  color: var(--ab-gs10-tl);
+}
+.ab-gs10-val b[data-tone="bad"] {
+  color: var(--ab-gs10-rx);
+}
+.ab-gs10-val b[data-tone="ok"] {
+  color: #3ddc84;
+}
+.ab-gs10-checks {
+  align-self: start;
+  min-width: 0;
+}
+.ab-gs10-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border-left: 3px solid #24425e;
+  background: #112538;
+  opacity: 0.25;
+  transition: opacity 0.3s;
+}
+.ab-gs10-row[data-shown="true"] {
+  opacity: 1;
+}
+.ab-gs10-row code {
+  font: 400 0.86em var(--ab-gs10-f3);
+  color: #dce6ef;
+  background: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.ab-gs10-row b {
+  color: #3ddc84;
+}
+.ab-gs10-row[data-bad="true"] b {
+  color: var(--ab-gs10-rx);
+}
+.ab-gs10-row[data-bad="true"] {
+  border-color: var(--ab-gs10-rx);
+}
+.ab-gs10-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 10px;
+  color: #9fb2c4;
+  font-size: 12px;
+}
+.ab-gs10-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+.ab-gs10-strip {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 4px;
+}
+.ab-gs10-strip i {
+  height: 26px;
+  border-radius: 3px;
+  background: #1a2f44;
+  transition: background 0.2s;
+}
+.ab-gs10-strip i[data-now="true"] {
+  outline: 2px solid #fff;
+}
+.ab-gs10 i[data-k="h"] {
+  background: var(--ab-gs10-tl);
+}
+.ab-gs10 i[data-k="n"] {
+  background: var(--ab-gs10-rx);
+}
+.ab-gs10 i[data-k="f"] {
+  background: var(--ab-gs10-am);
+}
+.ab-gs10 i[data-k="z"] {
+  background: #8a99a8;
+}
+.ab-gs10 i[data-k="d"] {
+  background: #9b8cff;
+}
+.ab-gs10[data-s="hold"] {
+  animation: ab-gs10-shake 0.25s steps(2) infinite;
+}
+.ab-gs10[data-s="done"] {
+  border-color: #1c5a38;
+  box-shadow:
+    0 8px 0 #1c5a38,
+    0 0 30px #3ddc8444;
+}
+.ab-gs10[data-paused="true"],
+.ab-gs10[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs10[data-instant="true"] * {
+  transition: none;
+}
+@keyframes ab-gs10-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes ab-gs10-shake {
+  50% {
+    rotate: 10deg;
+  }
+}
+@media (max-width: 700px) {
+  .ab-gs10 {
+    grid-template-columns: 1fr;
+  }
+  .ab-gs10-strip {
+    grid-template-columns: repeat(12, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs10,
+  .ab-gs10 * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */
