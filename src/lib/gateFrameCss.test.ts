@@ -9,7 +9,7 @@ const frame = read("src/learnGateFrame.css")
 const menu = read("src/menu.css")
 const learn = read("src/learn.css")
 const gate = read("src/learnGate.css")
-const theme = read("src/gateTheme10.css")
+const paper = read("src/gatePaper.css") // the rules shared by all the paper gates (the Menu button's halo moved here from gateTheme10.css when the other ten gates got their look, Packet F3)
 
 // The declarations of the first rule whose selector is exactly `selector` (a rule with no nested block).
 function rule(css: string, selector: string): string {
@@ -53,7 +53,7 @@ describe("the progress line and its marker stop short of the Menu button", () =>
     const padding = /padding: (\d+)px (\d+)px;/.exec(rule(menu, ".ab-menu .sm-scope .staggered-menu-header"))
     const buttonEdge = Number(padding?.[2]) + MENU_WIDTH
     expect(buttonEdge).toBe(101)
-    const halo = /box-shadow: 0 0 0 (\d+)px #f4f3f0;/.exec(theme.slice(theme.indexOf('sm-toggle[aria-expanded="false"] {')))
+    const halo = /box-shadow: 0 0 0 (\d+)px #f4f3f0;/.exec(paper.slice(paper.indexOf('sm-toggle[aria-expanded="false"] {')))
     const haloSize = Number(halo?.[1])
     expect(haloSize).toBe(8)
     // the marker's right edge is (gap - marker width) from the window's edge
@@ -101,3 +101,50 @@ describe("less motion", () => {
     expect(reduce).toContain("animation: none;")
   })
 })
+
+// The stamp word (Packet F3, DECISIONS_LEARN.md 19z). The word is 30 px in the target, and in seven of the eleven gates the display font makes it wider than the inner ring of the stamp (98 of its 140 units; BADGED 120, DATED 125, PAIRED 151 ...), so it ran over the ring. Each of those gates now sets --ab-gp-s2 to the biggest whole size at which the word stands at least 2.5 units inside the ring (measured in a browser with compare/scripts/stamps_fit.py, logs/stamps_fit_after_27.log).
+// Held here: the shared rule reads the variable with the target's 30 px as the fallback (a gate that sets nothing is as before), and exactly these seven themes set it, each to the measured size. Gates 1, 3, 8 (inside already) and 10 (LEVEL, the approved F2 look, its L's touch the ring) set nothing.
+describe("the size of the stamp word", () => {
+  const SIZES: ReadonlyArray<readonly [number, number]> = [
+    [2, 22],
+    [4, 28],
+    [5, 21],
+    [6, 17],
+    [7, 18],
+    [9, 24],
+    [11, 19],
+  ]
+  const NONE = [1, 3, 8, 10]
+  const theme = (n: number): string => read(`src/gateTheme${n}.css`)
+  // A DECLARATION of the variable (it starts a line), not a mention of it in a comment.
+  const sets = (css: string): boolean => /^\s*--ab-gp-s2:/m.test(css)
+
+  it("reads --ab-gp-s2 in the shared rule, with 30 px (the target's size) when a gate sets nothing", () => {
+    expect(rule(frame, ".ab-gf-s2")).toContain("font: 900 var(--ab-gp-s2, 30px) var(--ab-gp-f1,")
+  })
+
+  it.each(SIZES)("gate %i sets --ab-gp-s2 to %i px, a whole size under the 30 px of the target", (n, px) => {
+    const found = /--ab-gp-s2: (\d+)px;/.exec(theme(n))
+    expect(found, `src/gateTheme${n}.css does not set --ab-gp-s2`).not.toBeNull()
+    expect(Number(found?.[1])).toBe(px)
+    expect(px).toBeLessThan(30)
+    expect(px).toBeGreaterThanOrEqual(12) // a word smaller than this would not be a stamp any more
+  })
+
+  it.each(NONE)("gate %i keeps the 30 px: its theme does not set --ab-gp-s2", (n) => {
+    expect(sets(theme(n))).toBe(false)
+  })
+
+  it("is set in no other sheet of the gates (the paper rules, the frame, the hero, the scenes)", () => {
+    for (const file of ["src/gatePaper.css", "src/learnGateHero.css", "src/learnGate.css", "src/gateSceneBase.css", ...Array.from({ length: 11 }, (_, i) => `src/gateScene${i + 1}.css`)]) {
+      expect(sets(read(file)), file).toBe(false)
+    }
+    expect(sets(frame)).toBe(false)
+  })
+
+  it("has the helper right: it sees a declaration and not a comment that names the variable", () => {
+    expect(sets("  --ab-gp-s2: 22px;")).toBe(true)
+    expect(sets("/* the theme sets --ab-gp-s2: the fonts are wide */")).toBe(false)
+  })
+})
+

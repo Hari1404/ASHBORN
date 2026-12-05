@@ -1,0 +1,139 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-1 "Passed" (Packet F3, src/components/gateScenes/GateScene1.tsx), written by hand from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that have no gate number (.scene[data-s] .arm, .tl, .car and their keyframes road and drive): a barrier at a gate, a traffic light and a car. The same numbers; the class names have the prefix ab-gs1-, the colours of the page are the tokens --ab-gp-*. Closed: red light, the arm down. Ready: amber, the arm a little up. Hold: the arm rises for 1.5 s, the amber blinks. Done: green, the arm up, the car drives through. Everything is scoped to .ab-gs1; nothing is written on the root of the page. */
+.ab-gs1 .ab-gs1-road {
+  fill: var(--ab-gp-rd);
+}
+.ab-gs1 .ab-gs1-dash {
+  stroke: var(--ab-gp-rl);
+  stroke-width: 4;
+  stroke-dasharray: 36 28;
+  animation: ab-gs1-road 1.2s linear infinite;
+}
+.ab-gs1 .ab-gs1-ink {
+  fill: var(--ab-gp-ink);
+}
+.ab-gs1 .ab-gs1-booth {
+  fill: var(--ab-gp-pn);
+  stroke: var(--ab-gp-ink);
+  stroke-width: 3;
+}
+.ab-gs1 .ab-gs1-plate {
+  font: 900 17px var(--ab-gp-f1);
+  letter-spacing: 0.08em;
+  fill: var(--ab-gp-ink);
+}
+.ab-gs1 .ab-gs1-acc {
+  fill: var(--ab-gp-ac);
+}
+.ab-gs1 .ab-gs1-bar {
+  stroke: var(--ab-gp-ink);
+  stroke-width: 3;
+}
+.ab-gs1 .ab-gs1-hub,
+.ab-gs1 .ab-gs1-body,
+.ab-gs1 .ab-gs1-roof {
+  fill: var(--ab-gp-ac);
+  stroke: var(--ab-gp-ink);
+  stroke-width: 3;
+}
+.ab-gs1 .ab-gs1-roof {
+  stroke-linejoin: round;
+}
+.ab-gs1 .ab-gs1-glass {
+  fill: var(--ab-gp-bg);
+  opacity: 0.85;
+}
+.ab-gs1 .ab-gs1-wheel {
+  fill: var(--ab-gp-ink);
+}
+.ab-gs1 .ab-gs1-lamps {
+  fill: #15121e;
+  stroke: var(--ab-gp-ink);
+  stroke-width: 3;
+}
+.ab-gs1 .ab-gs1-arm {
+  transform-origin: 124px 100px;
+  transition: transform 0.6s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ab-gs1[data-s="ready"] .ab-gs1-arm {
+  transform: rotate(-14deg);
+}
+.ab-gs1[data-s="hold"] .ab-gs1-arm {
+  transform: rotate(-78deg);
+  transition: transform 1.5s linear;
+}
+.ab-gs1[data-s="done"] .ab-gs1-arm {
+  transform: rotate(-78deg);
+  transition: transform 0.8s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ab-gs1 .ab-gs1-lamp {
+  fill: #3b3748;
+  transition:
+    fill 0.3s,
+    filter 0.3s;
+}
+.ab-gs1[data-s="closed"] .ab-gs1-lamp[data-l="r"] {
+  fill: #ff5a4f;
+  filter: drop-shadow(0 0 7px #ff5a4f);
+}
+.ab-gs1[data-s="ready"] .ab-gs1-lamp[data-l="a"] {
+  fill: #ffb020;
+  filter: drop-shadow(0 0 7px #ffb020);
+}
+.ab-gs1[data-s="hold"] .ab-gs1-lamp[data-l="a"] {
+  fill: #ffb020;
+  animation: ab-gs1-blink 0.35s steps(2) infinite;
+}
+.ab-gs1[data-s="done"] .ab-gs1-lamp[data-l="g"] {
+  fill: #3ddc84;
+  filter: drop-shadow(0 0 9px #3ddc84);
+}
+.ab-gs1 .ab-gs1-car {
+  transform: translateX(-260px);
+}
+.ab-gs1[data-s="done"] .ab-gs1-car {
+  animation: ab-gs1-drive 3.6s 0.7s cubic-bezier(0.5, 0, 0.4, 1) forwards;
+}
+.ab-gs1[data-instant="true"][data-s="done"] .ab-gs1-car {
+  animation: none;
+  transform: translateX(1180px);
+}
+@keyframes ab-gs1-road {
+  to {
+    stroke-dashoffset: -64;
+  }
+}
+@keyframes ab-gs1-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes ab-gs1-drive {
+  to {
+    transform: translateX(1180px);
+  }
+}
+.ab-gs1 *,
+.ab-gs1 *::before,
+.ab-gs1 *::after {
+  box-sizing: border-box;
+}
+.ab-gs1[data-paused="true"],
+.ab-gs1[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs1[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs1,
+  .ab-gs1 *,
+  .ab-gs1::before,
+  .ab-gs1::after,
+  .ab-gs1 *::before,
+  .ab-gs1 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

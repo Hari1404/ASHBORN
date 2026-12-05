@@ -1,0 +1,192 @@
+/* AB:LEARN.GATE-LOOK:START */
+/* The paper look of the gate PYG-4 (Packet F3). The tokens are the numbers of the target file Python_gates_PYG-1_to_PYG-11.html (:root[data-g="4"]); the rules that use them are in src/gatePaper.css, shared by the gates. After the tokens come the few rules that are only this gate's (title, step pill, chips, progress marker, the Menu button on this paper), mapped from the target's rules onto the real elements of the page; what the target draws and the page has no element for is listed in the checkpoint notes. It is loaded by the scene module of the gate, together with the fonts, so only a page of this gate downloads it. Everything is scoped to the page of the gate; nothing is written on the root of the document. */
+.ab-learn-gpage[data-card="PYG-4"] {
+  --ab-gp-h: 142;
+  --ab-gp-s: 24%;
+  --ab-gp-a: 46;
+  --ab-gp-bg: hsl(var(--ab-gp-h) var(--ab-gp-s) 95%);
+  --ab-gp-pn: hsl(var(--ab-gp-h) var(--ab-gp-s) 99%);
+  --ab-gp-ink: hsl(var(--ab-gp-h) 35% 10%);
+  --ab-gp-mu: hsl(var(--ab-gp-h) 12% 38%);
+  --ab-gp-ln: hsl(var(--ab-gp-h) var(--ab-gp-s) 82%);
+  --ab-gp-ac: hsl(var(--ab-gp-a) 72% 36%);
+  --ab-gp-as: hsl(var(--ab-gp-a) 70% 92%);
+  --ab-gp-cd: hsl(var(--ab-gp-h) var(--ab-gp-s) 90%);
+  --ab-gp-ok: #12803f;
+  --ab-gp-nv: var(--ab-gp-ink);
+  --ab-gp-tl: var(--ab-gp-as);
+  --ab-gp-f1: "Anton", system-ui, "Segoe UI", sans-serif;
+  --ab-gp-f2: "Space Grotesk", system-ui, "Segoe UI", sans-serif;
+  --ab-gp-f3: "Space Mono", ui-monospace, Menlo, Consolas, monospace;
+  --ab-gp-fz: "Bungee Shade", "Comic Sans MS", cursive;
+  --ab-gp-fm: "Permanent Marker", "Comic Sans MS", cursive;
+  --ab-gp-h1: clamp(32px,5.6vw,70px);
+  --ab-gp-h2s: clamp(28px,4vw,44px);
+  --ab-gp-hh: 6px;
+  --ab-gp-hb: repeating-linear-gradient(90deg,var(--ab-gp-ac) 0 40px,var(--ab-gp-ink) 40px 80px);
+  --ab-gp-ol: 0 50% 50% 50%;
+  --ab-gp-cp: "● ● ●  ";
+  --ab-gp-cr: 16px;
+  --ab-gp-cbd: 2px solid var(--ab-gp-ln);
+  --ab-gp-tb: 2px solid var(--ab-gp-ink);
+  --ab-gp-tr: 6px;
+  --ab-gp-sa: 8deg;
+  --ab-gp-s2: 28px;
+  --ab-gp-str: 99px;
+  --ab-gp-stc: none;
+  --ab-gp-bgi: repeating-linear-gradient(90deg,color-mix(in srgb,var(--ab-gp-ac) 8%,transparent) 0 64px,#0000 64px 128px);
+  --ab-gp-sg: #ffc83d;
+  --ab-gp-rr: #d63a2f;
+  --ab-gp-pbg: #d63a2f;
+  --ab-gp-ptx: #fff;
+  --ab-gp-pfl: #ffc83d;
+  --ab-gp-pft: #1a1a1a;
+  --ab-gp-pdb: #2f8f5b;
+  --ab-gp-pdt: #fff;
+  --ab-gp-pdf: #fff;
+  --ab-gp-pdx: #2f8f5b;
+  --ab-gp-wbd: 3px solid var(--ab-gp-ink);
+  --ab-gp-wsh: 0 6px 0 var(--ab-gp-ink);
+  --ab-gp-wr: 99px;
+  --ab-gp-pr: 99px;
+  --ab-gp-wbdd: 3px solid #1c5a38;
+  --ab-gp-wshd: 0 6px 0 #1c5a38;
+  --ab-gp-pf: var(--ab-gp-fm);
+  --ab-gp-pls: 0.05em;
+  --ab-gp-wband: none;
+  --ab-gp-wpad: 0;
+  --ab-learn-ink: var(--ab-gp-ink);
+  --ab-learn-dim: var(--ab-gp-mu);
+  --ab-learn-s: var(--ab-gp-ac);
+  color-scheme: light;
+  color: var(--ab-gp-ink);
+  font-family: var(--ab-gp-f2);
+  font-optical-sizing: auto;
+}
+.ab-learn-gpage[data-card="PYG-4"] {
+  --ab-gp-stb: var(--ab-gp-rr);
+  --ab-gp-stf: #fff;
+  --ab-gp-stp: 5px 26px 5px 20px;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-eye {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  letter-spacing: 0.16em;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-chip[data-kind="id"] {
+  padding: 3px 11px;
+  border-radius: 6px;
+  background: var(--ab-gp-as);
+  color: var(--ab-gp-ac);
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-chip[data-kind="word"] {
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-reg {
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-eye {
+  display: inline-block;
+  margin: 18px 0 12px;
+  padding: 5px 20px;
+  font: 400 15px var(--ab-gp-fm);
+  letter-spacing: .05em;
+  color: #2a1500;
+  background: var(--ab-gp-sg);
+  rotate: -2deg;
+  clip-path: polygon(0 0,100% 0,100% 38%,calc(100% - 9px) 50%,100% 62%,100% 100%,0 100%,0 62%,9px 50%,0 38%);
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-eye::before {
+  content: 'ADMIT ONE \00b7  ';
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-title {
+  font: 400 var(--ab-gp-h1)/1.12 var(--ab-gp-fz);
+  letter-spacing: .01em;
+  color: var(--ab-gp-ac);
+  text-shadow: 0 0 .4em color-mix(in srgb,var(--ab-gp-ac) 40%,transparent);
+  --t0: translateY(-1.2em) scale(1.7) rotate(-14deg);
+  --tf: blur(3px);
+  --te: cubic-bezier(.3,1.8,.5,1);
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gh-chip[data-kind="id"] {
+  min-width: 66px;
+  text-align: center;
+  padding: 4px 14px;
+  font: 400 14px var(--ab-gp-fm);
+  color: #3a1d00;
+  border: 2px solid #8a5a00;
+  border-radius: 99px;
+  background: radial-gradient(circle at 35% 28%,#fff6c0,var(--ab-gp-sg) 45%,#b8860b);
+  box-shadow: inset 0 0 0 3px #ffffff40;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-step::before {
+  content: 'ADMIT ONE \00b7  ';
+  opacity: .75;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-h2::before {
+  height: 12px;
+  border-radius: 99px;
+  background: repeating-linear-gradient(90deg,var(--ab-gp-rr) 0 28px,var(--ab-gp-sg) 28px 56px,#2f8f5b 56px 84px);
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate li {
+  position: relative;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-ol > li {
+  padding-left: 74px;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-ol > li::before {
+  content: counter(n);
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 0;
+  font: 400 24px var(--ab-gp-f1);
+  color: #1a1624;
+  text-shadow: none;
+  background: radial-gradient(circle,#fff 0 19px,#0000 20px),radial-gradient(circle at 35% 28%,hsl(calc(var(--k,0)*41 + 8) 85% 64%),hsl(calc(var(--k,0)*41 + 8) 75% 40%) 72%);
+  box-shadow: inset -5px -7px 10px #0005,0 4px 0 -1px #0003;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-tw {
+  background: repeating-linear-gradient(90deg,var(--ab-gp-rr) 0 26px,#fff 26px 52px) 0 0/100% 16px no-repeat,var(--ab-gp-pn);
+  padding-top: 16px;
+  border: 3px solid var(--ab-gp-ink);
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-table th {
+  background: var(--ab-gp-rr);
+  color: #fff;
+  font: 400 15px var(--ab-gp-f1);
+  letter-spacing: .12em;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-table tbody tr:hover td {
+  background: color-mix(in srgb,var(--ab-gp-sg) 40%,transparent);
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gate-step {
+  clip-path: polygon(0 0,100% 0,100% 38%,calc(100% - 9px) 50%,100% 62%,100% 100%,0 100%,0 62%,9px 50%,0 38%);
+  font: 400 15px var(--ab-gp-fm);
+  letter-spacing: .06em;
+}
+.ab-learn-gpage[data-card="PYG-4"] ::selection {
+  background: var(--ab-gp-sg);
+  color: #2a1500;
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gf-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle,#fff 0 8px,#0000 9px),radial-gradient(circle at 35% 28%,#ff8a7a,#d63a2f 70%);
+  left: calc(var(--ab-gp-p, 0) * (100% - 134px));
+}
+.ab-learn-gpage[data-card="PYG-4"] .ab-gf-line {
+  width: calc(22px + var(--ab-gp-p, 0) * (100% - 134px));
+}
+html:has(.ab-learn-gpage[data-card="PYG-4"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"] {
+  color: hsl(142 35% 10%) !important;
+  background-color: hsl(142 24% 95%);
+  box-shadow: 0 0 0 8px hsl(142 24% 95%);
+}
+html:has(.ab-learn-gpage[data-card="PYG-4"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"]:focus-visible {
+  outline-color: hsl(142 35% 10%);
+}
+/* AB:LEARN.GATE-LOOK:END */

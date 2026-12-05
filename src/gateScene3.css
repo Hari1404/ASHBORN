@@ -1,0 +1,295 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-3 (Packet F3, src/components/gateScenes/GateScene3.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 3 (.s3 and what it holds): the same numbers; the class names have the prefix ab-gs3- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs3-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs3; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs3 .ab-gs3-dash {
+  animation: ab-gs3-road 1.2s linear infinite;
+}
+.ab-gs3 text {
+  font: 600 14px var(--ab-gp-f3);
+  text-anchor: middle;
+  fill: var(--ab-gp-mu);
+}
+.ab-gs3 .ab-gs3-dsk {
+  display: grid;
+  grid-template-columns: minmax(0,.55fr) minmax(0,1.7fr);
+  gap: 24px;
+  align-items: center;
+  padding: 10px 4px 0;
+}
+.ab-gs3 .ab-gs3-pax {
+  position: relative;
+  rotate: -2deg;
+  padding: 12px 14px 8px 28px;
+  background: var(--ab-gp-pn);
+  border: 2px solid var(--ab-gp-ink);
+  border-radius: 10px;
+  box-shadow: 0 12px 20px -12px #000b;
+  animation: ab-gs3-pxs 5s ease-in-out infinite;
+}
+.ab-gs3 .ab-gs3-pax::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  bottom: 10px;
+  border-left: 3px dotted var(--ab-gp-mu);
+}
+.ab-gs3 .ab-gs3-pax b {
+  display: block;
+  font: 400 17px var(--ab-gp-f1);
+  letter-spacing: .16em;
+  color: var(--ab-gp-ac);
+}
+.ab-gs3 .ab-gs3-pax div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--ab-gp-ln);
+}
+.ab-gs3 .ab-gs3-pax div:last-child {
+  border: 0;
+}
+.ab-gs3 .ab-gs3-pax i {
+  font: 600 12px var(--ab-gp-fc);
+  letter-spacing: .14em;
+  color: var(--ab-gp-mu);
+  font-style: normal;
+}
+.ab-gs3 .ab-gs3-pax em {
+  font: 700 19px var(--ab-gp-fb);
+  font-style: normal;
+}
+.ab-gs3 .ab-gs3-bd {
+  position: relative;
+  background: #0e1218;
+  border-radius: 12px;
+  padding: 10px 14px 14px;
+  box-shadow: 0 0 0 2px #2a303a,0 16px 26px -14px #000c;
+}
+.ab-gs3 .ab-gs3-bd::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(#0000 0 3px,#0003 3px 4px);
+}
+.ab-gs3 .ab-gs3-bh {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: 700 11px var(--ab-gp-fb);
+  letter-spacing: .14em;
+  color: #8d96a6;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #2a303a;
+}
+.ab-gs3 .ab-gs3-vd {
+  color: #ff5a4f;
+  animation: ab-gs3-blk 1s steps(2) infinite;
+}
+.ab-gs3[data-s="hold"] .ab-gs3-vd {
+  color: #ffc20e;
+}
+.ab-gs3[data-s="done"] .ab-gs3-vd {
+  color: #3ddc84;
+  animation: none;
+}
+.ab-gs3 .ab-gs3-rw {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 10px;
+  margin: 12px 0 12px;
+}
+.ab-gs3 .ab-gs3-cw {
+  text-align: center;
+  min-width: 0;
+}
+.ab-gs3 .ab-gs3-cw>span {
+  display: block;
+  font: 700 10px var(--ab-gp-fb);
+  letter-spacing: .14em;
+  color: #8d96a6;
+}
+.ab-gs3 .ab-gs3-fp {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 5px 0 3px;
+}
+.ab-gs3 .ab-gs3-fp b {
+  width: 32px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font: 700 31px var(--ab-gp-fb);
+  color: #ffc20e;
+  background: linear-gradient(#1c222c 48%,#05070a 48% 52%,#161b23 52%);
+  border-radius: 5px;
+  transform-origin: 50% 0;
+}
+.ab-gs3 .ab-gs3-fp b[data-f] {
+  animation: ab-gs3-fl3 .12s ease-out;
+}
+.ab-gs3 .ab-gs3-cw small {
+  display: block;
+  font: italic 600 14px var(--ab-gp-fc);
+  color: #ff7a6e;
+  min-height: 1.2em;
+}
+.ab-gs3 .ab-gs3-mc .ab-gs3-fp b,
+.ab-gs3[data-s="done"] .ab-gs3-fp b {
+  color: #7dffb0;
+}
+.ab-gs3[data-s="hold"] .ab-gs3-mc small,
+.ab-gs3[data-s="done"] .ab-gs3-cw small {
+  color: #7dffb0;
+}
+.ab-gs3 .ab-gs3-sts {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+.ab-gs3 .ab-gs3-sts::before,
+.ab-gs3 .ab-gs3-sts::after {
+  content: '';
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  top: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: #2a303a;
+}
+.ab-gs3 .ab-gs3-sts::after {
+  background: #ffc20e;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform .3s;
+}
+.ab-gs3[data-s="hold"] .ab-gs3-sts::after {
+  transform: scaleX(1);
+  transition: transform 1.5s linear;
+}
+.ab-gs3[data-s="done"] .ab-gs3-sts::after {
+  transform: none;
+}
+.ab-gs3 .ab-gs3-sts u {
+  position: relative;
+  z-index: 1;
+  text-decoration: none;
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 16px;
+  background: #1c222c;
+  color: #8d96a6;
+  font: 700 12px var(--ab-gp-fb);
+  transition: background .25s,color .25s,scale .3s cubic-bezier(.3,1.8,.5,1);
+}
+.ab-gs3 .ab-gs3-sts u::after {
+  content: '?';
+}
+.ab-gs3 .ab-gs3-sts u[data-on] {
+  background: #ffc20e;
+  color: #0e1218;
+  scale: 1.14;
+}
+.ab-gs3 .ab-gs3-sts u[data-on]::after {
+  content: attr(data-l);
+}
+.ab-gs3 .ab-gs3-rdv {
+  margin-top: 10px;
+  overflow: hidden;
+}
+.ab-gs3 .ab-gs3-rdv svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ab-gs3 .ab-gs3-bb {
+  animation: ab-gs3-idl3 .5s steps(2) infinite;
+}
+.ab-gs3[data-s="done"] .ab-gs3-bus {
+  animation: ab-gs3-dr3 3.4s .9s cubic-bezier(.5,0,.4,1) forwards;
+}
+@media (max-width:700px) {
+  .ab-gs3 .ab-gs3-dsk {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .ab-gs3 .ab-gs3-rw {
+    gap: 4px;
+  }
+  .ab-gs3 .ab-gs3-fp b {
+    width: 24px;
+    height: 36px;
+    font-size: 23px;
+  }
+  .ab-gs3 .ab-gs3-sts u {
+    min-width: 44px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .ab-gs3 .ab-gs3-bh span:first-child {
+    display: none;
+  }
+}
+@keyframes ab-gs3-blk {
+  50% {
+    opacity: .25;
+  }
+}
+@keyframes ab-gs3-dr3 {
+  to {
+    translate: 1100px;
+  }
+}
+@keyframes ab-gs3-fl3 {
+  from {
+    transform: perspective(200px) rotateX(-75deg);
+    filter: brightness(1.7);
+  }
+}
+@keyframes ab-gs3-idl3 {
+  50% {
+    translate: 0 -1.5px;
+  }
+}
+@keyframes ab-gs3-pxs {
+  50% {
+    translate: 0 -5px;
+    rotate: -1deg;
+  }
+}
+@keyframes ab-gs3-road {
+  to {
+    stroke-dashoffset: -64;
+  }
+}
+.ab-gs3 *,
+.ab-gs3 *::before,
+.ab-gs3 *::after {
+  box-sizing: border-box;
+}
+.ab-gs3[data-paused="true"],
+.ab-gs3[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs3[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs3,
+  .ab-gs3 *,
+  .ab-gs3::before,
+  .ab-gs3::after,
+  .ab-gs3 *::before,
+  .ab-gs3 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

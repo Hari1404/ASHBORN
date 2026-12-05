@@ -797,12 +797,32 @@ const GateReading = lazy(() => import("@/components/LearnGateReading"))
 
 // The scene above the title of a hard gate (Packet F2). One lazy unit per gate: opening a gate downloads that gate's scene, its css and its fonts, and nothing of the others. A gate with no entry here has no scene yet.
 const GATE_SCENES: Record<string, ReturnType<typeof lazy<(props: { state: SceneState; instant?: boolean }) => ReactNode>>> = {
+  "PYG-1": lazy(() => import("@/components/gateScenes/GateScene1")),
+  "PYG-2": lazy(() => import("@/components/gateScenes/GateScene2")),
+  "PYG-3": lazy(() => import("@/components/gateScenes/GateScene3")),
+  "PYG-4": lazy(() => import("@/components/gateScenes/GateScene4")),
+  "PYG-5": lazy(() => import("@/components/gateScenes/GateScene5")),
+  "PYG-6": lazy(() => import("@/components/gateScenes/GateScene6")),
+  "PYG-7": lazy(() => import("@/components/gateScenes/GateScene7")),
+  "PYG-8": lazy(() => import("@/components/gateScenes/GateScene8")),
+  "PYG-9": lazy(() => import("@/components/gateScenes/GateScene9")),
   "PYG-10": lazy(() => import("@/components/gateScenes/GateScene10")),
+  "PYG-11": lazy(() => import("@/components/gateScenes/GateScene11")),
 }
 
-// The look of a hard gate (Packet F2). A gate with an entry here is drawn as a paper page: the paper behind it, the bar with the back button only (no arrows), the hero of src/components/LearnGateHero.tsx instead of the dark title tile. The css of the look (src/gateTheme10.css) comes with the scene module above, so a gate with a look needs a scene. badge: the short mark in the pill of the hero.
+// The look of a hard gate (Packet F2). A gate with an entry here is drawn as a paper page: the paper behind it, the bar with the back button only (no arrows), the hero of src/components/LearnGateHero.tsx instead of the dark title tile. The css of the look (src/gateTheme10.css) comes with the scene module above, so a gate with a look needs a scene. badge: the short mark in the pill of the hero (PYG-10 only; the other gates draw their own mark, ADMIT ONE, MATCH DAY, ERROR, seed 7 ..., with a ::before or ::after of their theme file, so their badge here is empty). stamp: the word of the stamp that is hit on the page when the gate is passed (the WD table of the target file).
 const GATE_LOOKS: Record<string, { badge: string; stamp: string }> = {
+  "PYG-1": { badge: "", stamp: "PASSED" },
+  "PYG-2": { badge: "", stamp: "BADGED" },
+  "PYG-3": { badge: "", stamp: "ROUTED" },
+  "PYG-4": { badge: "", stamp: "JUDGED" },
+  "PYG-5": { badge: "", stamp: "DATED" },
+  "PYG-6": { badge: "", stamp: "PAIRED" },
+  "PYG-7": { badge: "", stamp: "SERVED" },
+  "PYG-8": { badge: "", stamp: "FIXED" },
+  "PYG-9": { badge: "", stamp: "SHIPPED" },
   "PYG-10": { badge: "\u00b11e-9", stamp: "LEVEL" },
+  "PYG-11": { badge: "", stamp: "PROVEN" },
 }
 const GateHero = lazy(() => import("@/components/LearnGateHero"))
 // The progress line, the contents list and the stamp of a paper gate (src/components/LearnGateFrame.tsx): one lazy unit, loaded only for a gate that has a look.

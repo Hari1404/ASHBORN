@@ -1,0 +1,323 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-2 (Packet F3, src/components/gateScenes/GateScene2.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 2 (.s2 and what it holds): the same numbers; the class names have the prefix ab-gs2- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs2-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs2; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs2 text {
+  font: 600 14px var(--ab-gp-f3);
+  text-anchor: middle;
+  fill: var(--ab-gp-mu);
+}
+.ab-gs2 .ab-gs2-dk {
+  display: grid;
+  grid-template-columns: minmax(0,.85fr) minmax(0,1.3fr);
+  gap: 34px;
+  align-items: center;
+  padding: 14px 8px 26px;
+}
+.ab-gs2 .ab-gs2-slip {
+  position: relative;
+  rotate: -2.4deg;
+  padding: 22px 18px 14px;
+  background: #fff7b8;
+  color: #2a2a5a;
+  box-shadow: 0 10px 18px -10px #0006;
+}
+.ab-gs2 .ab-gs2-slip::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 36%;
+  width: 86px;
+  height: 24px;
+  rotate: 3deg;
+  background: #fff9;
+  border: 1px solid #0001;
+}
+.ab-gs2 .ab-gs2-slip b {
+  font: 400 11px var(--ab-gp-f1);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  display: block;
+  opacity: .7;
+}
+.ab-gs2 .ab-gs2-raw {
+  margin: 6px 0;
+  font: 400 28px/1.2 'Reenie Beanie',cursive;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.ab-gs2 .ab-gs2-raw s {
+  display: inline-block;
+  width: .45em;
+  border-bottom: 3px solid #d4423a;
+  text-decoration: none;
+  animation: ab-gs2-wob 1.1s steps(2) infinite;
+}
+.ab-gs2 .ab-gs2-raw u {
+  text-decoration: none;
+  color: #d4423a;
+  display: inline-block;
+  animation: ab-gs2-wob 1.3s steps(2) infinite;
+}
+.ab-gs2 .ab-gs2-slip em {
+  font: 700 19px Caveat,cursive;
+  color: #d4423a;
+}
+.ab-gs2 .ab-gs2-pp {
+  position: relative;
+  padding: 14px 16px 18px 52px;
+  background: #fffefa;
+  color: var(--ab-gp-ink);
+  font: 15px/1.75 'Courier Prime',monospace;
+  box-shadow: 0 12px 22px -12px #0007;
+  border-radius: 2px;
+}
+.ab-gs2 .ab-gs2-pp::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  background: radial-gradient(circle,var(--ab-gp-bg) 3.5px,transparent 4px) 0 0/12px 24px;
+}
+.ab-gs2 .ab-gs2-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  letter-spacing: .14em;
+  color: var(--ab-gp-mu);
+  border-bottom: 1px dashed var(--ab-gp-ln);
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+}
+.ab-gs2 .ab-gs2-bell {
+  width: 20px;
+  color: var(--ab-gp-ac);
+  transform-origin: 50% 10%;
+}
+.ab-gs2 .ab-gs2-bell[data-ring] {
+  animation: ab-gs2-ring .7s;
+}
+.ab-gs2 .ab-gs2-ln {
+  position: relative;
+  white-space: pre;
+  min-height: 1.75em;
+}
+.ab-gs2 .ab-gs2-ln::before {
+  content: attr(data-n);
+  position: absolute;
+  left: -30px;
+  top: -3px;
+  font: 700 20px Caveat,cursive;
+  color: var(--ab-gp-ac);
+}
+.ab-gs2 .ab-gs2-cr {
+  display: inline-block;
+  width: .6em;
+  height: 1.05em;
+  margin-left: 1px;
+  background: var(--ab-gp-ink);
+  vertical-align: -.15em;
+  animation: ab-gs2-blk .7s steps(2) infinite;
+}
+.ab-gs2 .ab-gs2-bands {
+  display: grid;
+  grid-template-columns: 18ch 5ch 4ch 13ch;
+  margin: -2px 0 6px;
+  opacity: 0;
+}
+.ab-gs2 [data-gb] .ab-gs2-bands {
+  opacity: 1;
+}
+.ab-gs2 .ab-gs2-bands i {
+  display: block;
+  height: 20px;
+  font: 700 14px/20px Caveat,cursive;
+  text-align: center;
+  color: var(--ab-gp-ac);
+  background: color-mix(in srgb,var(--ab-gp-ac) 18%,transparent);
+  border-bottom: 3px solid var(--ab-gp-ac);
+  transform-origin: left;
+}
+.ab-gs2 .ab-gs2-bands i:nth-child(even) {
+  background: color-mix(in srgb,var(--ab-gp-ac) 32%,transparent);
+}
+.ab-gs2 [data-gb] .ab-gs2-bands i {
+  animation: ab-gs2-bnd .4s calc(var(--ab-gs2-k)*.22s) both;
+}
+.ab-gs2 .ab-gs2-c40 {
+  position: relative;
+  padding: 0 .4em;
+}
+.ab-gs2 .ab-gs2-c40::after {
+  content: '';
+  position: absolute;
+  inset: -2px -4px;
+  border: 2px solid #d4423a;
+  border-radius: 50%/42%;
+  clip-path: inset(0 100% 0 0);
+}
+.ab-gs2 [data-gn] .ab-gs2-c40::after {
+  clip-path: inset(0);
+  transition: clip-path .5s;
+}
+.ab-gs2 .ab-gs2-stm {
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  padding: 2px 12px;
+  border: 3px double #d4423a;
+  color: #d4423a;
+  font: 400 26px var(--ab-gp-f1);
+  letter-spacing: .1em;
+  opacity: 0;
+  rotate: -12deg;
+}
+.ab-gs2 [data-gok] .ab-gs2-stm {
+  animation: ab-gs2-slap .5s .2s cubic-bezier(.2,1.6,.3,1) forwards;
+}
+.ab-gs2 .ab-gs2-bdg {
+  position: absolute;
+  right: -22px;
+  top: 46px;
+  width: 132px;
+  padding: 14px 8px 8px;
+  text-align: center;
+  background: var(--ab-gp-pn);
+  border: 3px solid var(--ab-gp-ink);
+  border-radius: 8px;
+  transform-origin: 50% -30px;
+  translate: 0 -140%;
+  opacity: 0;
+  font: 400 12px var(--ab-gp-f1);
+}
+.ab-gs2 .ab-gs2-bdg::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -33px;
+  width: 2px;
+  height: 30px;
+  background: var(--ab-gp-ink);
+}
+.ab-gs2 .ab-gs2-bdg b {
+  display: block;
+  margin: -14px -8px 4px;
+  padding: 2px;
+  background: var(--ab-gp-ac);
+  color: var(--ab-gp-bg);
+  letter-spacing: .2em;
+}
+.ab-gs2 .ab-gs2-bdg strong {
+  display: block;
+  font: 700 22px/1.1 Caveat,cursive;
+  color: var(--ab-gp-ink);
+}
+.ab-gs2 [data-gok] .ab-gs2-bdg {
+  opacity: 1;
+  translate: 0;
+  transition: translate .8s cubic-bezier(.3,1.6,.5,1),opacity .2s;
+  animation: ab-gs2-swg 2.4s 1s ease-in-out infinite;
+}
+@media (max-width:700px) {
+  .ab-gs2 .ab-gs2-dk {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .ab-gs2 .ab-gs2-pp {
+    font-size: 11px;
+  }
+  .ab-gs2 .ab-gs2-bdg {
+    right: -6px;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ab-gs2 [data-gok] .ab-gs2-stm {
+    opacity: .9;
+  }
+}
+@keyframes ab-gs2-blk {
+  50% {
+    opacity: .25;
+  }
+}
+@keyframes ab-gs2-bnd {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes ab-gs2-ring {
+  0%,
+100% {
+    rotate: 0deg;
+  }
+  20% {
+    rotate: 18deg;
+  }
+  40% {
+    rotate: -16deg;
+  }
+  60% {
+    rotate: 10deg;
+  }
+  80% {
+    rotate: -6deg;
+  }
+}
+@keyframes ab-gs2-slap {
+  0% {
+    opacity: 0;
+    scale: 2.4;
+    rotate: calc(var(--r) - 12deg);
+  }
+  60% {
+    opacity: 1;
+    scale: .94;
+  }
+  100% {
+    opacity: .9;
+    scale: 1;
+    rotate: var(--r);
+  }
+}
+@keyframes ab-gs2-swg {
+  0%,
+100% {
+    rotate: -5deg;
+  }
+  50% {
+    rotate: 5deg;
+  }
+}
+@keyframes ab-gs2-wob {
+  50% {
+    translate: 0 -2px;
+    rotate: 3deg;
+  }
+}
+.ab-gs2 {
+  --ab-gs2-k: 0;
+}
+.ab-gs2 *,
+.ab-gs2 *::before,
+.ab-gs2 *::after {
+  box-sizing: border-box;
+}
+.ab-gs2[data-paused="true"],
+.ab-gs2[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs2[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs2,
+  .ab-gs2 *,
+  .ab-gs2::before,
+  .ab-gs2::after,
+  .ab-gs2 *::before,
+  .ab-gs2 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

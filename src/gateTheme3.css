@@ -1,0 +1,217 @@
+/* AB:LEARN.GATE-LOOK:START */
+/* The paper look of the gate PYG-3 (Packet F3). The tokens are the numbers of the target file Python_gates_PYG-1_to_PYG-11.html (:root[data-g="3"]); the rules that use them are in src/gatePaper.css, shared by the gates. After the tokens come the few rules that are only this gate's (title, step pill, chips, progress marker, the Menu button on this paper), mapped from the target's rules onto the real elements of the page; what the target draws and the page has no element for is listed in the checkpoint notes. It is loaded by the scene module of the gate, together with the fonts, so only a page of this gate downloads it. Everything is scoped to the page of the gate; nothing is written on the root of the document. */
+.ab-learn-gpage[data-card="PYG-3"] {
+  --ab-gp-h: 214;
+  --ab-gp-s: 26%;
+  --ab-gp-a: 26;
+  --ab-gp-bg: hsl(var(--ab-gp-h) var(--ab-gp-s) 95%);
+  --ab-gp-pn: hsl(var(--ab-gp-h) var(--ab-gp-s) 99%);
+  --ab-gp-ink: hsl(var(--ab-gp-h) 35% 10%);
+  --ab-gp-mu: hsl(var(--ab-gp-h) 12% 38%);
+  --ab-gp-ln: hsl(var(--ab-gp-h) var(--ab-gp-s) 82%);
+  --ab-gp-ac: hsl(var(--ab-gp-a) 72% 36%);
+  --ab-gp-as: hsl(var(--ab-gp-a) 70% 92%);
+  --ab-gp-cd: hsl(var(--ab-gp-h) var(--ab-gp-s) 90%);
+  --ab-gp-ok: #12803f;
+  --ab-gp-nv: var(--ab-gp-ink);
+  --ab-gp-tl: var(--ab-gp-as);
+  --ab-gp-f1: "Staatliches", system-ui, "Segoe UI", sans-serif;
+  --ab-gp-f2: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+  --ab-gp-f3: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --ab-gp-fb: "B612 Mono", ui-monospace, Menlo, Consolas, monospace;
+  --ab-gp-fc: "Barlow Condensed", system-ui, "Segoe UI", sans-serif;
+  --ab-gp-h1: clamp(40px,6.4vw,84px);
+  --ab-gp-h2s: clamp(28px,4vw,44px);
+  --ab-gp-hh: 8px;
+  --ab-gp-hb: repeating-linear-gradient(90deg,var(--ab-gp-ink) 0 20px,transparent 20px 30px);
+  --ab-gp-ol: 50%;
+  --ab-gp-cp: "▶ ";
+  --ab-gp-cr: 4px;
+  --ab-gp-cbd: 2px solid var(--ab-gp-ln);
+  --ab-gp-tb: 2px solid var(--ab-gp-ink);
+  --ab-gp-tr: 6px;
+  --ab-gp-sa: -4deg;
+  --ab-gp-stc: polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  --ab-gp-bgi: radial-gradient(color-mix(in srgb,var(--ab-gp-ink) 14%,transparent) 1.2px,transparent 1.7px);
+  --ab-gp-bgs: 24px 24px;
+  --ab-gp-sg: #ffc20e;
+  --ab-gp-pbg: #0e1218;
+  --ab-gp-ptx: #ffc20e;
+  --ab-gp-pfl: #ffc20e;
+  --ab-gp-pft: #0e1218;
+  --ab-gp-pdb: #0e1218;
+  --ab-gp-pdt: #7dffb0;
+  --ab-gp-pdf: #7dffb0;
+  --ab-gp-pdx: #0e1218;
+  --ab-gp-wbd: 3px solid #ffc20e;
+  --ab-gp-wsh: 0 6px 0 #000;
+  --ab-gp-wr: 40px;
+  --ab-gp-pr: 37px;
+  --ab-gp-wbdd: 3px solid #3ddc84;
+  --ab-gp-wshd: 0 6px 0 #064;
+  --ab-gp-pf: var(--ab-gp-f1);
+  --ab-gp-pls: 0.14em;
+  --ab-gp-wband: none;
+  --ab-gp-wpad: 0;
+  --ab-learn-ink: var(--ab-gp-ink);
+  --ab-learn-dim: var(--ab-gp-mu);
+  --ab-learn-s: var(--ab-gp-ac);
+  color-scheme: light;
+  color: var(--ab-gp-ink);
+  font-family: var(--ab-gp-f2);
+  font-optical-sizing: auto;
+}
+.ab-learn-gpage[data-card="PYG-3"] {
+  --ab-gp-stb: var(--ab-gp-sg);
+  --ab-gp-stf: #0e1218;
+  --ab-gp-stp: 4px 14px 4px 12px;
+  --ab-gp-str: 6px;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-eye {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  letter-spacing: 0.16em;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-chip[data-kind="id"] {
+  padding: 3px 11px;
+  border-radius: 6px;
+  background: var(--ab-gp-as);
+  color: var(--ab-gp-ac);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-chip[data-kind="word"] {
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-reg {
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-eye {
+  font: 700 14px var(--ab-gp-fb);
+  letter-spacing: .2em;
+  color: var(--ab-gp-ink);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-eye::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #3ddc84;
+  box-shadow: 0 0 10px #3ddc84;
+  animation: ab-gp-blk 1.1s steps(2) infinite;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-eye::after {
+  content: ' · NOW BOARDING';
+  color: var(--ab-gp-ac);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-title {
+  font: 400 var(--ab-gp-h1)/1.08 var(--ab-gp-f1);
+  letter-spacing: .02em;
+  --t0: perspective(600px) rotateX(-90deg);
+  --tf: brightness(2.2);
+  --te: cubic-bezier(.3,1.3,.5,1);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-w {
+  margin-right: .45em;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gh-chip[data-kind="id"] {
+  background: #0e1218;
+  color: #ffc20e;
+  font: 700 13px var(--ab-gp-fb);
+  border-radius: 10px 10px 3px 3px;
+  border-bottom: 3px solid var(--ab-gp-ac);
+  padding: 4px 12px;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-step::before {
+  content: 'GATE \25B8 ';
+  opacity: .65;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li {
+  padding-left: 70px;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li::before {
+  content: counter(n);
+  width: 46px;
+  height: 46px;
+  z-index: 1;
+  color: var(--ab-gp-ink);
+  background: var(--ab-gp-pn);
+  border: 4px solid var(--ab-gp-ink);
+  box-shadow: none;
+  font: 700 22px var(--ab-gp-fb);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li::after {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: 46px;
+  bottom: -16px;
+  width: 4px;
+  background: repeating-linear-gradient(var(--ab-gp-ink) 0 9px,#0000 9px 14px);
+  transform-origin: top;
+  transform: scaleY(0);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate li {
+  position: relative;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-tw {
+  background: #0e1218;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px #2a303a,0 12px 24px -14px #000b;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-table th {
+  background: #161b23;
+  color: #8d96a6;
+  font: 700 12px var(--ab-gp-fb);
+  letter-spacing: .2em;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-table td {
+  color: #ffc20e;
+  font: 700 13.5px var(--ab-gp-fb);
+  border-bottom: 1px solid #1d232d;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-table tbody tr:nth-child(even) td {
+  background: #121820;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-table tbody tr:hover td {
+  background: #1f2630;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-table td:first-child {
+  color: #7dffb0;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-table td .ab-learn-code {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-step {
+  clip-path: none;
+  font: 700 14px var(--ab-gp-fb);
+  box-shadow: 0 3px 0 #0e1218;
+}
+.ab-learn-gpage[data-card="PYG-3"] ::selection {
+  background: var(--ab-gp-sg);
+  color: #0e1218;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gf-mark {
+  width: 50px;
+  height: 20px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 24'%3E%3Crect x='1' y='2' width='52' height='15' rx='5' fill='%23ffc20e' stroke='%230e1218' stroke-width='2'/%3E%3Cpath d='M6 6h8v6H6zM17 6h8v6h-8zM28 6h8v6h-8zM39 6h9v6h-9z' fill='%230e1218'/%3E%3Ccircle cx='13' cy='19' r='4' fill='%230e1218'/%3E%3Ccircle cx='41' cy='19' r='4' fill='%230e1218'/%3E%3C/svg%3E") center/contain no-repeat;
+  left: calc(var(--ab-gp-p, 0) * (100% - 162px));
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gf-line {
+  width: calc(50px + var(--ab-gp-p, 0) * (100% - 162px));
+}
+html:has(.ab-learn-gpage[data-card="PYG-3"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"] {
+  color: hsl(214 35% 10%) !important;
+  background-color: hsl(214 26% 95%);
+  box-shadow: 0 0 0 8px hsl(214 26% 95%);
+}
+html:has(.ab-learn-gpage[data-card="PYG-3"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"]:focus-visible {
+  outline-color: hsl(214 35% 10%);
+}
+/* AB:LEARN.GATE-LOOK:END */

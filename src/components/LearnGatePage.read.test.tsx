@@ -143,26 +143,35 @@ describe("the gate page that is read: what is on it", () => {
     expect(has(".ab-learn-sbbtn")).toBe(true)
   })
 
-  it("reads PYG-1 down ONE column: the hard title, the two steps, no grid of tiles", async () => {
+  // Since Packet F3 all eleven gates have the paper look: the head of the page is the hero (src/components/LearnGateHero.tsx), not the dark title tile with the big animated title.
+  it("reads PYG-1 down ONE column: the hero with the hard title, the two steps, no grid of tiles", async () => {
     await showRead(subject("python", "PYG-1"))
     expect(q(".ab-learn-gpage").dataset.read).toBe("ready")
+    expect(q(".ab-learn-gpage").dataset.look).toBe("paper")
     expect(has(".ab-learn-cgrid")).toBe(false)
     expect(has(".ab-learn-gwait")).toBe(false)
-    expect(q("#title-stub").textContent).toBe("Parking meter")
+    expect(has("#title-stub")).toBe(false)
+    expect(has(".ab-learn-ctitle")).toBe(false)
+    expect(q(".ab-learn-ghead .ab-gh .ab-gh-title").textContent).toBe("Parking meter")
     expect(q(".ab-gate").dataset.gate).toBe("PYG-1")
     expect(all(".ab-gate-step").map((s) => s.textContent)).toEqual(["Step 1", "Step 2"])
     expect(all(".ab-gate-sec h2").map((h) => h.textContent)).toEqual(["Step 1The small task", "Step 2A pay station that never prints 25:55", "The answerReveal the answer"])
     expect(q(".ab-gate-sec").textContent).toContain("Write a program that reads a temperature")
   })
 
-  it("keeps the tag, the crumb, the Uses chips and After this gate from the region (not from the document)", async () => {
+  // The paper page has no crumb and no arrows in the bar (back button only); the tag is in the eyebrow of the hero. The id chips (PY-1 ...) come from the document ("uses"), the word chips from the region.
+  it("keeps the tag, the Uses chips and After this gate from the region and the document; the bar has the back button only", async () => {
     await showRead(subject("python", "PYG-1"))
-    expect(q(".ab-learn-ctitle .ab-learn-ccode").textContent).toBe("PYG-1")
-    expect(q(".ab-learn-ccrumb").textContent?.endsWith(" \u00b7 gate")).toBe(true)
-    expect(all(".ab-learn-ctitle .ab-learn-cuse").map((c) => c.textContent)).toEqual(["variables", "arithmetic", "types", "input"])
+    expect(q(".ab-gh-eye .ab-gh-tag").textContent).toBe("PYG-1")
+    expect(has(".ab-learn-ccrumb")).toBe(false)
+    expect(has(".ab-learn-ctitle")).toBe(false)
+    expect(all(".ab-gh-uses .ab-gh-chip[data-kind=id]").map((c) => c.textContent)).toEqual(["PY-1", "PY-2", "PY-3", "PY-4", "PY-5"])
+    expect(q(".ab-gh-uses .ab-gh-chip[data-kind=id]").getAttribute("href")).toBe("#guide/python/PY-1")
+    expect(all(".ab-gh-uses .ab-gh-chip[data-kind=word]").map((c) => c.textContent)).toEqual(["variables", "arithmetic", "types", "input"])
     expect(q(".ab-learn-cnext .ab-learn-cnextlink").getAttribute("href")).toBe("#guide/python/PY-6")
-    expect(q("a[data-step=prev]").getAttribute("href")).toBe("#guide/python/PY-5")
-    expect(Array.from(q(".ab-learn-cardbar").children).map((c) => c.className)).toEqual(["ab-learn-back", "ab-learn-sp", "ab-learn-barend"])
+    expect(has("a[data-step=prev]")).toBe(false)
+    expect(has("a[data-step=next]")).toBe(false)
+    expect(Array.from(q(".ab-learn-cardbar").children).map((c) => c.className)).toEqual(["ab-learn-back", "ab-learn-sp"])
   })
 
   it("says no time at all in the foot: the Pass button and nothing else, on a gate that is read and on the old tile page (the owner, 3 Dec 2026)", async () => {
@@ -258,12 +267,16 @@ describe("the gate page that is read: the answer", () => {
     expect(before).not.toContain("212.0")
   })
 
-  it("mounts far fewer elements with the answer closed than open, on the biggest gate too", async () => {
+  // Packet F3 put a scene (103 elements on PYG-9) and a hero (26) on every page, open or closed, so the old ratio (closed < 0.6 of open) no longer says what is true: it was 0.640. What is held is the behaviour itself: while the answer is closed there is NO answer node (not one mounted and hidden), and opening it adds at least the answer's own elements (the node and everything in it).
+  it("mounts no answer node at all while it is closed, and opening it adds the whole answer, on the biggest gate too", async () => {
     await showRead(subject("python", "PYG-9"))
     const closed = container?.querySelectorAll("*").length ?? 0
+    expect(has(".ab-gate-answer")).toBe(false)
     reveal()
     const open = container?.querySelectorAll("*").length ?? 0
-    expect(closed).toBeLessThan(open * 0.6)
+    const answer = 1 + q(".ab-gate-answer").querySelectorAll("*").length
+    expect(answer).toBeGreaterThan(100) // the biggest gate has a real answer: a stub would make the next line empty
+    expect(open - closed).toBeGreaterThanOrEqual(answer)
   })
 })
 

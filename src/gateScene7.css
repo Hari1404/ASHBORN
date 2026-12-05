@@ -1,0 +1,298 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-7 (Packet F3, src/components/gateScenes/GateScene7.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 7 (.s7 and what it holds): the same numbers; the class names have the prefix ab-gs7- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs7-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs7; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs7 text {
+  font: 600 14px var(--ab-gp-f3);
+  text-anchor: middle;
+  fill: var(--ab-gp-mu);
+}
+.ab-gs7 .ab-gs7-tk text {
+  fill: var(--ab-gp-ink);
+  font-size: 15px;
+}
+.ab-gs7 .ab-gs7-tk {
+  opacity: 0;
+  translate: 0 30px;
+  transition: opacity .4s,translate .5s cubic-bezier(.3,1.8,.5,1);
+}
+.ab-gs7[data-s="done"] .ab-gs7-tk {
+  opacity: 1;
+  translate: 0;
+}
+.ab-gs7 .ab-gs7-aw {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin-bottom: 22px;
+  border-radius: 8px 8px 0 0;
+  background: repeating-linear-gradient(90deg,var(--ab-gp-rr) 0 40px,var(--ab-gp-cr7) 40px 80px);
+  box-shadow: inset 0 0 0 2px #7d2616;
+}
+.ab-gs7 .ab-gs7-aw::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 20px;
+  background: radial-gradient(circle at 20px 0,var(--ab-gp-rr) 19px,#0000 20px) 0 0/80px 20px repeat-x,radial-gradient(circle at 60px 0,var(--ab-gp-cr7) 19px,#0000 20px) 0 0/80px 20px repeat-x;
+}
+.ab-gs7 .ab-gs7-aw b {
+  padding: 2px 16px;
+  border-radius: 3px;
+  background: #7d2616;
+  color: var(--ab-gp-cr7);
+  font: 400 18px var(--ab-gp-f1);
+  letter-spacing: .14em;
+}
+.ab-gs7 .ab-gs7-g {
+  display: grid;
+  grid-template-columns: minmax(0,.9fr) minmax(0,.85fr) minmax(0,1.3fr);
+  gap: 18px;
+  align-items: start;
+  padding: 6px 4px 0;
+}
+.ab-gs7 .ab-gs7-sh {
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #8a5a2b;
+  box-shadow: inset 0 -4px 0 #0004;
+}
+.ab-gs7 .ab-gs7-it {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr);
+  gap: 6px;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--ab-gp-cr7);
+  color: #2a1608;
+  font: 700 12px var(--ab-gp-f3);
+}
+.ab-gs7 .ab-gs7-it span {
+  display: flex;
+  gap: 2px;
+}
+.ab-gs7 .ab-gs7-it i {
+  flex: 1;
+  max-width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--ab-gp-rr);
+  transition: scale .25s,opacity .25s;
+}
+.ab-gs7 .ab-gs7-it i[data-sold] {
+  scale: .3;
+  opacity: .15;
+}
+.ab-gs7 .ab-gs7-it[data-empty]::after {
+  content: 'SOLD OUT';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  margin-top: -8px;
+  padding: 0 5px;
+  rotate: -4deg;
+  border-radius: 2px;
+  background: var(--ab-gp-rr);
+  color: var(--ab-gp-cr7);
+  font: 700 9px/16px var(--ab-gp-f3);
+  letter-spacing: .1em;
+}
+.ab-gs7 .ab-gs7-oc {
+  padding: 12px 10px 14px;
+  rotate: -1.5deg;
+  border-radius: 4px;
+  background: #fffdf5;
+  color: #2a1608;
+  text-align: center;
+  box-shadow: 0 8px 14px -8px #000a;
+  font: 700 14px var(--ab-gp-f3);
+}
+.ab-gs7 .ab-gs7-oc b {
+  display: block;
+  font: 400 22px var(--ab-gp-f1);
+}
+.ab-gs7 .ab-gs7-oc span {
+  display: block;
+  margin: 2px 0 8px;
+}
+.ab-gs7 .ab-gs7-oc em {
+  display: inline-block;
+  min-width: 96px;
+  padding: 2px 8px;
+  border: 3px double;
+  font: 700 14px var(--ab-gp-f3);
+  font-style: normal;
+  letter-spacing: .1em;
+  opacity: 0;
+}
+.ab-gs7 .ab-gs7-oc em[data-ok] {
+  color: #2f8f5b;
+  animation: ab-gs7-slap .45s cubic-bezier(.2,1.6,.3,1) both;
+}
+.ab-gs7 .ab-gs7-oc em[data-no] {
+  color: var(--ab-gp-rr);
+  animation: ab-gs7-slap .45s cubic-bezier(.2,1.6,.3,1) both;
+}
+.ab-gs7 .ab-gs7-tk {
+  margin: 10px 0 0;
+  text-align: center;
+  color: var(--ab-gp-mu);
+  font: 600 11px var(--ab-gp-f3);
+  letter-spacing: .08em;
+}
+.ab-gs7 .ab-gs7-ve {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  align-items: center;
+  height: 128px;
+}
+.ab-gs7 .ab-gs7-ve::before,
+.ab-gs7 .ab-gs7-ve::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 66.6%;
+  display: flex;
+  justify-content: center;
+  padding-top: 3px;
+  border: 3px solid;
+  border-radius: 50%;
+  font: 700 11px var(--ab-gp-f3);
+  letter-spacing: .14em;
+}
+.ab-gs7 .ab-gs7-ve::before {
+  content: 'JAM';
+  left: 0;
+  color: var(--ab-gp-rr);
+  background: #d6402f1f;
+}
+.ab-gs7 .ab-gs7-ve::after {
+  content: 'PIE';
+  right: 0;
+  color: #3d8b5e;
+  background: #3d8b5e1f;
+}
+.ab-gs7 .ab-gs7-vc {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.ab-gs7 .ab-gs7-vc i,
+.ab-gs7 .ab-gs7-nn i {
+  padding: 1px 8px;
+  border: 2px solid var(--ab-gp-ink);
+  border-radius: 99px;
+  background: var(--ab-gp-pn);
+  font: 700 11px var(--ab-gp-f3);
+  font-style: normal;
+  animation: ab-gs7-pp7 .4s;
+}
+.ab-gs7 .ab-gs7-nn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 8px 0 0;
+}
+.ab-gs7 .ab-gs7-nn small {
+  font: 700 10px var(--ab-gp-f3);
+  letter-spacing: .14em;
+  color: var(--ab-gp-mu);
+}
+.ab-gs7 .ab-gs7-ck {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 14px;
+  padding: 0 4px;
+}
+.ab-gs7 .ab-gs7-ck p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--ab-gp-mu);
+  font: 500 12px var(--ab-gp-f3);
+}
+.ab-gs7 .ab-gs7-ck i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ab-gp-cd);
+  font: 700 12px var(--ab-gp-f3);
+  font-style: normal;
+}
+.ab-gs7[data-s="done"] .ab-gs7-ck p {
+  color: var(--ab-gp-ink);
+}
+.ab-gs7[data-s="done"] .ab-gs7-ck i {
+  background: #2fbf71;
+  color: #fff;
+  animation: ab-gs7-pp7 .4s calc(var(--ab-gs7-k)*.2s) both;
+}
+@media (max-width:700px) {
+  .ab-gs7 .ab-gs7-g {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+@keyframes ab-gs7-pp7 {
+  from {
+    scale: .3;
+    translate: 0 -8px;
+  }
+}
+@keyframes ab-gs7-slap {
+  0% {
+    opacity: 0;
+    scale: 2.4;
+    rotate: calc(var(--r) - 12deg);
+  }
+  60% {
+    opacity: 1;
+    scale: .94;
+  }
+  100% {
+    opacity: .9;
+    scale: 1;
+    rotate: var(--r);
+  }
+}
+.ab-gs7 {
+  --ab-gs7-k: 0;
+}
+.ab-gs7 *,
+.ab-gs7 *::before,
+.ab-gs7 *::after {
+  box-sizing: border-box;
+}
+.ab-gs7[data-paused="true"],
+.ab-gs7[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs7[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs7,
+  .ab-gs7 *,
+  .ab-gs7::before,
+  .ab-gs7::after,
+  .ab-gs7 *::before,
+  .ab-gs7 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

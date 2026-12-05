@@ -58,6 +58,10 @@
   border: 2px solid var(--ab-gp-ink, #221e11);
   background: var(--ab-gp-ac, #5b21b6);
 }
+/* At the very top the markers that are wider than the 18 px of PYG-1, 2 and 10 (the coin, the car, the dice, the tiles ...: 22 to 50 px, from the target's themes) would lie over the corner of the back button (18 px from the edge on a phone and at 768, 41 px on a laptop: measured at four sizes, 3 to 9 and 11 overlapped it at 768, 390 and 360 wide, 3 and 9 on a laptop). So the dotted line and the marker of these gates come in with the same ramp as the paper backing of the band: clear at scroll 0, whole after the first 1/60 of the page. PYG-1, 2 and 10 keep their marker at the top (it does not touch the button). */
+.ab-learn-gpage[data-look="paper"]:not([data-card="PYG-1"], [data-card="PYG-2"], [data-card="PYG-10"]) :is(.ab-gf-line, .ab-gf-mark) {
+  opacity: min(1, calc(var(--ab-gp-p, 0) * 60));
+}
 /* THE HEIGHT OF THE PAGE. The reading column (learnGate.css) skips the layout of the sections that are not near the window (content-visibility: auto), and counts each of them as 760 px until it has been drawn. The list and the progress line need the true height from the start: a click on an entry asks the browser to scroll to a place that lies below sections it has not drawn, the browser works out where that is from the 760 px, and the page stops short (seen at 1000 px wide: a click on The answer stopped in the middle of Step 2); the progress number is a share of the height, and the marker jumped as the real heights came in. So a page that has this frame draws every section from the start (the rule has three classes, learnGate.css has two). A gate with no frame keeps the saving. */
 .ab-learn-gpage[data-look="paper"] .ab-gate-sec {
   content-visibility: visible;
@@ -160,8 +164,9 @@
   font: 500 11px var(--ab-gp-f3, ui-monospace, Menlo, Consolas, monospace);
   letter-spacing: 0.2em;
 }
+/* The word is 30 px (the target's size) unless the gate's theme sets --ab-gp-s2: the display fonts of gates 2, 4, 5, 6, 7, 9 and 11 are wider than the inner ring (98 of the 140 units of the stamp), so those gates take a size at which the word stands inside it. */
 .ab-gf-s2 {
-  font: 900 30px var(--ab-gp-f1, Georgia, serif);
+  font: 900 var(--ab-gp-s2, 30px) var(--ab-gp-f1, Georgia, serif);
   letter-spacing: 0.06em;
 }
 .ab-gf-s3 {

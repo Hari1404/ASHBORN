@@ -8,6 +8,7 @@ import "@fontsource/source-code-pro/latin-400.css"
 import "@fontsource/source-code-pro/latin-500.css"
 import "@fontsource/source-code-pro/latin-600.css"
 import "@/gateScene10.css"
+import "@/gatePaper.css"
 import "@/gateTheme10.css"
 
 // AB:LEARN.GATE-SCENE:START

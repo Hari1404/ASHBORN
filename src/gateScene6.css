@@ -1,0 +1,234 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-6 (Packet F3, src/components/gateScenes/GateScene6.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 6 (.s6 and what it holds): the same numbers; the class names have the prefix ab-gs6- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs6-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs6; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs6 {
+  display: grid;
+  grid-template-columns: minmax(0,1.9fr) minmax(0,1fr);
+  gap: 18px;
+  align-items: stretch;
+  padding: 6px 4px 0;
+}
+.ab-gs6 .ab-gs6-pit {
+  position: relative;
+  padding: 10px 14px 12px;
+  border-radius: 12px;
+  color: #f4f7ef;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 56%,#0000 0 56px,#f4f7ef33 56px 58px,#0000 58px),var(--ab-gp-fp);
+  box-shadow: inset 0 0 0 3px #f4f7ef55,0 14px 24px -14px #000b;
+}
+.ab-gs6 .ab-gs6-hd {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  font: 700 11px var(--ab-gp-f3);
+  letter-spacing: .14em;
+  color: #bfe9d0;
+}
+.ab-gs6 .ab-gs6-tk {
+  color: #ffd23f;
+}
+.ab-gs6 .ab-gs6-hh,
+.ab-gs6 .ab-gs6-r {
+  display: grid;
+  grid-template-columns: 22px minmax(0,1fr) 22px 32px 34px 30px 42px;
+  gap: 4px;
+  align-items: center;
+  text-align: right;
+  font: 600 13px var(--ab-gp-f3);
+}
+.ab-gs6 .ab-gs6-hh {
+  padding-bottom: 3px;
+  border-bottom: 1px solid #f4f7ef44;
+  font-size: 10px;
+  letter-spacing: .1em;
+  color: #bfe9d0;
+}
+.ab-gs6 .ab-gs6-lt {
+  position: relative;
+  height: 176px;
+}
+.ab-gs6 .ab-gs6-r {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #0a2a1bb3;
+  translate: 0 calc(var(--ab-gs6-y,0)*34px);
+  transition: translate .55s cubic-bezier(.3,1.3,.5,1);
+}
+.ab-gs6 .ab-gs6-r b {
+  color: #ffd23f;
+}
+.ab-gs6 .ab-gs6-r span {
+  text-align: left;
+  font-weight: 700;
+}
+.ab-gs6 .ab-gs6-r i {
+  font-style: normal;
+}
+.ab-gs6 .ab-gs6-r em {
+  font: 700 12px var(--ab-gp-f3);
+  font-style: normal;
+  color: #bfe9d0;
+}
+.ab-gs6 .ab-gs6-r em[data-up] {
+  color: #7dffb0;
+}
+.ab-gs6 .ab-gs6-r em[data-down] {
+  color: #ff8a7e;
+}
+.ab-gs6 .ab-gs6-tp {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+.ab-gs6 .ab-gs6-tp i {
+  flex: 1;
+  padding: 2px 0;
+  border-radius: 3px;
+  background: #0a2a1bb3;
+  color: #bfe9d0;
+  font: 600 10px var(--ab-gp-f3);
+  font-style: normal;
+  text-align: center;
+}
+.ab-gs6 .ab-gs6-tp i[data-last] {
+  background: #ffd23f;
+  color: #1a1624;
+  animation: ab-gs6-pp6 .4s;
+}
+.ab-gs6 .ab-gs6-ft {
+  position: absolute;
+  right: 12px;
+  bottom: 34px;
+  margin: 0;
+  padding: 2px 10px;
+  opacity: 0;
+  border: 3px double #ffd23f;
+  color: #ffd23f;
+  font: 900 18px var(--ab-gp-f1);
+  letter-spacing: .1em;
+  background: #0a2a1bcc;
+}
+.ab-gs6[data-s="done"] .ab-gs6-ft {
+  animation: ab-gs6-slap .5s .5s cubic-bezier(.2,1.6,.3,1) forwards;
+}
+.ab-gs6 .ab-gs6-sd {
+  display: grid;
+  gap: 16px;
+  align-content: center;
+}
+.ab-gs6 .ab-gs6-st,
+.ab-gs6 .ab-gs6-ck {
+  display: grid;
+  gap: 6px;
+}
+.ab-gs6 .ab-gs6-st u {
+  display: block;
+  padding: 5px 12px;
+  border-radius: 99px;
+  text-decoration: none;
+  background: var(--ab-gp-cd);
+  color: var(--ab-gp-mu);
+  font: 700 11px var(--ab-gp-f3);
+  letter-spacing: .12em;
+  transition: background .25s,color .25s,translate .3s cubic-bezier(.3,1.6,.5,1);
+}
+.ab-gs6 .ab-gs6-st u::after {
+  content: attr(data-l);
+}
+.ab-gs6 .ab-gs6-st u[data-on] {
+  background: var(--ab-gp-ac);
+  color: var(--ab-gp-bg);
+  translate: 6px 0;
+}
+.ab-gs6 .ab-gs6-ck p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--ab-gp-mu);
+  font: 500 12px var(--ab-gp-f3);
+}
+.ab-gs6 .ab-gs6-ck i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ab-gp-cd);
+  font: 700 12px var(--ab-gp-f3);
+  font-style: normal;
+}
+.ab-gs6[data-s="done"] .ab-gs6-ck p {
+  color: var(--ab-gp-ink);
+}
+.ab-gs6[data-s="done"] .ab-gs6-ck i {
+  background: #2fbf71;
+  color: #fff;
+  animation: ab-gs6-pp6 .4s calc(var(--ab-gs6-k)*.2s) both;
+}
+@media (max-width:700px) {
+  .ab-gs6 {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .ab-gs6 .ab-gs6-hh,
+  .ab-gs6 .ab-gs6-r {
+    grid-template-columns: 18px minmax(0,1fr) 18px 28px 30px 26px 38px;
+    font-size: 11px;
+  }
+}
+@keyframes ab-gs6-pp6 {
+  from {
+    scale: .3;
+  }
+}
+@keyframes ab-gs6-slap {
+  0% {
+    opacity: 0;
+    scale: 2.4;
+    rotate: calc(var(--r) - 12deg);
+  }
+  60% {
+    opacity: 1;
+    scale: .94;
+  }
+  100% {
+    opacity: .9;
+    scale: 1;
+    rotate: var(--r);
+  }
+}
+.ab-gs6 {
+  --ab-gs6-k: 0;
+  --ab-gs6-y: 0;
+}
+.ab-gs6 *,
+.ab-gs6 *::before,
+.ab-gs6 *::after {
+  box-sizing: border-box;
+}
+.ab-gs6[data-paused="true"],
+.ab-gs6[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs6[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs6,
+  .ab-gs6 *,
+  .ab-gs6::before,
+  .ab-gs6::after,
+  .ab-gs6 *::before,
+  .ab-gs6 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

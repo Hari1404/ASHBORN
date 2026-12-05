@@ -1,0 +1,253 @@
+/* AB:LEARN.GATE-LOOK:START */
+/* The paper look of the gate PYG-7 (Packet F3). The tokens are the numbers of the target file Python_gates_PYG-1_to_PYG-11.html (:root[data-g="7"]); the rules that use them are in src/gatePaper.css, shared by the gates. After the tokens come the few rules that are only this gate's (title, step pill, chips, progress marker, the Menu button on this paper), mapped from the target's rules onto the real elements of the page; what the target draws and the page has no element for is listed in the checkpoint notes. It is loaded by the scene module of the gate, together with the fonts, so only a page of this gate downloads it. Everything is scoped to the page of the gate; nothing is written on the root of the document. */
+.ab-learn-gpage[data-card="PYG-7"] {
+  --ab-gp-h: 34;
+  --ab-gp-s: 40%;
+  --ab-gp-a: 16;
+  --ab-gp-bg: hsl(var(--ab-gp-h) var(--ab-gp-s) 95%);
+  --ab-gp-pn: hsl(var(--ab-gp-h) var(--ab-gp-s) 99%);
+  --ab-gp-ink: hsl(var(--ab-gp-h) 35% 10%);
+  --ab-gp-mu: hsl(var(--ab-gp-h) 12% 38%);
+  --ab-gp-ln: hsl(var(--ab-gp-h) var(--ab-gp-s) 82%);
+  --ab-gp-ac: hsl(var(--ab-gp-a) 72% 36%);
+  --ab-gp-as: hsl(var(--ab-gp-a) 70% 92%);
+  --ab-gp-cd: hsl(var(--ab-gp-h) var(--ab-gp-s) 90%);
+  --ab-gp-ok: #12803f;
+  --ab-gp-nv: var(--ab-gp-ink);
+  --ab-gp-tl: var(--ab-gp-as);
+  --ab-gp-f1: "Alfa Slab One", Georgia, "Times New Roman", serif;
+  --ab-gp-f2: "Bitter", Georgia, "Times New Roman", serif;
+  --ab-gp-f3: "Inconsolata", ui-monospace, Menlo, Consolas, monospace;
+  --ab-gp-h1: clamp(40px,6.8vw,86px);
+  --ab-gp-h2s: clamp(28px,4vw,44px);
+  --ab-gp-hh: 6px;
+  --ab-gp-hb: repeating-linear-gradient(90deg,var(--ab-gp-ink) 0 8px,transparent 8px 14px);
+  --ab-gp-ol: 3px;
+  --ab-gp-cp: "#";
+  --ab-gp-cr: 0;
+  --ab-gp-cbd: 2px solid var(--ab-gp-ink);
+  --ab-gp-tb: 2px dashed var(--ab-gp-ink);
+  --ab-gp-tr: 6px;
+  --ab-gp-sa: 10deg;
+  --ab-gp-s2: 18px;
+  --ab-gp-str: 2px;
+  --ab-gp-stc: none;
+  --ab-gp-rr: #d6402f;
+  --ab-gp-cr7: #fff6e0;
+  --ab-gp-pbg: #d6402f;
+  --ab-gp-ptx: #fff6e0;
+  --ab-gp-pfl: #fff6e0;
+  --ab-gp-pft: #7d2616;
+  --ab-gp-pdb: #3d8b5e;
+  --ab-gp-pdt: #fff6e0;
+  --ab-gp-pdf: #fff6e0;
+  --ab-gp-pdx: #3d8b5e;
+  --ab-gp-wbd: 3px solid #7d2616;
+  --ab-gp-wsh: 0 6px 0 #7d2616;
+  --ab-gp-wr: 4px;
+  --ab-gp-pr: 1px;
+  --ab-gp-wbdd: 3px solid #1c5a38;
+  --ab-gp-wshd: 0 6px 0 #1c5a38;
+  --ab-gp-pf: var(--ab-gp-f1);
+  --ab-gp-pls: 0.1em;
+  --ab-gp-wband: none;
+  --ab-gp-wpad: 0;
+  --ab-learn-ink: var(--ab-gp-ink);
+  --ab-learn-dim: var(--ab-gp-mu);
+  --ab-learn-s: var(--ab-gp-ac);
+  color-scheme: light;
+  color: var(--ab-gp-ink);
+  font-family: var(--ab-gp-f2);
+  font-optical-sizing: auto;
+}
+.ab-learn-gpage[data-card="PYG-7"] {
+  --ab-gp-stb: var(--ab-gp-rr);
+  --ab-gp-stf: var(--ab-gp-cr7);
+  --ab-gp-stp: 4px 14px;
+  --ab-gp-str: 3px;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-eye {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  letter-spacing: 0.16em;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-chip[data-kind="id"] {
+  padding: 3px 11px;
+  border-radius: 6px;
+  background: var(--ab-gp-as);
+  color: var(--ab-gp-ac);
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-chip[data-kind="word"] {
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-reg {
+  border-radius: 6px;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-eye {
+  display: inline-block;
+  margin: 24px 0 14px;
+  color: var(--ab-gp-ac);
+  font: 700 14px var(--ab-gp-f3);
+  letter-spacing: .14em;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-eye::before {
+  content: '';
+  display: block;
+  width: 200px;
+  height: 18px;
+  margin-bottom: 4px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='18'%3E%3Cpath d='M0 2Q24 9 48 2T96 2' fill='none' stroke='%235a4a30' stroke-width='1.5'/%3E%3Cpath d='M6 4L18 5 12 17Z' fill='%23d6402f'/%3E%3Cpath d='M30 7L42 7 36 18Z' fill='%23f2b134'/%3E%3Cpath d='M54 5L66 4 60 17Z' fill='%233d8b5e'/%3E%3Cpath d='M78 4L90 3 84 16Z' fill='%234a7fc1'/%3E%3C/svg%3E") 0 0/96px 18px repeat-x;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-title {
+  position: relative;
+  padding: .3em .45em .22em;
+  border-radius: 6px;
+  background: repeating-linear-gradient(180deg,#b5773b 0 .42em,#9d6529 .42em .44em);
+  color: var(--ab-gp-cr7);
+  font: 400 var(--ab-gp-h1)/1.1 var(--ab-gp-f1);
+  letter-spacing: .02em;
+  text-shadow: 0 .04em 0 #5a3410;
+  box-shadow: inset 0 0 0 3px #7a4a1c,0 12px 0 -4px #0004;
+  transform-origin: 50% -.6em;
+  animation: ab-gp-sw7 5s ease-in-out infinite;
+  --t0: rotate(-35deg) translateY(-1em);
+  --tf: blur(3px);
+  --te: cubic-bezier(.3,1.5,.5,1);
+}
+/* The sign swings on its two poles (the target's sw7, 5 s, 0.7 degree each way; the generated theme had dropped it). It turns the property rotate, which the word animation of the hero (translate and scale) leaves alone. Still under reduced motion. */
+@keyframes ab-gp-sw7 {
+  0%,
+  100% {
+    rotate: -.7deg;
+  }
+  50% {
+    rotate: .7deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-gpage[data-card="PYG-7"] .ab-gh-title {
+    animation: none;
+  }
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-title::before,
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-title::after {
+  content: '';
+  position: absolute;
+  top: -26px;
+  width: 3px;
+  height: 26px;
+  background: #6b5a3a;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-title::before {
+  left: 14%;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-title::after {
+  right: 14%;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-chip[data-kind="id"] {
+  padding: 2px 10px;
+  border: 2px solid #8a2a1c;
+  border-radius: 3px;
+  background: var(--ab-gp-cr7);
+  color: #8a2a1c;
+  font: 700 13px var(--ab-gp-f3);
+  box-shadow: 2px 2px 0 #8a2a1c;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-chip[data-kind="id"]:nth-of-type(odd) {
+  rotate: -2deg;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-chip[data-kind="id"]:nth-of-type(even) {
+  rotate: 1.5deg;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-h2::before {
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='18'%3E%3Cpath d='M0 2Q24 9 48 2T96 2' fill='none' stroke='%235a4a30' stroke-width='1.5'/%3E%3Cpath d='M6 4L18 5 12 17Z' fill='%23d6402f'/%3E%3Cpath d='M30 7L42 7 36 18Z' fill='%23f2b134'/%3E%3Cpath d='M54 5L66 4 60 17Z' fill='%233d8b5e'/%3E%3Cpath d='M78 4L90 3 84 16Z' fill='%234a7fc1'/%3E%3C/svg%3E") 0 0/96px 18px repeat-x;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-step::before {
+  content: 'STALL \25b8  ';
+  opacity: .7;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate li {
+  position: relative;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li {
+  padding-left: 72px;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li::before {
+  content: counter(n);
+  width: 48px;
+  height: 54px;
+  border: 0;
+  border-radius: 0;
+  background: #fffdf5;
+  color: #8a2a1c;
+  font: 400 24px var(--ab-gp-f1);
+  clip-path: polygon(0 5px,12.5% 0,25% 5px,37.5% 0,50% 5px,62.5% 0,75% 5px,87.5% 0,100% 5px,100% 100%,0 100%);
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  top: 56px;
+  bottom: -14px;
+  width: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,#555,#aaa);
+  transform-origin: top;
+  transform: scaleY(0);
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-tw {
+  border: 3px solid #7a4a1c;
+  border-radius: 6px;
+  background: var(--ab-gp-cr7);
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-tw .ab-learn-code {
+  color: #2a1608;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-table th {
+  background: var(--ab-gp-rr);
+  color: var(--ab-gp-cr7);
+  font: 400 14px var(--ab-gp-f1);
+  letter-spacing: .12em;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-table tbody tr:nth-child(even) td {
+  background: #f2e3bd;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-step {
+  clip-path: none;
+  font: 400 15px var(--ab-gp-f1);
+  letter-spacing: .12em;
+  box-shadow: 0 3px 0 #7d2616;
+}
+.ab-learn-gpage[data-card="PYG-7"] ::selection {
+  background: #f2b134;
+  color: #2a1608;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gf-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #8a6a00;
+  background: radial-gradient(circle at 35% 30%,#fff3b0,#f2b134 55%,#b8860b);
+  left: calc(var(--ab-gp-p, 0) * (100% - 136px));
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gf-line {
+  width: calc(24px + var(--ab-gp-p, 0) * (100% - 136px));
+}
+html:has(.ab-learn-gpage[data-card="PYG-7"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"] {
+  color: hsl(34 35% 10%) !important;
+  background-color: hsl(34 40% 95%);
+  box-shadow: 0 0 0 8px hsl(34 40% 95%);
+}
+html:has(.ab-learn-gpage[data-card="PYG-7"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"]:focus-visible {
+  outline-color: hsl(34 35% 10%);
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gh-reg {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ab-gp-ink);
+  font-weight: 700;
+}
+/* AB:LEARN.GATE-LOOK:END */

@@ -233,7 +233,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ab-gs10,
-  .ab-gs10 * {
+  .ab-gs10 *,
+  .ab-gs10::before,
+  .ab-gs10::after,
+  .ab-gs10 *::before,
+  .ab-gs10 *::after {
     animation: none !important;
     transition: none !important;
   }

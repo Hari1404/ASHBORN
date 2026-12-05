@@ -1,0 +1,482 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-9 (Packet F3, src/components/gateScenes/GateScene9.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 9 (.s9 and what it holds): the same numbers; the class names have the prefix ab-gs9- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs9-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs9; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs9 {
+  --ab-gs9-bk: #1b1612;
+  --ab-gs9-am: #ffb020;
+  --ab-gs9-or: #ff8a1f;
+  --ab-gs9-gn: #3ddc84;
+  --ab-gs9-pp: #f4ead0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 150px minmax(0,1.25fr);
+  gap: 14px 12px;
+  padding: 34px 18px 18px;
+  background: var(--ab-gs9-bk);
+  border: 3px solid #0d0a08;
+  border-radius: 22px;
+  box-shadow: 0 8px 0 #0d0a08;
+  color: #f1e6cf;
+  font: 500 13px var(--ab-gp-f3);
+  position: relative;
+  overflow: hidden;
+}
+.ab-gs9 .ab-gs9-hz {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 14px;
+  background: repeating-linear-gradient(-45deg,var(--ab-gs9-am) 0 12px,var(--ab-gs9-bk) 12px 24px);
+}
+.ab-gs9[data-s="done"] .ab-gs9-hz {
+  background: repeating-linear-gradient(-45deg,var(--ab-gs9-gn) 0 12px,var(--ab-gs9-bk) 12px 24px);
+}
+.ab-gs9 .ab-gs9-hd {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ab-gs9 .ab-gs9-led {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5a4f;
+  box-shadow: 0 0 8px #ff5a4f;
+}
+.ab-gs9[data-s="ready"] .ab-gs9-led {
+  background: var(--ab-gs9-am);
+  box-shadow: 0 0 8px var(--ab-gs9-am);
+}
+.ab-gs9[data-s="hold"] .ab-gs9-led {
+  background: var(--ab-gs9-or);
+  animation: ab-gs9-blk .3s steps(2) infinite;
+}
+.ab-gs9[data-s="done"] .ab-gs9-led {
+  background: var(--ab-gs9-gn);
+  box-shadow: 0 0 10px var(--ab-gs9-gn);
+}
+.ab-gs9 .ab-gs9-hd strong {
+  font: 600 24px/.95 var(--ab-gp-f1);
+  color: var(--ab-gs9-am);
+  letter-spacing: .04em;
+  margin-right: 6px;
+}
+.ab-gs9 .ab-gs9-pl {
+  flex: 1;
+  padding: 6px 10px;
+  border: 2px solid #3a2f25;
+  border-radius: 8px;
+  background: #241d17;
+  color: #8a7a66;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  column-gap: 8px;
+  align-items: center;
+  transition: all .4s;
+}
+.ab-gs9 .ab-gs9-pl u {
+  grid-row: 1/3;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #3a2f25;
+  color: #fff;
+  text-decoration: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+/* The caption under a plate takes its room from the first frame and only fades in when the step is done: before, it opened from height 0, and the whole scene (and everything under it on the page) grew by 4 to 30 px at each step while the loop played. */
+.ab-gs9 .ab-gs9-pl em {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity .4s;
+}
+.ab-gs9 .ab-gs9-pl[data-on] {
+  border-color: var(--ab-gs9-or);
+  color: #fff;
+  box-shadow: 0 0 14px #ff8a1f66;
+}
+.ab-gs9 .ab-gs9-pl[data-on] u {
+  background: var(--ab-gs9-or);
+}
+.ab-gs9 .ab-gs9-pl[data-ok] {
+  border-color: #2fbf71;
+  color: #9ff0c0;
+  background: #16301f;
+}
+.ab-gs9 .ab-gs9-pl[data-ok] u {
+  background: #2fbf71;
+  font-size: 0;
+}
+.ab-gs9 .ab-gs9-pl[data-ok] u::after {
+  content: '\2713';
+  font-size: 13px;
+}
+.ab-gs9 .ab-gs9-pl[data-ok] em {
+  opacity: 1;
+}
+.ab-gs9 .ab-gs9-sh,
+.ab-gs9 .ab-gs9-dk {
+  position: relative;
+  overflow: hidden;
+  padding: 10px;
+  border: 2px solid #3a2f25;
+  border-radius: 10px;
+  background: #241d17;
+}
+.ab-gs9 .ab-gs9-sh::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 3px;
+  background: var(--ab-gs9-or);
+  box-shadow: 0 0 12px var(--ab-gs9-or);
+  opacity: 0;
+}
+.ab-gs9[data-k="0"] .ab-gs9-sh::after {
+  opacity: 1;
+  animation: ab-gs9-sc9 2.2s linear infinite;
+}
+.ab-gs9 h5 {
+  margin: 0 0 8px;
+  display: flex;
+  justify-content: space-between;
+  font: 600 16px var(--ab-gp-f1);
+  color: var(--ab-gs9-am);
+}
+.ab-gs9 h5 span {
+  font: 500 10px var(--ab-gp-f3);
+  color: #8a7a66;
+}
+.ab-gs9 .ab-gs9-rw {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 9px;
+  margin-bottom: 4px;
+  border-left: 3px solid #4a3c2e;
+  background: #2d251d;
+  color: #8a7a66;
+  transition: all .3s;
+}
+.ab-gs9 .ab-gs9-rw b {
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+.ab-gs9 .ab-gs9-rw[data-tv] {
+  border-color: var(--ab-gs9-gn);
+  background: #1d3a28;
+  color: #fff;
+}
+.ab-gs9 .ab-gs9-rw[data-tv] b {
+  color: var(--ab-gs9-gn);
+}
+.ab-gs9 .ab-gs9-cv {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.ab-gs9 .ab-gs9-ct {
+  font-size: 10px;
+  letter-spacing: .1em;
+  color: #c9b89a;
+}
+.ab-gs9 .ab-gs9-ct strong {
+  font: 600 26px var(--ab-gp-f1);
+  color: var(--ab-gs9-am);
+}
+.ab-gs9 .ab-gs9-bx {
+  position: relative;
+  width: 96px;
+  height: 54px;
+  margin-top: 34px;
+  background: #c9a26b;
+  border: 2px solid #8a6a3a;
+  transition: translate 1.4s ease-in-out,opacity .3s;
+}
+.ab-gs9 .ab-gs9-bx::before,
+.ab-gs9 .ab-gs9-bx::after {
+  content: '';
+  position: absolute;
+  top: -30px;
+  width: 34px;
+  height: 30px;
+  background: #d9b47c;
+  border: 2px solid #8a6a3a;
+  transform-origin: 50% 100%;
+  transition: rotate .4s,top .4s,height .4s;
+}
+.ab-gs9 .ab-gs9-bx::before {
+  left: -2px;
+  rotate: -24deg;
+}
+.ab-gs9 .ab-gs9-bx::after {
+  right: -2px;
+  rotate: 24deg;
+}
+.ab-gs9[data-k="1"] .ab-gs9-bx {
+  translate: 160px 0;
+}
+.ab-gs9:is([data-k="2"],[data-k="3"],[data-k="4"]) .ab-gs9-bx {
+  translate: 160px 0;
+  opacity: 0;
+}
+.ab-gs9:not([data-k="0"]) .ab-gs9-bx::before,
+.ab-gs9:not([data-k="0"]) .ab-gs9-bx::after {
+  rotate: 0deg;
+  top: -2px;
+  height: 12px;
+  width: 46%;
+}
+.ab-gs9 .ab-gs9-bx i {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  padding: 1px 6px;
+  background: #fff;
+  color: var(--ab-gs9-bk);
+  font: 700 10px var(--ab-gp-f3);
+  opacity: 0;
+  font-style: normal;
+}
+.ab-gs9:not([data-k="0"]) .ab-gs9-bx i {
+  opacity: 1;
+}
+.ab-gs9 .ab-gs9-cb {
+  width: 100%;
+  height: 10px;
+  margin-top: 8px;
+  border-top: 3px solid #4a3c2e;
+  background: radial-gradient(circle,#6b5a44 2.5px,#0000 3px) 0 50%/14px 10px repeat-x;
+  animation: ab-gs9-cb9 .6s linear infinite paused;
+}
+.ab-gs9[data-k="1"] .ab-gs9-cb {
+  animation-play-state: running;
+}
+.ab-gs9 .ab-gs9-tm {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #0f0c09;
+  min-height: 56px;
+  line-height: 1.5;
+}
+.ab-gs9 .ab-gs9-tm b {
+  color: var(--ab-gs9-or);
+  font-weight: 500;
+}
+/* The list is two stacked spans in one grid cell: the first is the one the scene writes, the second holds the FINAL list, invisible, so the cell is as tall as the finished list from the first frame (the list wraps to a second line at some widths; before, the desk, the shelf and the crane grew when it did). */
+.ab-gs9 .ab-gs9-ls {
+  display: grid;
+  color: #e8dcc2;
+  word-spacing: .3em;
+}
+.ab-gs9 .ab-gs9-ls span {
+  grid-area: 1/1;
+}
+.ab-gs9 .ab-gs9-ls span + span {
+  visibility: hidden;
+}
+.ab-gs9 .ab-gs9-rq {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  padding: 4px 10px;
+  background: var(--ab-gs9-pp);
+  color: var(--ab-gs9-bk);
+  font-size: 10px;
+  transform: rotate(2deg);
+  border-bottom: 2px dashed #b9a679;
+  opacity: 0;
+  transition: opacity .4s;
+}
+.ab-gs9 .ab-gs9-rq b {
+  display: block;
+  font-size: 12px;
+}
+.ab-gs9:not([data-k="0"]):not([data-k="1"]) .ab-gs9-rq {
+  opacity: 1;
+}
+.ab-gs9 .ab-gs9-sp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  color: #8a7a66;
+}
+.ab-gs9 .ab-gs9-sp u {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #4a3c2e;
+  text-decoration: none;
+  flex: none;
+}
+.ab-gs9 .ab-gs9-sp span {
+  flex: 1;
+}
+.ab-gs9 .ab-gs9-sp i {
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  background: #0f0c09;
+  overflow: hidden;
+}
+.ab-gs9 .ab-gs9-sp i::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg,var(--ab-gs9-or),var(--ab-gs9-am));
+  transition: width .6s;
+}
+.ab-gs9 .ab-gs9-sp[data-run] {
+  color: #fff;
+}
+.ab-gs9 .ab-gs9-sp[data-run] u {
+  border-color: var(--ab-gs9-or) #0000 var(--ab-gs9-or) var(--ab-gs9-or);
+  animation: ab-gs9-spn9 .8s linear infinite;
+}
+.ab-gs9 .ab-gs9-sp[data-run] i::after {
+  width: 55%;
+}
+.ab-gs9 .ab-gs9-sp[data-ok] {
+  color: #e8dcc2;
+}
+.ab-gs9 .ab-gs9-sp[data-ok] u {
+  background: #2fbf71;
+  border-color: #2fbf71;
+}
+.ab-gs9 .ab-gs9-sp[data-ok] i::after {
+  width: 100%;
+}
+.ab-gs9 .ab-gs9-rr {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 1fr 30px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.ab-gs9 .ab-gs9-rr > span {
+  font: 600 26px var(--ab-gp-f1);
+  color: var(--ab-gs9-am);
+  text-align: center;
+}
+.ab-gs9 .ab-gs9-rc {
+  padding: 8px 12px 4px;
+  background: var(--ab-gs9-pp);
+  color: #2a2118;
+  border-radius: 3px;
+  box-shadow: 0 3px 0 #0008;
+}
+.ab-gs9 .ab-gs9-rc b {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed #8a7a5c;
+  font-size: 11px;
+}
+.ab-gs9 .ab-gs9-rc b i {
+  font-style: normal;
+  font-weight: 400;
+}
+.ab-gs9 .ab-gs9-rc p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 3px 0;
+  min-height: 24px;
+  border-bottom: 1px solid #d9cba5;
+  opacity: 0;
+  translate: 0 -6px;
+  transition: all .3s;
+}
+.ab-gs9 .ab-gs9-rc p[data-sh] {
+  opacity: 1;
+  translate: 0;
+}
+.ab-gs9 .ab-gs9-rc em {
+  color: #1c7a45;
+  font-style: normal;
+}
+.ab-gs9[data-s="hold"] {
+  animation: ab-gs9-wg .25s steps(2) infinite;
+}
+.ab-gs9[data-s="done"] {
+  border-color: #1c5a38;
+  box-shadow: 0 8px 0 #1c5a38,0 0 30px #3ddc8444;
+}
+@media (max-width:700px) {
+  .ab-gs9 {
+    grid-template-columns: 1fr;
+  }
+  .ab-gs9 .ab-gs9-hd {
+    flex-wrap: wrap;
+  }
+  .ab-gs9 .ab-gs9-pl {
+    flex: 1 1 45%;
+  }
+  .ab-gs9 .ab-gs9-cv {
+    min-height: 150px;
+  }
+  .ab-gs9 .ab-gs9-rr {
+    grid-template-columns: 1fr;
+  }
+  .ab-gs9 .ab-gs9-rr > span {
+    display: none;
+  }
+}
+@keyframes ab-gs9-blk {
+  50% {
+    opacity: .25;
+  }
+}
+@keyframes ab-gs9-cb9 {
+  to {
+    background-position: 14px 50%;
+  }
+}
+@keyframes ab-gs9-sc9 {
+  to {
+    top: 100%;
+  }
+}
+@keyframes ab-gs9-spn9 {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes ab-gs9-wg {
+  50% {
+    rotate: 10deg;
+  }
+}
+.ab-gs9 *,
+.ab-gs9 *::before,
+.ab-gs9 *::after {
+  box-sizing: border-box;
+}
+.ab-gs9[data-paused="true"],
+.ab-gs9[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs9[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs9,
+  .ab-gs9 *,
+  .ab-gs9::before,
+  .ab-gs9::after,
+  .ab-gs9 *::before,
+  .ab-gs9 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

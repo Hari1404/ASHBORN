@@ -1,0 +1,237 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-5 (Packet F3, src/components/gateScenes/GateScene5.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 5 (.s5 and what it holds): the same numbers; the class names have the prefix ab-gs5- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs5-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs5; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs5 .ab-gs5-w {
+  display: grid;
+  grid-template-columns: minmax(0,.62fr) minmax(0,1.5fr) minmax(0,.6fr);
+  gap: 22px;
+  align-items: center;
+  padding: 6px 4px 0;
+}
+.ab-gs5 .ab-gs5-ch {
+  display: grid;
+  gap: 8px;
+}
+.ab-gs5 .ab-gs5-ch div {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 2px solid var(--ab-gp-ink);
+  border-radius: 8px;
+  background: var(--ab-gp-pn);
+  font: 500 12px var(--ab-gp-f3);
+  opacity: .55;
+  transition: opacity .25s,translate .3s cubic-bezier(.3,1.6,.5,1),background .25s;
+}
+.ab-gs5 .ab-gs5-ch div::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  height: 8px;
+  border-left: 2px dotted var(--ab-gp-mu);
+}
+.ab-gs5 .ab-gs5-ch div:last-child::after {
+  display: none;
+}
+.ab-gs5 .ab-gs5-ch div[data-on] {
+  opacity: 1;
+  translate: 6px 0;
+  background: var(--ab-gp-tp);
+  color: #ffd96a;
+  border-color: var(--ab-gp-tp);
+}
+.ab-gs5 .ab-gs5-ch i {
+  font: 700 12px var(--ab-gp-f3);
+  font-style: normal;
+  color: #7dffb0;
+}
+.ab-gs5 .ab-gs5-cal {
+  position: relative;
+  padding: 28px 14px 10px;
+  background: var(--ab-gp-pp);
+  border: 2px solid var(--ab-gp-ink);
+  border-radius: 6px 6px 10px 10px;
+  box-shadow: 0 14px 22px -14px #000b;
+  transform-origin: 50% 0;
+}
+.ab-gs5 .ab-gs5-cal::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 7px;
+  height: 12px;
+  background: radial-gradient(circle at 9px 6px,var(--ab-gp-ink) 3.5px,#0000 4px) 0 0/18px 12px repeat-x;
+}
+.ab-gs5[data-s="done"] .ab-gs5-cal {
+  animation: ab-gs5-pg5 .7s cubic-bezier(.3,1.4,.5,1);
+}
+.ab-gs5 .ab-gs5-tt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  border-bottom: 3px solid var(--ab-gp-rr);
+  font: 900 22px var(--ab-gp-fz);
+}
+.ab-gs5 .ab-gs5-tt em {
+  font: 500 10px var(--ab-gp-f3);
+  font-style: normal;
+  letter-spacing: .1em;
+  color: var(--ab-gp-mu);
+}
+.ab-gs5 .ab-gs5-gr {
+  display: grid;
+  grid-template-columns: repeat(7,1fr);
+  gap: 2px;
+  font: 500 15px/1.85 var(--ab-gp-f3);
+  text-align: center;
+  transition: opacity .3s;
+}
+.ab-gs5 .ab-gs5-gr[data-dim] {
+  opacity: .1;
+}
+.ab-gs5 .ab-gs5-gr b {
+  font-weight: 500;
+  border-radius: 4px;
+}
+.ab-gs5 .ab-gs5-gr b.ab-gs5-h {
+  font: 700 12px/1.85 var(--ab-gp-f3);
+  color: var(--ab-gp-rr);
+}
+.ab-gs5 .ab-gs5-gr b.ab-gs5-o {
+  outline: 2px dashed var(--ab-gp-rr);
+  outline-offset: -2px;
+  background: color-mix(in srgb,var(--ab-gp-rr) 14%,#0000);
+}
+.ab-gs5 .ab-gs5-gr b.ab-gs5-d {
+  animation: ab-gs5-dy5 .35s calc(var(--ab-gs5-k)*16ms) both;
+}
+.ab-gs5 .ab-gs5-gr b.ab-gs5-x {
+  background: var(--ab-gp-tp);
+  color: #ffd96a;
+}
+.ab-gs5 .ab-gs5-cap {
+  min-height: 1.6em;
+  margin-top: 6px;
+  font: 500 11.5px var(--ab-gp-f3);
+  color: var(--ab-gp-mu);
+  text-align: center;
+}
+.ab-gs5 .ab-gs5-tl {
+  display: grid;
+  gap: 10px;
+}
+.ab-gs5 .ab-gs5-tl div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: center;
+  background: var(--ab-gp-tp);
+  color: #ffd96a;
+}
+.ab-gs5 .ab-gs5-tl span {
+  display: block;
+  font: 700 10px var(--ab-gp-f3);
+  letter-spacing: .18em;
+  color: #9b8f80;
+}
+.ab-gs5 .ab-gs5-tl b {
+  display: block;
+  font: 900 40px/1.1 var(--ab-gp-fz);
+}
+.ab-gs5[data-s="done"] .ab-gs5-tl b {
+  color: #7dffb0;
+}
+.ab-gs5 .ab-gs5-ok {
+  margin: 0;
+  padding: 2px 6px;
+  opacity: 0;
+  text-align: center;
+  border: 3px double #2f8f5b;
+  color: #2f8f5b;
+  font: 700 12px/1.3 var(--ab-gp-f3);
+  letter-spacing: .1em;
+}
+.ab-gs5[data-s="done"] .ab-gs5-ok {
+  animation: ab-gs5-slap .5s .5s cubic-bezier(.2,1.6,.3,1) forwards;
+}
+@media (max-width:700px) {
+  .ab-gs5 .ab-gs5-w {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .ab-gs5 .ab-gs5-ch {
+    grid-template-columns: repeat(5,minmax(0,1fr));
+  }
+  .ab-gs5 .ab-gs5-ch div {
+    flex-direction: column;
+    padding: 4px 2px;
+    font-size: 8.5px;
+  }
+  .ab-gs5 .ab-gs5-ch div::after {
+    display: none;
+  }
+  .ab-gs5 .ab-gs5-tl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ab-gs5 .ab-gs5-ok {
+    grid-column: 1/-1;
+  }
+}
+@keyframes ab-gs5-dy5 {
+  from {
+    opacity: 0;
+    scale: .3;
+    translate: 0 -9px;
+  }
+}
+@keyframes ab-gs5-pg5 {
+  from {
+    transform: perspective(700px) rotateX(-55deg);
+  }
+}
+@keyframes ab-gs5-slap {
+  0% {
+    opacity: 0;
+    scale: 2.4;
+    rotate: calc(var(--r) - 12deg);
+  }
+  60% {
+    opacity: 1;
+    scale: .94;
+  }
+  100% {
+    opacity: .9;
+    scale: 1;
+    rotate: var(--r);
+  }
+}
+.ab-gs5 {
+  --ab-gs5-k: 0;
+}
+.ab-gs5 *,
+.ab-gs5 *::before,
+.ab-gs5 *::after {
+  box-sizing: border-box;
+}
+.ab-gs5[data-paused="true"],
+.ab-gs5[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs5[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs5,
+  .ab-gs5 *,
+  .ab-gs5::before,
+  .ab-gs5::after,
+  .ab-gs5 *::before,
+  .ab-gs5 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

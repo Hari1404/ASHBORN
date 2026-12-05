@@ -1,0 +1,235 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The scene of the hard gate PYG-4 (Packet F3, src/components/gateScenes/GateScene4.tsx). Ported by tools from the rules of the target file Python_gates_PYG-1_to_PYG-11.html that belong to gate 4 (.s4 and what it holds): the same numbers; the class names have the prefix ab-gs4- (or ab-gs- for the shared drawing classes of src/gateSceneBase.css), the states that the target set as classes are classes of that prefix too, the custom properties of the scene have the prefix --ab-gs4-, the colours of the page are the tokens --ab-gp-*, and the keyframes have the name of this scene. Everything is scoped to .ab-gs4; nothing is written on the root of the page. The state comes from data-s (closed, ready, hold, done) as in the target. */
+.ab-gs4 text {
+  font: 600 14px var(--ab-gp-f3);
+  text-anchor: middle;
+  fill: var(--ab-gp-mu);
+}
+.ab-gs4 .ab-gs4-sgn {
+  position: relative;
+  margin: 6px 4px 16px;
+  padding: 16px 18px 12px;
+  text-align: center;
+  background: #8c1d18;
+  color: #fff3c4;
+  border-radius: 10px;
+  border: 4px solid #3a0d0a;
+  box-shadow: 0 10px 0 -4px #0004;
+}
+.ab-gs4 .ab-gs4-sgn::before,
+.ab-gs4 .ab-gs4-sgn::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 8px;
+  background: radial-gradient(circle 3.5px,#ffe27a 92%,#0000) 0 0/16px 8px;
+  animation: ab-gs4-bl4 .7s steps(2) infinite;
+}
+.ab-gs4 .ab-gs4-sgn::before {
+  top: 3px;
+}
+.ab-gs4 .ab-gs4-sgn::after {
+  bottom: 3px;
+  animation-direction: reverse;
+}
+.ab-gs4 .ab-gs4-sgn b {
+  display: block;
+  font: 400 28px/1.1 var(--ab-gp-fz);
+  letter-spacing: .04em;
+}
+.ab-gs4 .ab-gs4-sgn i {
+  display: block;
+  margin-top: 3px;
+  font: italic 600 14px var(--ab-gp-f2);
+}
+.ab-gs4 .ab-gs4-g {
+  display: grid;
+  grid-template-columns: minmax(0,1.9fr) minmax(0,1fr);
+  gap: 24px;
+  padding: 0 4px;
+}
+.ab-gs4 .ab-gs4-ln {
+  display: grid;
+  grid-template-columns: 62px minmax(0,1fr) 88px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.ab-gs4 .ab-gs4-ln>span {
+  font: 400 13px var(--ab-gp-fm);
+}
+.ab-gs4 .ab-gs4-sp {
+  display: flex;
+  gap: 1px;
+  height: 24px;
+}
+.ab-gs4 .ab-gs4-sp i {
+  position: relative;
+  flex: 1;
+  border-radius: 1px;
+  background: color-mix(in srgb,var(--ab-gp-ink) 16%,transparent);
+  transition: background .12s,scale .12s;
+}
+.ab-gs4 .ab-gs4-sp i[data-on] {
+  background: #ffb81f;
+}
+.ab-gs4 .ab-gs4-sp i[data-g],
+.ab-gs4 .ab-gs4-sp i[data-f] {
+  scale: 2.2 1.5;
+  z-index: 2;
+  outline: 2px solid var(--ab-gp-ink);
+}
+.ab-gs4 .ab-gs4-sp i[data-g] {
+  background: #fff;
+  box-shadow: 0 0 9px 2px #ffd54a;
+}
+.ab-gs4 .ab-gs4-sp i[data-f] {
+  background: #3ddc84;
+  box-shadow: 0 0 9px 2px #3ddc84;
+}
+.ab-gs4 .ab-gs4-sp i[data-secret]::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 6px;
+  height: 6px;
+  margin: 3px 0 0 -3px;
+  border-radius: 50%;
+  background: #e0392d;
+}
+.ab-gs4[data-s="done"] .ab-gs4-ln:nth-child(1) .ab-gs4-sp i {
+  background: #2fbf71;
+}
+.ab-gs4[data-s="done"] .ab-gs4-ln:nth-child(2) .ab-gs4-sp i {
+  background: #e0392d;
+}
+.ab-gs4 .ab-gs4-ln em {
+  font: 700 12px var(--ab-gp-f3);
+  font-style: normal;
+  text-align: right;
+  white-space: nowrap;
+}
+.ab-gs4 .ab-gs4-vr b {
+  display: block;
+  margin-top: 2px;
+  font: 400 15px var(--ab-gp-fm);
+  opacity: 0;
+  rotate: -2deg;
+}
+.ab-gs4 .ab-gs4-vr b:first-child {
+  color: #2fbf71;
+}
+.ab-gs4 .ab-gs4-vr b:last-child {
+  color: #e0392d;
+}
+.ab-gs4[data-s="done"] .ab-gs4-vr b {
+  opacity: 1;
+  animation: ab-gs4-vr4 .5s cubic-bezier(.2,1.6,.4,1) both;
+}
+.ab-gs4[data-s="done"] .ab-gs4-vr b:last-child {
+  animation-delay: .3s;
+}
+.ab-gs4 .ab-gs4-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 92px;
+  border-bottom: 3px solid var(--ab-gp-ink);
+}
+.ab-gs4 .ab-gs4-br {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+.ab-gs4 .ab-gs4-br u {
+  display: block;
+  width: 100%;
+  height: calc(var(--ab-gs4-v,0)*60px + 3px);
+  border-radius: 3px 3px 0 0;
+  background: var(--ab-gp-ac);
+  opacity: .35;
+  transition: height .2s;
+}
+.ab-gs4 .ab-gs4-br[data-on] u {
+  opacity: 1;
+}
+.ab-gs4[data-s="done"] .ab-gs4-br:last-child u {
+  background: var(--ab-gp-rr);
+}
+.ab-gs4 .ab-gs4-br s {
+  min-height: 15px;
+  font: 700 11px var(--ab-gp-f3);
+  text-decoration: none;
+}
+.ab-gs4 .ab-gs4-br i {
+  position: absolute;
+  top: 100%;
+  margin-top: 4px;
+  font: 700 11px var(--ab-gp-f3);
+  font-style: normal;
+  color: var(--ab-gp-mu);
+}
+.ab-gs4 .ab-gs4-hg small {
+  display: block;
+  margin-top: 22px;
+  font: 600 10px var(--ab-gp-f3);
+  letter-spacing: .08em;
+  color: var(--ab-gp-mu);
+  text-align: center;
+}
+@media (max-width:700px) {
+  .ab-gs4 .ab-gs4-g {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .ab-gs4 .ab-gs4-ln {
+    grid-template-columns: 48px minmax(0,1fr) 74px;
+  }
+  .ab-gs4 .ab-gs4-sgn b {
+    font-size: 20px;
+  }
+}
+@keyframes ab-gs4-bl4 {
+  to {
+    background-position: 16px 0;
+  }
+}
+@keyframes ab-gs4-vr4 {
+  from {
+    opacity: 0;
+    scale: 2.2;
+    rotate: -12deg;
+  }
+}
+.ab-gs4 {
+  --ab-gs4-v: 0;
+}
+.ab-gs4 *,
+.ab-gs4 *::before,
+.ab-gs4 *::after {
+  box-sizing: border-box;
+}
+.ab-gs4[data-paused="true"],
+.ab-gs4[data-paused="true"] * {
+  animation-play-state: paused;
+}
+.ab-gs4[data-instant="true"] * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-gs4,
+  .ab-gs4 *,
+  .ab-gs4::before,
+  .ab-gs4::after,
+  .ab-gs4 *::before,
+  .ab-gs4 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* AB:LEARN.GATE-SCENE:END */

@@ -1,0 +1,23 @@
+/* AB:LEARN.GATE-SCENE:START */
+/* The few things that the scenes of the hard gates share (Packet F3, the generic .scene rules of the target file Python_gates_PYG-1_to_PYG-11.html): the base of a scene (its margin, its svg), the two short drawing classes that more than one scene uses (panel and muted, in the colours of the page tokens --ab-gp-*), and the rule that pauses every css animation of a scene that is off screen. Every scene module of a gate imports it, so a gate page downloads it once. The other short classes of the target (stroke, accent, ink, line, soft, the status lamp ...) are written inside the css of the one scene that has them (src/gateSceneN.css, prefix ab-gsN-), not here: a rule that no scene uses is not kept. */
+.ab-gs {
+  position: relative;
+  margin: 0 0 8px;
+}
+.ab-gs svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.ab-gs .ab-gs-p {
+  fill: var(--ab-gp-pn);
+}
+.ab-gs .ab-gs-m {
+  fill: var(--ab-gp-mu);
+}
+.ab-gs[data-paused="true"],
+.ab-gs[data-paused="true"] * {
+  animation-play-state: paused;
+}
+/* AB:LEARN.GATE-SCENE:END */

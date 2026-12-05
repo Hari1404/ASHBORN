@@ -15,13 +15,55 @@ vi.mock("@/components/LearnTitle", async () => {
   const { createElement: h } = await import("react")
   return { default: (p: { text: string; effect: string }) => h("h1", { id: "title-stub", "data-effect": p.effect }, p.text) }
 })
+// Every scene is a stand-in: the page of a gate is what is looked at here, and the scenes of gates 1 and 11 draw on a canvas that jsdom does not have.
+vi.mock("@/components/gateScenes/GateScene1", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene2", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene3", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene4", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene5", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene6", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene7", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene8", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene9", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
 vi.mock("@/components/gateScenes/GateScene10", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("div", { id: "gate-scene-stub" }) }
+})
+vi.mock("@/components/gateScenes/GateScene11", async () => {
   const { createElement: h } = await import("react")
   return { default: () => h("div", { id: "gate-scene-stub" }) }
 })
 const motion = vi.hoisted(() => ({ reduced: true }))
 vi.mock("@/lib/learnMotion", () => ({ prefersReducedMotion: () => motion.reduced }))
 
+import { gateRegionKey } from "@/lib/learnLabel"
 import { LEARN_INDEX, type LearnFacts } from "@/lib/learnRules"
 import type { GuideAddress } from "@/lib/screens"
 import type { LearnControls } from "@/lib/useLearnState"
@@ -570,15 +612,66 @@ describe("the page of PYG-10: the stamp comes only with a pass", () => {
   })
 })
 
-describe("a gate with no look (PYG-1) has none of this frame", () => {
-  it("has no wrap, no list, no progress line and no stamp, and is not loaded with the frame's chunk", async () => {
-    show(address("PYG-1"), { learn: learnOf({ items: {}, regions: {} }) })
+// Packet F3: all eleven Python gates have the paper look (before it only PYG-10 had, and PYG-1 was the plain dark-tile gate). The word of each stamp is the WD table of the target file.
+const PAPER_GATES: ReadonlyArray<readonly [string, string]> = [
+  ["PYG-1", "PASSED"],
+  ["PYG-2", "BADGED"],
+  ["PYG-3", "ROUTED"],
+  ["PYG-4", "JUDGED"],
+  ["PYG-5", "DATED"],
+  ["PYG-6", "PAIRED"],
+  ["PYG-7", "SERVED"],
+  ["PYG-8", "FIXED"],
+  ["PYG-9", "SHIPPED"],
+  ["PYG-10", "LEVEL"],
+  ["PYG-11", "PROVEN"],
+]
+// The region of a gate comes from the content, not from a table in this test: its items are all done, the gate is passed on the day given (or not passed).
+function gateFactsOf(tag: string, passedDay: string | null): LearnFacts {
+  const key = gateRegionKey(tag)
+  if (key === null) throw new Error("no region for " + tag)
+  const items: LearnFacts["items"] = Object.fromEntries(regionIds(key).map((id) => [id, { startedDay: "2026-11-01", doneDay: "2026-11-02" }]))
+  return { items, regions: { [key]: { startedDay: "2026-11-01", gatePassedDay: passedDay } } }
+}
+
+describe("every gate has the paper look: the wrap, the hero, the bar with the back button only, the list of four, the stamp only after a pass", () => {
+  it("has all eleven gates of Python in the table of this test (a twelfth gate with a look would need a line here)", () => {
+    expect(PAPER_GATES.map(([tag]) => tag)).toEqual(Array.from({ length: 11 }, (_, i) => "PYG-" + (i + 1)))
+    PAPER_GATES.forEach(([tag]) => expect(gateRegionKey(tag)).not.toBeNull())
+  })
+
+  it.each(PAPER_GATES)("%s: wraps the column with the progress line and the list, heads it with the hero, and keeps the bar to the back button", async (tag) => {
+    show(address(tag), { learn: learnOf(gateFactsOf(tag, null)) })
     await settle()
-    expect(has(".ab-gate")).toBe(true)
-    expect(has(".ab-learn-gwrap")).toBe(false)
-    expect(has(".ab-gf-rail")).toBe(false)
-    expect(has(".ab-gf-prog")).toBe(false)
+    expect(q(".ab-learn-gpage").dataset.look).toBe("paper")
+    expect(Array.from(q(".ab-learn-gwrap").children).map((c) => c.className)).toEqual(["ab-gf-prog", "ab-gf-rail", "ab-learn-gcol"])
+    expect(entries().map((e) => e.textContent)).toEqual(["Step 1: The small task", expect.stringMatching(/^Step 2: .+/), "The answer", "Pass"])
+    expect(all("[data-rail]").map((e) => e.getAttribute("data-rail"))).toEqual(["step1", "step2", "answer", "pass"])
+    expect(has(".ab-learn-ghead > .ab-gh")).toBe(true)
+    expect(q(".ab-gh-eye .ab-gh-tag").textContent).toBe(tag)
+    expect(q(".ab-gh-title").textContent).not.toBe("")
+    expect(has(".ab-learn-ctitle")).toBe(false) // the dark title tile is gone
+    expect(has("#title-stub")).toBe(false)
+    expect(Array.from(q(".ab-learn-cardbar").children).map((c) => c.className)).toEqual(["ab-learn-back", "ab-learn-sp"]) // no arrows
+    expect(has("a[data-step]")).toBe(false)
+  })
+
+  it.each(PAPER_GATES)("%s: has no stamp while the gate is ready or locked, and the stamp with its own word, its tag and the day once it is passed", async (tag, word) => {
+    show(address(tag), { learn: learnOf(gateFactsOf(tag, null)) })
+    await settle()
     expect(has(".ab-gf-stamp")).toBe(false)
-    expect(has("[data-rail='step1']")).toBe(true) // the reading column marks its places for every gate; only a paper gate draws the list
+    again(address(tag), { learn: learnOf({ items: {}, regions: {} }) })
+    await settle()
+    expect(has(".ab-gf-stamp")).toBe(false)
+    again(address(tag), { learn: learnOf(gateFactsOf(tag, "2026-12-02")) })
+    await settle()
+    expect(has(".ab-learn-cfoot > svg.ab-gf-stamp")).toBe(true)
+    expect(q(".ab-gf-s2").textContent).toBe(word)
+    expect(q(".ab-gf-s1").textContent).toBe(tag)
+    expect(q(".ab-gf-s3").textContent).toBe("2 Dec 2026")
+  })
+
+  it("gives no two gates the same stamp word", () => {
+    expect(new Set(PAPER_GATES.map(([, word]) => word)).size).toBe(PAPER_GATES.length)
   })
 })

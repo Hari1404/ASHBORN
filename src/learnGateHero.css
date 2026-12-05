@@ -46,7 +46,7 @@
 }
 .ab-gh-title {
   margin: 0 0 22px;
-  font: 900 clamp(42px, 7.2vw, 90px) / 0.92 var(--ab-gp-f1, Georgia, serif);
+  font: 900 var(--ab-gp-h1, clamp(42px, 7.2vw, 90px)) / 0.92 var(--ab-gp-f1, Georgia, serif);
   letter-spacing: -0.005em;
   text-transform: uppercase;
   color: var(--ab-gp-ink, #221e11);
@@ -55,8 +55,9 @@
   --ab-gh-i: 0;
   display: inline-block;
   max-width: 100%;
-  padding: 0 0.06em;
-  background: linear-gradient(#0000 62%, color-mix(in srgb, var(--ab-gp-tl, #5ad1c8) 40%, transparent) 62% 88%, #0000 88%);
+  margin-right: 0.22em;
+  padding: 0 var(--ab-gp-wpad, 0);
+  background: var(--ab-gp-wband, linear-gradient(#0000 62%, color-mix(in srgb, var(--ab-gp-tl, #5ad1c8) 40%, transparent) 62% 88%, #0000 88%));
   overflow-wrap: anywhere;
 }
 .ab-gh-uses {
@@ -115,11 +116,13 @@ a.ab-gh-chip:focus-visible {
 @keyframes ab-gh-rise {
   from {
     opacity: 0;
-    transform: translateY(0.5em) scaleY(0.3);
+    translate: 0 0.5em;
+    scale: 1 0.3;
   }
   to {
     opacity: 1;
-    transform: none;
+    translate: none;
+    scale: none;
   }
 }
 @media (max-width: 599px) {
