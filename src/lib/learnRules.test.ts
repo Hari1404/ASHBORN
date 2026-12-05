@@ -14,6 +14,7 @@ import {
   buildLearnIndex,
   daysBetween,
   doneWarning,
+  gateIsSetAside,
   gateStatus,
   isDayText,
   itemBlockers,
@@ -27,6 +28,7 @@ import {
   regionLateDays,
   regionLatestDay,
   regionMinutes,
+  regionOpensNext,
   regionStatus,
   regionWindowDays,
   sourceSeconds,
@@ -49,6 +51,7 @@ const done = (day = E): ItemFact => ({ startedDay: S, doneDay: day })
 const started: ItemFact = { startedDay: S, doneDay: null }
 const passed = (day: string, startedDay = S): RegionFact => ({ startedDay, gatePassedDay: day })
 const running = (startedDay = S): RegionFact => ({ startedDay, gatePassedDay: null })
+const aside = (day = E, startedDay = S): RegionFact => ({ startedDay, gatePassedDay: null, gateSetAsideDay: day })
 
 function facts(over: { done?: readonly string[]; started?: readonly string[]; regions?: Record<string, RegionFact> }): LearnFacts {
   const items: Record<string, ItemFact> = {}
@@ -194,6 +197,108 @@ describe("the order inside a subject (9b)", () => {
 
   it("does not let a started item hide the lock of the item after it", () => {
     expect(itemStatus(LEARN_INDEX, "PY-3", facts({ started: ["PY-3"] }))).toBe("started")
+  })
+})
+
+describe("a gate set aside (DECISIONS_LEARN.md 19aa): the order lets go of it, nothing else does", () => {
+  const allDoneA = () => facts({ done: idsOf("python/A"), regions: { "python/A": aside() } })
+
+  it("opens the first item and the region after it, as a passed gate does", () => {
+    const f = allDoneA()
+    expect(itemStatus(LEARN_INDEX, "PY-6", f)).toBe("open")
+    expect(itemBlockers(LEARN_INDEX, "PY-6", f)).toEqual({ beforeItem: null, beforeRegion: null, needs: [] })
+    expect(regionBlockers(LEARN_INDEX, "python/B", f)).toEqual({ beforeRegion: null, needs: [] })
+    expect(regionStatus(LEARN_INDEX, "python/B", f)).toBe("open")
+    expect(nextItem(LEARN_INDEX, "python", f)).toEqual({ id: "PY-6", status: "open" })
+  })
+
+  it("is what opens it: the same facts without the set-aside day keep the next region locked", () => {
+    for (const region of [running(), { startedDay: S, gatePassedDay: null, gateSetAsideDay: null }] as RegionFact[]) {
+      const f = facts({ done: idsOf("python/A"), regions: { "python/A": region } })
+      expect(regionOpensNext(f, "python/A")).toBe(false)
+      expect(gateIsSetAside(f, "python/A")).toBe(false)
+      expect(itemStatus(LEARN_INDEX, "PY-6", f)).toBe("locked")
+      expect(itemBlockers(LEARN_INDEX, "PY-6", f).beforeRegion).toBe("python/A")
+      expect(regionStatus(LEARN_INDEX, "python/B", f)).toBe("locked")
+    }
+    expect(regionOpensNext(NO_FACTS, "python/A")).toBe(false)
+  })
+
+  it("does not pass the gate: it stays open and unpassed, the region stays at the gate, and the set-aside day is a fact of its own", () => {
+    const f = allDoneA()
+    expect(gateIsSetAside(f, "python/A")).toBe(true)
+    expect(regionOpensNext(f, "python/A")).toBe(true)
+    expect(gateStatus(LEARN_INDEX, "python/A", f)).toBe("open")
+    expect(regionStatus(LEARN_INDEX, "python/A", f)).toBe("atGate")
+    expect(f.regions["python/A"]?.gatePassedDay).toBeNull()
+    expect(gateIsSetAside(NO_FACTS, "python/A")).toBe(false)
+  })
+
+  it("frees only the NEXT region of the subject: the one after that waits for the gate before it", () => {
+    const f = allDoneA()
+    expect(regionStatus(LEARN_INDEX, "python/C", f)).toBe("locked")
+    expect(regionBlockers(LEARN_INDEX, "python/C", f).beforeRegion).toBe("python/B")
+    const both = facts({ done: [...idsOf("python/A"), ...idsOf("python/B")], regions: { "python/A": aside(), "python/B": aside() } })
+    expect(regionStatus(LEARN_INDEX, "python/C", both)).toBe("open")
+    expect(regionStatus(LEARN_INDEX, "python/D", both)).toBe("locked")
+    // a set-aside gate and a passed gate can follow each other
+    const mixed = facts({ done: [...idsOf("python/A"), ...idsOf("python/B")], regions: { "python/A": passed(E), "python/B": aside() } })
+    expect(regionStatus(LEARN_INDEX, "python/C", mixed)).toBe("open")
+  })
+
+  it("meets a need on a region of the SAME subject: Python B needs Python A (hard), and a set-aside Python A is enough", () => {
+    const need = REGION_NEEDS["python/B"]!.find((n) => n.target.kind === "region" && n.target.key === "python/A")!
+    expect(need.hard).toBe(true)
+    const f = allDoneA()
+    expect(regionBlockers(LEARN_INDEX, "python/B", f).needs).toEqual([])
+    expect(needMet(need, f)).toBe(false) // the need itself is still not met: the chips of the card keep listing it
+    expect(regionBlockers(LEARN_INDEX, "python/B", facts({ done: idsOf("python/A"), regions: { "python/A": running() } })).needs).toEqual([need])
+    // a region with several needs inside the subject: Python D needs A and C
+    const d = facts({
+      done: [...idsOf("python/A"), ...idsOf("python/B"), ...idsOf("python/C")],
+      regions: { "python/A": aside(), "python/B": passed(E), "python/C": aside() },
+    })
+    expect(regionBlockers(LEARN_INDEX, "python/D", d)).toEqual({ beforeRegion: null, needs: [] })
+    expect(itemStatus(LEARN_INDEX, "PY-13", d)).toBe("open")
+  })
+
+  it("never meets a need of ANOTHER subject: NumPy and the terminal-dependent Python I still wait for a PASSED gate", () => {
+    // NumPy A needs Python A to F and I passed (see the test of the HARD needs below).
+    const asideAll = facts({ regions: Object.fromEntries([...PYTHON_A_TO_F, "python/I"].map((k) => [k, aside()])) })
+    expect(itemStatus(LEARN_INDEX, "NP-1", asideAll)).toBe("locked")
+    expect(itemBlockers(LEARN_INDEX, "NP-1", asideAll).needs.map((n) => (n.target.kind === "region" ? n.target.key : ""))).toEqual([...PYTHON_A_TO_F, "python/I"])
+    const need = REGION_NEEDS["numpy/NP-A"]!.find((n) => n.target.kind === "region" && n.target.key === "python/A")!
+    expect(needMet(need, asideAll)).toBe(false)
+    expect(needMet(need, facts({ regions: { "python/A": passed(E) } }))).toBe(true)
+    // Python I needs the terminal (another subject): the terminal gates set aside do not open it
+    const terminalAside = facts({ done: idsOf("python/H"), regions: { ...allPassed(PYTHON_A_TO_F), "python/H": passed(E), "terminal/TA": aside(), "terminal/TB": aside() } })
+    expect(regionBlockers(LEARN_INDEX, "python/I", terminalAside).needs.map((n) => (n.target.kind === "region" ? n.target.key : ""))).toContain("terminal/TA")
+    expect(regionBlockers(LEARN_INDEX, "python/I", terminalAside).needs.map((n) => (n.target.kind === "region" ? n.target.key : ""))).toContain("terminal/TB")
+  })
+
+  it("gives the same relief to the need of one item, and only inside its own subject (a made-up need: the content has no such item need)", () => {
+    const need = { target: { kind: "region" as const, key: "python/A" }, hard: true, why: "made up for this test" }
+    const index = buildLearnIndex(TIER1_SUBJECTS, {}, { "PY-6": [need], "NP-1": [need] })
+    const f = facts({ done: idsOf("python/A"), regions: { "python/A": aside() } })
+    expect(itemBlockers(index, "PY-6", f)).toEqual({ beforeItem: null, beforeRegion: null, needs: [] })
+    expect(itemStatus(index, "PY-6", f)).toBe("open")
+    expect(itemBlockers(index, "PY-6", facts({ done: idsOf("python/A"), regions: { "python/A": running() } })).needs).toEqual([need])
+    expect(itemBlockers(index, "NP-1", f).needs).toEqual([need])
+    expect(itemStatus(index, "NP-1", f)).toBe("locked")
+    expect(itemStatus(index, "NP-1", facts({ regions: { "python/A": passed(E) } }))).toBe("open")
+  })
+
+  it("lets a pass win if a fact ever holds both days (the database clears the set-aside day at a pass)", () => {
+    const both: RegionFact = { startedDay: S, gatePassedDay: E, gateSetAsideDay: E }
+    const f = facts({ done: idsOf("python/A"), regions: { "python/A": both } })
+    expect(gateIsSetAside(f, "python/A")).toBe(false)
+    expect(gateStatus(LEARN_INDEX, "python/A", f)).toBe("passed")
+    expect(regionOpensNext(f, "python/A")).toBe(true)
+  })
+
+  it("changes nothing for the first region of a subject, which has no region before it", () => {
+    expect(itemStatus(LEARN_INDEX, "PY-1", NO_FACTS)).toBe("open")
+    expect(regionBlockers(LEARN_INDEX, "python/A", allDoneA())).toEqual({ beforeRegion: null, needs: [] })
   })
 })
 

@@ -28,6 +28,7 @@ import {
   readLearnTimeUse,
   readRelabelReply,
 } from "@/lib/learnApi"
+import { gateIsSetAside, regionOpensNext } from "@/lib/learnRules"
 import { LEARN_INDEX, learnTimeTotals } from "@/lib/learnRules"
 import { REQUEST_TIMEOUT_MS, TimerError, type TimerErrorKind } from "@/lib/timerApi"
 
@@ -164,8 +165,23 @@ describe("factsFromState: the facts that learnRules.ts works from", () => {
     )
     expect(facts).toEqual({
       items: { "PY-13": { startedDay: "2026-11-30", doneDay: "2026-12-01" } },
-      regions: { "python/D": { startedDay: "2026-11-30", gatePassedDay: "2026-12-02" } },
+      regions: { "python/D": { startedDay: "2026-11-30", gatePassedDay: "2026-12-02", gateSetAsideDay: null } },
     })
+  })
+
+  it("carries the day a gate was set aside, so the rules can open the next region (19aa)", () => {
+    const facts = factsFromState(
+      readLearnState(
+        state({
+          items: [item({ done_at: T1, done_day: "2026-12-01" })],
+          regions: [region({ gate_set_aside_at: T1, gate_set_aside_day: "2026-12-03" })],
+        }),
+      ),
+    )
+    expect(facts.regions["python/D"]).toEqual({ startedDay: "2026-11-30", gatePassedDay: null, gateSetAsideDay: "2026-12-03" })
+    // and the rules read it: the region after python/D is not held back by this gate any more
+    expect(regionOpensNext(facts, "python/D")).toBe(true)
+    expect(gateIsSetAside(facts, "python/D")).toBe(true)
   })
 
   it("an empty state gives empty facts", () => {

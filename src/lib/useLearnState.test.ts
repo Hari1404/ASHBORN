@@ -86,7 +86,7 @@ describe("reading", () => {
     expect(api.learnState).toHaveBeenCalledTimes(1)
     expect(latest.loaded).toBe(true)
     expect(latest.problem).toBeNull()
-    expect(latest.facts).toEqual({ items: { "PY-13": { startedDay: "2026-11-30", doneDay: null } }, regions: { "python/D": { startedDay: "2026-11-30", gatePassedDay: null } } })
+    expect(latest.facts).toEqual({ items: { "PY-13": { startedDay: "2026-11-30", doneDay: null } }, regions: { "python/D": { startedDay: "2026-11-30", gatePassedDay: null, gateSetAsideDay: null } } })
   })
 
   it("before the first answer it is not loaded and has no server time", async () => {

@@ -5,13 +5,15 @@
 // The tests are in src/lib/learnRules.test.ts.
 //
 // THE FACTS (what the database will keep, 12b): when an item was started and done, when a region was started
-// and its gate passed. They are DAYS ("2026-11-26", the calendar day in his time zone), not moments, because
+// and its gate passed or set aside. They are DAYS ("2026-11-26", the calendar day in his time zone), not moments, because
 // every rule below is about days. Judgements (locked, late, red, green) are never saved: they are worked out
 // here, from the facts, the content and the pace (12b).
 //
 // THE ORDER (9b, Q10): inside a subject the items go one by one, region by region, and a gate after the last
 // item of a region. An item waits for the item before it. The first item of a region waits for the gate of the
-// region before it. Subjects do not wait for each other, except for the HARD needs of src/data/learn/needs.ts.
+// region before it: that gate must be passed OR set aside (19aa; a set-aside gate is not passed, only the order lets go
+// of it). Subjects do not wait for each other, except for the HARD needs of src/data/learn/needs.ts. A need is met by a
+// PASSED gate, with one relief: a need on a region of the SAME subject is also met by a set-aside gate (lockingNeeds).
 // The app enforces this, not the database (Q21).
 import type { SubjectId } from "../data/learn/subjectColours"
 import type { LearnItem, LearnRegion, LearnSubject } from "../data/learn/tier1"
@@ -33,7 +35,9 @@ export const SOFT_DONE_MINUTES: Readonly<{ item: number; gate: number }> = { ite
 
 // ---- The facts ----
 export type ItemFact = { startedDay: string; doneDay: string | null }
-export type RegionFact = { startedDay: string; gatePassedDay: string | null }
+// gateSetAsideDay is the day "Set this gate aside" was pressed (the database clears it when the gate is passed). Missing and null both mean
+// "not set aside", so a fact written before 19aa stays valid.
+export type RegionFact = { startedDay: string; gatePassedDay: string | null; gateSetAsideDay?: string | null }
 export type LearnFacts = {
   items: Readonly<Record<string, ItemFact>> // by item id
   regions: Readonly<Record<string, RegionFact>> // by region key (python/D)
@@ -164,19 +168,45 @@ export function needsOfItem(index: LearnIndex, id: string): Need[] {
   return [...(index.regionNeeds[at.regionKey] ?? []), ...(index.itemNeeds[id] ?? [])]
 }
 
+// ---- The gate: passed, set aside ----
+// A gate that was set aside is NOT passed (the region does not turn green, the gate can still be passed later, a pass clears the set-aside day).
+// If a fact ever holds both days, the pass wins: the gate is passed and not set aside.
+export function gateIsSetAside(facts: LearnFacts, key: string): boolean {
+  const f = facts.regions[key]
+  return f !== undefined && f.gatePassedDay === null && f.gateSetAsideDay != null
+}
+
+// Does this region let the NEXT region of its subject open? A passed gate does, and so does a gate that was set aside.
+export function regionOpensNext(facts: LearnFacts, key: string): boolean {
+  const f = facts.regions[key]
+  return f !== undefined && (f.gatePassedDay !== null || f.gateSetAsideDay != null)
+}
+
+// The HARD needs that still lock something of one subject. A need is met when its gate is passed or its item is done (needMet).
+// The ONE relief (19aa): a need on a region of the SAME subject is also met by a gate that was set aside, because "Set this gate aside"
+// is there to let him go on in the subject (Python B needs Python A, and without this relief a set-aside Python A would open nothing).
+// A need on ANOTHER subject (NumPy on Python A to F, Python I on the terminal) still waits for a PASSED gate. The chips of the card list
+// every need whatever it says here (needsOfItem).
+function lockingNeeds(index: LearnIndex, subject: SubjectId, needs: readonly Need[], facts: LearnFacts): Need[] {
+  return needs.filter((n) => {
+    if (!n.hard || needMet(n, facts)) return false
+    return !(n.target.kind === "region" && index.regions.get(n.target.key)?.subject === subject && gateIsSetAside(facts, n.target.key))
+  })
+}
+
 // ---- Why something waits ----
 export type RegionBlockers = {
-  beforeRegion: string | null // the key of the region before it, when its gate is not passed
-  needs: Need[] // the HARD needs that are not met
+  beforeRegion: string | null // the key of the region before it, when its gate is neither passed nor set aside
+  needs: Need[] // the HARD needs that are not met (a set-aside gate of the same subject counts as met)
 }
 
 export function regionBlockers(index: LearnIndex, key: string, facts: LearnFacts): RegionBlockers {
   const at = regionOf(index, key)
   const keys = index.regionOrder.get(at.subject) ?? []
   const before = at.order > 0 ? (keys[at.order - 1] ?? null) : null
-  const beforePassed = before === null || facts.regions[before]?.gatePassedDay != null
-  const needs = unmetNeeds(index.regionNeeds[key] ?? [], facts).filter((n) => n.hard)
-  return { beforeRegion: beforePassed ? null : before, needs }
+  const beforeLetsGo = before === null || regionOpensNext(facts, before)
+  const needs = lockingNeeds(index, at.subject, index.regionNeeds[key] ?? [], facts)
+  return { beforeRegion: beforeLetsGo ? null : before, needs }
 }
 
 export type ItemBlockers = {
@@ -191,7 +221,7 @@ export function itemBlockers(index: LearnIndex, id: string, facts: LearnFacts): 
   const prev = at.place > 0 ? (region.itemIds[at.place - 1] ?? null) : null
   const prevDone = prev === null || facts.items[prev]?.doneDay != null
   const rb = regionBlockers(index, at.regionKey, facts)
-  const own = unmetNeeds(index.itemNeeds[id] ?? [], facts).filter((n) => n.hard)
+  const own = lockingNeeds(index, at.subject, index.itemNeeds[id] ?? [], facts)
   return { beforeItem: prevDone ? null : prev, beforeRegion: rb.beforeRegion, needs: [...rb.needs, ...own] }
 }
 

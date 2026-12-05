@@ -133,8 +133,10 @@ export function readLearnState(json: unknown): LearnState {
 export function factsFromState(state: LearnState): LearnFacts {
   const items: Record<string, { startedDay: string; doneDay: string | null }> = {}
   for (const item of state.items) items[item.id] = { startedDay: item.startedDay, doneDay: item.doneDay }
-  const regions: Record<string, { startedDay: string; gatePassedDay: string | null }> = {}
-  for (const region of state.regions) regions[region.key] = { startedDay: region.startedDay, gatePassedDay: region.gatePassedDay }
+  const regions: Record<string, { startedDay: string; gatePassedDay: string | null; gateSetAsideDay: string | null }> = {}
+  for (const region of state.regions) {
+    regions[region.key] = { startedDay: region.startedDay, gatePassedDay: region.gatePassedDay, gateSetAsideDay: region.gateSetAsideDay }
+  }
   return { items, regions }
 }
 
