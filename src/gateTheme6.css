@@ -121,6 +121,9 @@
   content: 'MATCH \25b8  ';
   opacity: .7;
 }
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate {
+  font-variant-ligatures: none;
+}
 .ab-learn-gpage[data-card="PYG-6"] .ab-gate li {
   position: relative;
 }

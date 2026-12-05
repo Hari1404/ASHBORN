@@ -123,8 +123,10 @@
   margin: 0 0 24px;
   padding: 0;
   list-style: none;
+  counter-reset: n;
 }
 .ab-learn-gpage[data-look="paper"] .ab-gate-ol > li {
+  counter-increment: n;
   position: relative;
   min-height: 46px;
   padding: 2px 0 2px 64px;

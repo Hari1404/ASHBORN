@@ -1,7 +1,7 @@
 // The numbers of src/learnGateFrame.css that no other test holds and that cannot be seen in jsdom (Packet F2, DECISIONS_LEARN.md 19y, CONNECTIONS.md C92 and C95): the picture itself is only measured in a browser, so this test reads the file and holds the numbers that the picture rests on.
 // Held: the progress line and its marker stop at the SAME distance short of the right edge, and that distance clears the Menu button (its width, the padding of its header, the marker and the halo it throws on paper); the band is under the bar and the Menu button; a page that has the frame draws every section (content-visibility: visible beats the auto of the reading column); less motion switches the thump and the sliding dots off.
 // Found by a mutation check (4 Dec 2026): the gap was changed from 130 px to 110 px and every test still passed.
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 const read = (file: string): string => readFileSync(file, "utf8").replace(/\r\n/g, "\n")
@@ -148,3 +148,36 @@ describe("the size of the stamp word", () => {
   })
 })
 
+// Found by the owner on his screen (5 Dec 2026, Packet F3b): the badge of every numbered constraint in gates 3 to 8 showed 0, because those themes write `content: counter(n)` and nothing started or stepped the counter n (the preview did it with `ol { counter-reset: n }` and `ol > li { counter-increment: n }`). jsdom cannot draw a counter, so the sheets are read.
+describe("the numbered lists of a gate count", () => {
+  const sheets = readdirSync("src")
+    .filter((name) => /^gate(Paper|Theme\d+)\.css$/.test(name))
+    .map((name) => ({ name, css: read("src/" + name) }))
+  const used = new Map<string, string[]>() // counter name -> the sheets that draw it
+  for (const { name, css } of sheets) {
+    for (const found of css.matchAll(/content: counter\(([\w-]+)/g)) used.set(found[1], [...(used.get(found[1]) ?? []), name])
+  }
+  const list = rule(paper, '.ab-learn-gpage[data-look="paper"] .ab-gate-ol')
+  const item = rule(paper, '.ab-learn-gpage[data-look="paper"] .ab-gate-ol > li')
+
+  it("starts and steps every counter that a gate sheet draws (list-item is the browser's own)", () => {
+    const own = [...used.keys()].filter((name) => name !== "list-item")
+    expect(own).toEqual(["n"])
+    for (const name of own) {
+      expect(list).toContain(`counter-reset: ${name};`)
+      expect(item).toContain(`counter-increment: ${name};`)
+    }
+  })
+
+  it("is drawn from counter(n) by the themes of gates 3 to 8 and from the browser's list-item by the shared sheet", () => {
+    expect(used.get("n")).toEqual(["gateTheme3.css", "gateTheme4.css", "gateTheme5.css", "gateTheme6.css", "gateTheme7.css", "gateTheme8.css"])
+    expect(used.get("list-item")).toEqual(["gatePaper.css"])
+  })
+})
+
+describe("the text of gate 6 keeps its brackets", () => {
+  it("switches ligatures off, because Manrope turns the (c) of a list into the copyright sign", () => {
+    const theme = read("src/gateTheme6.css")
+    expect(rule(theme, '.ab-learn-gpage[data-card="PYG-6"] .ab-gate')).toContain("font-variant-ligatures: none;")
+  })
+})
