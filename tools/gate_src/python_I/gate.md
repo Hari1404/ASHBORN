@@ -6,7 +6,7 @@ Written at checkpoint 21 (30 Nov 2026). The tag `PYG-9` and the title are workin
 
 ## What the learner sees
 
-**Ship the toolkit** (hard version) · region `python/I` · tag `PYG-9` · time seed 120 minutes (estimate)
+**Share a project that rebuilds** (hard version) · region `python/I` · tag `PYG-9` · time seed 120 minutes (estimate)
 
 Uses: PY-35, PY-36, PY-37, PY-38
 

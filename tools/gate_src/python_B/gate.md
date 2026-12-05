@@ -6,7 +6,7 @@ Written at checkpoint 16 (29 Nov 2026). The tag `PYG-2` and the title are workin
 
 ## What the learner sees
 
-**Registration desk** (hard version) · region `python/B` · tag `PYG-2` · time seed 75 minutes (estimate)
+**Name tag** (hard version) · region `python/B` · tag `PYG-2` · time seed 75 minutes (estimate)
 
 Uses: PY-6, PY-7, PY-8, PY-9
 

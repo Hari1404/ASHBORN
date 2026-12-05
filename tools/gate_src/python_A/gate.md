@@ -6,7 +6,7 @@ Written at checkpoint 16 (29 Nov 2026). The tag `PYG-1` and the title are workin
 
 ## What the learner sees
 
-**Parking meter** (hard version) · region `python/A` · tag `PYG-1` · time seed 60 minutes (estimate)
+**Temperature converter** (hard version) · region `python/A` · tag `PYG-1` · time seed 60 minutes (estimate)
 
 Uses: PY-1, PY-2, PY-3, PY-4, PY-5
 

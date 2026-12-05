@@ -6,7 +6,7 @@ Written at checkpoint 16 (29 Nov 2026). The tag `PYG-4` and the title are workin
 
 ## What the learner sees
 
-**The guessing referee** (hard version) · region `python/D` · tag `PYG-4` · time seed 90 minutes (estimate)
+**The Collatz walk** (hard version) · region `python/D` · tag `PYG-4` · time seed 90 minutes (estimate)
 
 Uses: PY-13, PY-14, PY-15, PY-16, PY-17
 
