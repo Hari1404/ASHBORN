@@ -120,3 +120,40 @@ describe("the css of the reading column is scoped to the gate (rule F)", () => {
     expect(css).toMatch(/\.ab-gate-ul,\s*\.ab-gate-ol \{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
   })
 })
+
+// Packet F3f (DECISIONS_LEARN.md 19ab, CONNECTIONS.md C97): the curtain over the Learn screen. Kept by reading the code, like the rules above.
+describe("the curtain keeps to its place (Packet F3f)", () => {
+  const curtain = code(read(resolve(SRC, "lib/gateCurtain.ts")))
+
+  it("starts the whole gate page ahead (gateReady) only inside LearnItemCard.tsx, and the screen asks for it only as LearnGatePage.ready", () => {
+    expect(SOURCES.filter((f) => /\bgateReady\(/.test(code(read(f)))).map(rel)).toEqual(["src/components/LearnItemCard.tsx"]) // defined and called with parentheses nowhere else (a word in a comment is not a use)
+    expect(code(read(resolve(SRC, "components/LearnItemCard.tsx")))).not.toMatch(/export[^\n]*\bgateReady\b/) // and not exported: the screen gets it as a member of LearnGatePage
+    expect(SOURCES.filter((f) => /LearnGatePage\.ready\(/.test(code(read(f)))).map(rel)).toEqual(["src/components/LearnScreen.tsx"])
+    expect(code(read(resolve(SRC, "components/LearnItemCard.tsx")))).toMatch(/^LearnGatePage\.ready = gateReady$/m)
+  })
+
+  it("writes nothing on the page root: gateCurtain.ts has no documentElement and no document.head, and puts ONE element on document.body", () => {
+    expect(curtain).not.toMatch(/documentElement|\.head\b/)
+    expect((curtain.match(/\.body\b/g) ?? []).length).toBe(1)
+    expect(curtain).toMatch(/doc\.body\.appendChild\(el\)/)
+    expect(curtain).toMatch(/root\.setAttribute\(CURTAIN_HELD, "held"\)/) // the held mark goes on the root of the SCREEN
+  })
+
+  it("keeps the css of the curtain inside its own block: no :root, no html, no body rule, every rule starts with the screen or the curtain element", () => {
+    const whole = read(resolve(SRC, "learn.css"))
+    // The marker is put together here, not written out: scripts/check-tags.mjs counts every written tag line, in test files too.
+    const mark = (end: "START" | "END"): string => `/* ${["AB", "LEARN.GATE-CURTAIN"].join(":")}:${end} */`
+    const from = whole.indexOf(mark("START"))
+    const to = whole.indexOf(mark("END"))
+    expect(from).toBeGreaterThan(-1)
+    expect(to).toBeGreaterThan(from)
+    expect(whole.indexOf(mark("START"), from + 1)).toBe(-1) // one block only
+    const block = whole.slice(from, to).replace(/\/\*[\s\S]*?\*\//g, "")
+    expect(block).not.toMatch(/:root|(^|[\s,{}])(html|body)\s*[{,]/)
+    // Rules of the block, without the steps inside @keyframes (from, to, 50%) and without the @media heads.
+    const flat = block.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "")
+    const selectors = [...flat.matchAll(/(^|[{}])\s*([^{}@]+)\{/g)].map((m) => (m[2] as string).trim()).filter((x) => x !== "")
+    expect(selectors.length).toBeGreaterThan(15)
+    for (const list of selectors) for (const one of list.split(",")) expect(one.trim(), one).toMatch(/^(\.ab-learn|\[data-ab-curtain)/)
+  })
+})

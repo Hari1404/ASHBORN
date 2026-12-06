@@ -51,10 +51,14 @@ export function loadGateDoc(tag: string): Promise<GateDoc> {
 
 type SaveDataNavigator = { connection?: { saveData?: boolean } }
 
+// True when the connection says the person wants to save data: nothing is fetched ahead then (the document here, the shared pieces of the gate page in LearnItemCard.tsx).
+export function savingData(): boolean {
+  return typeof navigator !== "undefined" && (navigator as SaveDataNavigator).connection?.saveData === true
+}
+
 // Fetch the document early, quietly. Not when the connection wants to save data, not when there is no document, and never an error on the screen.
 export function prefetchGateDoc(tag: string | null): void {
-  if (tag === null || !LOADERS.has(tag) || DONE.has(tag) || PENDING.has(tag)) return
-  if (typeof navigator !== "undefined" && (navigator as SaveDataNavigator).connection?.saveData === true) return
+  if (tag === null || !LOADERS.has(tag) || DONE.has(tag) || PENDING.has(tag) || savingData()) return
   loadGateDoc(tag).catch(() => undefined)
 }
 

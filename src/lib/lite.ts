@@ -12,6 +12,8 @@ function readLiteLevel(): LiteLevel {
   if (forced === "0") return 0
   if (forced === "1") return 1
   if (forced === "2") return 2
+  // A place with no matchMedia (a test page, an old embedded view) cannot say that the screen is a touch screen: the full look (Packet F3f: LearnScreen reads the level too, and its tests draw it without a browser).
+  if (typeof window.matchMedia !== "function") return 0
   return window.matchMedia("(pointer: coarse)").matches ? 1 : 0
 }
 

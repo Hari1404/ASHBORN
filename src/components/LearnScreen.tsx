@@ -16,8 +16,10 @@ import LearnScene from "@/components/LearnScene"
 import LearnTitle from "@/components/LearnTitle"
 import SpotGlow from "@/components/SpotGlow"
 import { SUBJECT_COLOURS, type SubjectId } from "@/data/learn/subjectColours"
+import { curtainWay, placeKind, playCurtain, type CurtainRun } from "@/lib/gateCurtain"
 import { gateCard, itemCard } from "@/lib/learnCard"
 import { HUB_EFFECT, SUBJECT_EFFECT } from "@/lib/learnEffects"
+import { hasGateDoc } from "@/lib/learnGateDoc"
 import { prefersReducedMotion } from "@/lib/learnMotion"
 import { LEARN_INDEX, NO_FACTS, itemStatus, learnTimeTotals, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
 import { buttonMode, type ButtonAction } from "@/lib/learnStart"
@@ -34,8 +36,8 @@ import {
   type SubjectView,
   type TierTab,
 } from "@/lib/learnView"
-import type { LiteLevel } from "@/lib/lite"
-import { guideHash, type GuideAddress } from "@/lib/screens"
+import { LITE_LEVEL, type LiteLevel } from "@/lib/lite"
+import { guideHash, parseAddress, type GuideAddress } from "@/lib/screens"
 import { useLearnSpotlight } from "@/lib/useLearnSpotlight"
 import type { LearnControls } from "@/lib/useLearnState"
 import type { LearnTimeUse } from "@/lib/useLearnTimeUse"
@@ -262,7 +264,7 @@ function HubPage({ tabs, tiles, notice, onPreview }: HubPageProps) {
 // AB:LEARN.SCREEN:START
 // The Learn screen of the Guide (Packet 12B, chunk 5; the item card, Packet 12B2): ONE <main> that is the scroller of the whole screen, with the moving picture first (z-index 0) and then the page, the hub, a subject or an item card (z-index 1). There is no top bar: the Learn | Prove switch was taken out on 30 Nov 2026 (owner's request, so the card has the room); the trip of Prove is still in GuideScreen, only nothing here asks for it now. Read only: the facts are NO_FACTS until the database arrives (12C, 12D), and nothing here calls it.
 // Everything is a function of the page address (the words after #guide, given as `address`): resolveGuideAddress (src/lib/learnView.ts) says which place opens and what notice goes with it, and it never throws.
-//  - What is SHOWN follows the address but is kept apart from it (`shown`): when a card opens or closes, the change is played as a move from the pressed tile to the title tile of the card and back (src/lib/learnTransition.ts, CONNECTIONS.md C79); the picture of the new place is taken inside that move. Every other change (hub to subject, a step to the next item, a browser with no view transitions, less motion) is shown at once, in the same frame as the address.
+//  - What is SHOWN follows the address but is kept apart from it (`shown`): when a card opens or closes, the change is played as a move from the pressed tile to the title tile of the card and back (src/lib/learnTransition.ts, CONNECTIONS.md C79); the picture of the new place is taken inside that move. A change between a gate that has a document (a paper page) and any dark place (the hub, a subject, an item card) is played as the CURTAIN instead (src/lib/gateCurtain.ts, CONNECTIONS.md C97, Packet F3f): the screen blurs, fades to the paper (or back to dark), the new page is put on the screen under it once everything it needs has been loaded, and the curtain lifts. That takes in the tile of a gate, the arrow of the last card, an address typed in, Back, Escape and the browser's Back; it is played only where a move is played. Every other change (hub to subject, a step to the next item, gate to gate, a browser with no view transitions, less motion) is shown at once, in the same frame as the address. A second change while a curtain waits is not lost (the curtain shows the newest address); one that comes after the page is on the screen ends the curtain at once.
 //  - The address in the page: while the page address still starts with #guide and is not the exact form (Python, py-14, a place that does not exist), it is replaced by the exact one with replaceState, so no step is added to the history. That is read from the address itself, not from what is shown.
 //  - Where the page starts: the scroller goes to the top at every new subject, every card and when the hub comes back. When a card is closed the tile of the item just left is scrolled to the middle (at once, never smooth: it is inside the move) and gets the keyboard.
 //  - The keyboard: a subject opens with the keyboard on its way back, a card opens with it on its own way back (and a step keeps it on the arrow that was used), the hub that comes back puts the keyboard on the tile of the subject just left, and Escape goes one place up: card to subject, subject to hub (not while the trip of Prove runs).
@@ -286,6 +288,55 @@ function sameAddress(a: GuideAddress, b: GuideAddress): boolean {
   return a.subject === b.subject && a.item === b.item
 }
 
+// A little ahead of a press (Packet F3f, the plan's O5): ONE set of listeners on the root of the screen, none per tile, for any link whose address names a gate that has a document (the tile of a gate on a subject page, the arrow of the last card of a region).
+// A mouse or a pen that rests on it for INTENT_HOVER_MS, a finger or a button that goes down on it, the keyboard that arrives on it: LearnGatePage.prefetch(tag) asks for the text of that gate and the three pieces every gate shares, never its scene, and nothing at all on data-saver (LearnItemCard.tsx decides that). A touch screen has no hover, so a touch never starts the wait.
+const INTENT_HOVER_MS = 80
+
+// The tag of the gate (with a document) that the link under the target leads to, or null.
+function gateOfLink(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  const link = target.closest("a[href]")
+  if (link === null) return null
+  const item = parseAddress(link.getAttribute("href") ?? "").guide.item
+  return item !== null && hasGateDoc(item) ? item : null
+}
+
+function useGateIntent(rootRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const root = rootRef.current
+    if (root === null) return undefined
+    let timer = 0
+    let waiting: string | null = null // the gate the mouse is resting on (its wait is running, or has run)
+    const stop = (): void => {
+      window.clearTimeout(timer)
+      waiting = null
+    }
+    const onOver = (event: PointerEvent): void => {
+      const tag = event.pointerType === "touch" ? null : gateOfLink(event.target)
+      if (tag === waiting) return // still on the same link (the pointer crossed one of its children)
+      stop()
+      if (tag === null) return
+      waiting = tag
+      timer = window.setTimeout(() => LearnGatePage.prefetch(tag), INTENT_HOVER_MS)
+    }
+    const onNow = (event: Event): void => {
+      const tag = gateOfLink(event.target)
+      if (tag !== null) LearnGatePage.prefetch(tag)
+    }
+    root.addEventListener("pointerover", onOver)
+    root.addEventListener("pointerleave", stop)
+    root.addEventListener("pointerdown", onNow)
+    root.addEventListener("focusin", onNow)
+    return () => {
+      stop()
+      root.removeEventListener("pointerover", onOver)
+      root.removeEventListener("pointerleave", stop)
+      root.removeEventListener("pointerdown", onNow)
+      root.removeEventListener("focusin", onNow)
+    }
+  }, [rootRef])
+}
+
 export default function LearnScreen({
   address,
   proving = false,
@@ -306,6 +357,7 @@ export default function LearnScreen({
   const [shown, setShown] = useState<Shown>({ address, enter: "open" })
   const shownRef = useRef(shown)
   const latest = useRef(address)
+  const curtain = useRef<CurtainRun | null>(null) // the curtain that is playing now (src/lib/gateCurtain.ts), or null
 
   const resolvedAddress = useMemo(() => resolveGuideAddress(address, index), [address, index])
   const resolved = useMemo(() => resolveGuideAddress(shown.address, index), [shown.address, index])
@@ -358,6 +410,7 @@ export default function LearnScreen({
   const gateLearn: GateLearn | null = gate === null || learn === null ? null : { ready: learn.loaded, problem: learn.problem, onPass: () => learn.gatePass(gate.id) }
 
   useLearnSpotlight(rootRef)
+  useGateIntent(rootRef)
 
   // A loose address is replaced by the exact one, but only while the page is still on the Guide.
   useEffect(() => {
@@ -365,12 +418,21 @@ export default function LearnScreen({
     if (here.startsWith("#guide") && here !== resolvedAddress.hash) window.history.replaceState(null, "", resolvedAddress.hash)
   }, [address, resolvedAddress.hash])
 
-  // The address changed: show the new place. A card that opens or closes is played as a move (the picture of the new place is taken inside it); everything else is shown at once.
+  // The address changed: show the new place. A change between a gate that has a document (paper) and any dark place gets the curtain (blur, fade, content on top: src/lib/gateCurtain.ts, Packet F3f); a card that opens or closes is played as a move (the picture of the new place is taken inside it); everything else is shown at once.
   useLayoutEffect(() => {
     latest.current = address
     const now = shownRef.current
     if (sameAddress(now.address, address)) return
-    const move = cardMove(resolveGuideAddress(now.address, index), resolveGuideAddress(address, index))
+    // A curtain that has not put its page on the screen yet will put the NEWEST address there when it does (it reads latest, and finds out then that the place is the one already shown, if it came back), so there is nothing to do but note the address above.
+    // One that has put its page on the screen is finished at once (taken away, the arrival let go), and this change starts as any other.
+    const playing = curtain.current
+    if (playing !== null) {
+      if (!playing.applied()) return
+      playing.finishNow()
+    }
+    const from = resolveGuideAddress(now.address, index)
+    const to = resolveGuideAddress(address, index)
+    const move = cardMove(from, to)
     // Always the newest address: a second change that comes while the first move is still waiting is not lost.
     const apply = (): void => {
       const next: Shown = { address: latest.current, enter: enterOf(move) }
@@ -379,6 +441,32 @@ export default function LearnScreen({
     }
     const root = rootRef.current
     const reduced = prefersReducedMotion()
+    // The curtain is played where a move is played (a browser with view transitions, and not with less motion), and takes the place of the tile move: no view transition is started for a change that gets it.
+    // Its apply runs later, from a timer (flushSync is allowed there, not in this effect): it shows the newest address, or says that there was nothing to show.
+    const way = curtainWay(from, to, hasGateDoc)
+    if (root !== null && way !== null && canMove(document, reduced)) {
+      const run: CurtainRun = playCurtain({
+        way,
+        root,
+        lite: lite ?? LITE_LEVEL,
+        ready: to.view === "subject" && to.item !== null && way === "open" ? LearnGatePage.ready(to.item) : null,
+        apply: () => {
+          const target = latest.current
+          const shownNow = shownRef.current.address
+          if (sameAddress(shownNow, target)) return false
+          const next: Shown = { address: target, enter: enterOf(cardMove(resolveGuideAddress(shownNow, index), resolveGuideAddress(target, index))) }
+          // The note of what is shown moves only when the page IS on the screen: if putting it there fails, the next change is judged from the place that really is shown.
+          flushSync(() => setShown(next))
+          shownRef.current = next
+          return true
+        },
+        onDone: () => {
+          if (curtain.current === run) curtain.current = null
+        },
+      })
+      curtain.current = run
+      return
+    }
     // flushSync may not run inside this effect, only inside the move (the browser calls that later), so a move that cannot be played is shown the plain way, here and now.
     if (root === null || move === null || move.kind === "step" || !canMove(document, reduced)) {
       apply()
@@ -428,7 +516,15 @@ export default function LearnScreen({
         unnameForMove(tile)
       },
     )
-  }, [address, index])
+  }, [address, index, lite])
+
+  // The screen is going away: a curtain that is still playing is stopped, and puts nothing on the screen.
+  useEffect(
+    () => () => {
+      curtain.current?.cancel()
+    },
+    [],
+  )
 
   // Where the page starts and where the keyboard goes, each time the place that is SHOWN changes (also inside a move, because flushSync runs this before the new picture is taken).
   useLayoutEffect(() => {
@@ -489,9 +585,12 @@ export default function LearnScreen({
     }
   }
 
+  // Behind the page of a gate that has a document nothing of the picture can be seen (the paper covers the whole window), so the picture stands still, as at lite level 2 (one still picture, no loop), for as long as such a gate is shown; it moves again when a dark place comes back, and that happens under the curtain (Packet F3f, the plan's O2).
+  const behindPaper = placeKind(resolved, hasGateDoc) === "paper"
+
   return (
     <main ref={rootRef} className="ab-learn" data-accent="" aria-label="Learn" style={view === null ? undefined : accent(SUBJECT_COLOURS[view.id])}>
-      <LearnScene scene={scene} colour={colour} fraction={fraction} lite={lite} />
+      <LearnScene scene={scene} colour={colour} fraction={fraction} lite={behindPaper ? 2 : lite} />
       {view === null ? (
         <HubPage tabs={tabs} tiles={tiles} notice={resolved.notice} onPreview={setPreview} />
       ) : card !== null ? (

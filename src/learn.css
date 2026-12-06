@@ -1732,3 +1732,132 @@
   }
 }
 /* AB:LEARN.TRANSITION:END */
+
+/* AB:LEARN.GATE-CURTAIN:START */
+/* The curtain over the Learn screen when the shown place changes between dark and paper (src/lib/gateCurtain.ts, DECISIONS_LEARN.md 19ab, CONNECTIONS.md C97). ONE element on document.body, above the screen (z-index 39) and under the Menu button (40, so the Menu stays visible and works). It has no class: the code gives it data-ab-curtain (open or close), data-lite and data-phase (blur, fade, hold, reveal), and three parts, data-ab-cu: the blur layer, the fill and the dots. Only OPACITY moves (css animations that start when the phase attribute changes, never a transition that needs a frame before it), and the radius of the blur is a constant: animating it would draw the whole window again on every frame. The blur layer is taken away (display: none) as soon as the fill is opaque, and the whole element is removed when it ends.
+   --ab-cu-k is a number that multiplies every time (the screen gives it the value 1 and the code copies it to the curtain, which is not inside the screen); set it to 3 in the browser tools to watch the curtain slowly. The times themselves are the numbers of CURTAIN in gateCurtain.ts, which writes them here as --ab-cu-*-ms.
+   The held arrival: while the new page waits under the opaque curtain the root of the screen carries data-curtain="held" and every css animation below it is paused, so the arrival of the page (the tiles, the hero, the title) runs in front of the person, from the moment the curtain starts to fade. With less motion the curtain is never started, and this block hides it in case something starts it. */
+.ab-learn {
+  --ab-cu-k: 1;
+}
+[data-ab-curtain] {
+  --ab-cu-blur-ms: 260ms;
+  --ab-cu-fade-ms: 260ms;
+  --ab-cu-rev-ms: 320ms;
+  --ab-cu-settle-ms: 180ms;
+  --ab-cu-px: 14px;
+  --ab-cu-fill: #050407;
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  pointer-events: auto;
+  touch-action: none;
+}
+[data-ab-curtain] > [data-ab-cu="blur"],
+[data-ab-curtain] > [data-ab-cu="fill"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+[data-ab-curtain] > [data-ab-cu="blur"] {
+  background: rgba(5, 4, 7, 0.28);
+  -webkit-backdrop-filter: blur(var(--ab-cu-px));
+  backdrop-filter: blur(var(--ab-cu-px));
+}
+[data-ab-curtain="close"] > [data-ab-cu="blur"] {
+  background: rgba(244, 243, 240, 0.28);
+}
+[data-ab-curtain] > [data-ab-cu="fill"] {
+  background-color: var(--ab-cu-fill);
+  transition: background-color calc(var(--ab-cu-settle-ms) * var(--ab-cu-k)) linear;
+}
+[data-ab-curtain][data-lite="2"] > [data-ab-cu="blur"] {
+  display: none;
+}
+[data-ab-curtain][data-phase="blur"] > [data-ab-cu="blur"] {
+  animation: ab-cu-in calc(var(--ab-cu-blur-ms) * var(--ab-cu-k)) var(--ab-learn-ease) both;
+}
+[data-ab-curtain][data-phase="fade"] > [data-ab-cu="blur"] {
+  opacity: 1;
+}
+[data-ab-curtain][data-phase="fade"] > [data-ab-cu="fill"] {
+  animation: ab-cu-in calc(var(--ab-cu-fade-ms) * var(--ab-cu-k)) ease-in-out both;
+}
+[data-ab-curtain][data-phase="hold"] > [data-ab-cu="blur"],
+[data-ab-curtain][data-phase="reveal"] > [data-ab-cu="blur"] {
+  display: none;
+}
+[data-ab-curtain][data-phase="hold"] > [data-ab-cu="fill"],
+[data-ab-curtain][data-phase="reveal"] > [data-ab-cu="fill"] {
+  opacity: 1;
+}
+[data-ab-curtain][data-phase="reveal"] {
+  pointer-events: none;
+  animation: ab-cu-out calc(var(--ab-cu-rev-ms) * var(--ab-cu-k)) ease-out forwards;
+}
+/* three quiet dots on the paper, only when the page is slow (the code sets data-dots) */
+[data-ab-curtain] > [data-ab-cu="dots"] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: none;
+  gap: 10px;
+  transform: translate(-50%, -50%);
+}
+[data-ab-curtain][data-dots="on"] > [data-ab-cu="dots"] {
+  display: flex;
+}
+[data-ab-curtain] > [data-ab-cu="dots"] > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1f1d1a;
+  opacity: 0.18;
+  animation: ab-cu-dot 1s ease-in-out infinite;
+}
+[data-ab-curtain="close"] > [data-ab-cu="dots"] > i {
+  background: #ece6df;
+}
+[data-ab-curtain] > [data-ab-cu="dots"] > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+[data-ab-curtain] > [data-ab-cu="dots"] > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.ab-learn[data-curtain="held"] *,
+.ab-learn[data-curtain="held"] *::before,
+.ab-learn[data-curtain="held"] *::after {
+  animation-play-state: paused !important;
+}
+@keyframes ab-cu-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ab-cu-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ab-cu-dot {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ab-curtain] {
+    display: none;
+  }
+}
+/* AB:LEARN.GATE-CURTAIN:END */

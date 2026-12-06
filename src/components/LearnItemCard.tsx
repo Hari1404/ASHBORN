@@ -25,7 +25,7 @@ import {
   type GateCard,
   type ItemCard,
 } from "@/lib/learnCard"
-import { prefetchGateDoc } from "@/lib/learnGateDoc"
+import { hasGateDoc, loadGateDoc, prefetchGateDoc, savingData } from "@/lib/learnGateDoc"
 import { prefersReducedMotion } from "@/lib/learnMotion"
 import { ANSWER_WAIT_MS, HOLD_MS, answerLock, answerLockText, endGate, type AnswerLock, type ButtonAction, type ButtonMode, type EndGate } from "@/lib/learnStart"
 import type { TextPart } from "@/lib/learnView"
@@ -271,10 +271,10 @@ const OPEN_LOCK: AnswerLock = { kind: "open" }
 
 export default function LearnItemCard({ card, backRef, enter = "open", learn = null }: LearnItemCardProps) {
   const [revealed, setRevealed] = useState(false)
-  // The arrow of the last item of a region leads to its gate: fetch the text of that gate now, quietly (learnGateDoc.ts: not on data-saver, not when it has no document).
+  // The arrow of the last item of a region leads to its gate: fetch the text of that gate now, quietly, with the three pieces every gate shares (prefetchGate below: not on data-saver, not when it has no document, never the scene).
   const gateAhead = card.nextIsGate ? card.next : null
   useEffect(() => {
-    prefetchGateDoc(gateAhead)
+    prefetchGate(gateAhead)
   }, [gateAhead])
   // THE ANSWER LOCK (learnStart.ts, PLAN pick 4): while the item is started and not done the answer opens ANSWER_WAIT_MS after the server's time of Start, and End needs the answer opened once in THIS view
   // (seenRef; the card is made new for every item, so it starts false). The seconds are never counted: every second the card only asks the server clock again (serverNowMs) and draws what is left.
@@ -793,21 +793,55 @@ function GateFoot({ step, learn, at, paper = false, stamp = null }: { step: Gate
 
 // A gate that has a document (Packet F1, DECISIONS_LEARN.md 19w) is READ down a page: the title tile, the reading column (src/components/LearnGateReading.tsx, loaded only now), After this gate and the foot. The text comes from useGateDoc; the renderer chunk is asked for at the same time, so the two loads run side by side.
 // While the text is on its way the column says so, and when the load failed it says so and offers Try again. The title is the title of the hard gate (the title of the old task stays in tier1.ts), and the time line is the seed of that gate's own text.
-const GateReading = lazy(() => import("@/components/LearnGateReading"))
+// A UNIT (Packet F3f) is a lazy piece of the gate page that can ALSO be loaded ahead: unit(load) is the component to draw, with .preload() on it. A unit that is drawn before its chunk has come draws the lazy one (a deep link behaves as it always did: the piece comes in when it arrives);
+// a unit that is drawn AFTER preload() has finished draws the real component in its very first render, with nothing to wait for, so the page of a gate can be drawn in one go (gateReady below). Which of the two a mounted unit draws is decided ONCE, when it is mounted:
+// a later swap from the lazy one to the real one would be a different component type and would remount a scene that already runs.
+type Unit<P extends object> = ((props: P) => ReactNode) & { preload: () => Promise<unknown> }
 
-// The scene above the title of a hard gate (Packet F2). One lazy unit per gate: opening a gate downloads that gate's scene, its css and its fonts, and nothing of the others. A gate with no entry here has no scene yet.
-const GATE_SCENES: Record<string, ReturnType<typeof lazy<(props: { state: SceneState; instant?: boolean }) => ReactNode>>> = {
-  "PYG-1": lazy(() => import("@/components/gateScenes/GateScene1")),
-  "PYG-2": lazy(() => import("@/components/gateScenes/GateScene2")),
-  "PYG-3": lazy(() => import("@/components/gateScenes/GateScene3")),
-  "PYG-4": lazy(() => import("@/components/gateScenes/GateScene4")),
-  "PYG-5": lazy(() => import("@/components/gateScenes/GateScene5")),
-  "PYG-6": lazy(() => import("@/components/gateScenes/GateScene6")),
-  "PYG-7": lazy(() => import("@/components/gateScenes/GateScene7")),
-  "PYG-8": lazy(() => import("@/components/gateScenes/GateScene8")),
-  "PYG-9": lazy(() => import("@/components/gateScenes/GateScene9")),
-  "PYG-10": lazy(() => import("@/components/gateScenes/GateScene10")),
-  "PYG-11": lazy(() => import("@/components/gateScenes/GateScene11")),
+function unit<P extends object>(load: () => Promise<{ default: (props: P) => ReactNode }>): Unit<P> {
+  let loaded: ((props: P) => ReactNode) | null = null
+  let pending: Promise<unknown> | null = null
+  // One load per unit; a load that failed is not kept, so the next call tries again.
+  const preload = (): Promise<unknown> => {
+    if (pending === null) {
+      pending = load().then(
+        (m) => {
+          loaded = m.default
+        },
+        (error: unknown) => {
+          pending = null
+          throw error
+        },
+      )
+    }
+    return pending
+  }
+  const Lazy = lazy(async () => {
+    await preload()
+    return { default: loaded ?? ((): ReactNode => null) }
+  })
+  const View = (props: P): ReactNode => {
+    const [Real] = useState(() => loaded)
+    return Real === null ? <Lazy {...props} /> : <Real {...props} />
+  }
+  return Object.assign(View, { preload })
+}
+
+const GateReading = unit(() => import("@/components/LearnGateReading"))
+
+// The scene above the title of a hard gate (Packet F2). One unit per gate: opening a gate downloads that gate's scene, its css and its fonts, and nothing of the others. A gate with no entry here has no scene yet.
+const GATE_SCENES: Record<string, Unit<{ state: SceneState; instant?: boolean }>> = {
+  "PYG-1": unit(() => import("@/components/gateScenes/GateScene1")),
+  "PYG-2": unit(() => import("@/components/gateScenes/GateScene2")),
+  "PYG-3": unit(() => import("@/components/gateScenes/GateScene3")),
+  "PYG-4": unit(() => import("@/components/gateScenes/GateScene4")),
+  "PYG-5": unit(() => import("@/components/gateScenes/GateScene5")),
+  "PYG-6": unit(() => import("@/components/gateScenes/GateScene6")),
+  "PYG-7": unit(() => import("@/components/gateScenes/GateScene7")),
+  "PYG-8": unit(() => import("@/components/gateScenes/GateScene8")),
+  "PYG-9": unit(() => import("@/components/gateScenes/GateScene9")),
+  "PYG-10": unit(() => import("@/components/gateScenes/GateScene10")),
+  "PYG-11": unit(() => import("@/components/gateScenes/GateScene11")),
 }
 
 // The look of a hard gate (Packet F2). A gate with an entry here is drawn as a paper page: the paper behind it, the bar with the back button only (no arrows), the hero of src/components/LearnGateHero.tsx instead of the dark title tile. The css of the look (src/gateTheme10.css) comes with the scene module above, so a gate with a look needs a scene. badge: the short mark in the pill of the hero (PYG-10 only; the other gates draw their own mark, ADMIT ONE, MATCH DAY, ERROR, seed 7 ..., with a ::before or ::after of their theme file, so their badge here is empty). stamp: the word of the stamp that is hit on the page when the gate is passed (the WD table of the target file).
@@ -824,10 +858,28 @@ const GATE_LOOKS: Record<string, { badge: string; stamp: string }> = {
   "PYG-10": { badge: "\u00b11e-9", stamp: "LEVEL" },
   "PYG-11": { badge: "", stamp: "PROVEN" },
 }
-const GateHero = lazy(() => import("@/components/LearnGateHero"))
+const GateHero = unit(() => import("@/components/LearnGateHero"))
 // The progress line, the contents list and the stamp of a paper gate (src/components/LearnGateFrame.tsx): one lazy unit, loaded only for a gate that has a look.
-const GateRail = lazy(() => import("@/components/LearnGateFrame").then((m) => ({ default: m.GateRail })))
-const GateStamp = lazy(() => import("@/components/LearnGateFrame").then((m) => ({ default: m.GateStamp })))
+const GateRail = unit(async () => ({ default: (await import("@/components/LearnGateFrame")).GateRail }))
+const GateStamp = unit(async () => ({ default: (await import("@/components/LearnGateFrame")).GateStamp }))
+
+// Everything the page of a gate needs, asked for in parallel, for the curtain (src/lib/gateCurtain.ts) to wait for: the text, the reading page, the hero, the rail and the stamp, and the scene of THIS gate with its css (the css comes with the chunk of the scene).
+// It never rejects: a piece that did not come leaves the page its own error line and Try again. Nothing for a tag that has no document. The fonts of the words are not here (they load when the words are laid out, under the curtain).
+function gateReady(tag: string): Promise<void> {
+  if (!hasGateDoc(tag)) return Promise.resolve()
+  const parts: Promise<unknown>[] = [loadGateDoc(tag), GateReading.preload(), GateHero.preload(), GateRail.preload(), GateStamp.preload()]
+  const scene = GATE_SCENES[tag]
+  if (scene !== undefined) parts.push(scene.preload())
+  return Promise.all(parts.map((part) => part.catch(() => undefined))).then(() => undefined)
+}
+
+// A little ahead of a press (a mouse resting on the tile of a gate, a finger going down, the keyboard arriving on it, the last card of a region): the text of the gate and the three pieces every gate shares (reading page, hero, rail and stamp).
+// NOT the scene and not the fonts, so opening gate 3 never downloads anything of gate 4. Nothing when the connection wants to save data, nothing for a tag that has no document, never an error on the screen.
+function prefetchGate(tag: string | null): void {
+  if (tag === null || !hasGateDoc(tag) || savingData()) return
+  prefetchGateDoc(tag)
+  for (const piece of [GateReading, GateHero, GateRail, GateStamp]) piece.preload().catch(() => undefined)
+}
 
 // The HoldButton says "holding" on its own button (data-phase) and has no event for it, so the page watches that one attribute below its own root, with ONE MutationObserver that is removed when the page goes. It is how the scene knows the 1.5 s hold has begun.
 function useHolding(root: RefObject<HTMLElement | null>): boolean {
@@ -865,7 +917,7 @@ export function LearnGatePage({ gate, backRef, enter = "open", learn = null }: L
   const docState = useGateDoc(gate.id)
   const read = docState.status !== "none"
   useEffect(() => {
-    if (read) void import("@/components/LearnGateReading")
+    if (read) GateReading.preload().catch(() => undefined)
   }, [read])
   const toggleAnswer = (): void => {
     setTouched(true)
@@ -985,4 +1037,7 @@ export function LearnGatePage({ gate, backRef, enter = "open", learn = null }: L
     </div>
   )
 }
+// The two ways to get the page of a gate ready ahead of time are members of the page, not exports of their own: a file that exports a component AND a function loses fast refresh in development (the lint rule react/only-export-components), and the page is the one thing here that they belong to. LearnScreen calls LearnGatePage.ready(tag) when the curtain starts, and LearnGatePage.prefetch(tag) when a press is near.
+LearnGatePage.ready = gateReady
+LearnGatePage.prefetch = prefetchGate
 // AB:LEARN.CARD-VIEW:END
