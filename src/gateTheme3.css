@@ -214,4 +214,24 @@ html:has(.ab-learn-gpage[data-card="PYG-3"][data-look="paper"]) .ab-menu .sm-sco
 html:has(.ab-learn-gpage[data-card="PYG-3"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"]:focus-visible {
   outline-color: hsl(214 35% 10%);
 }
+/* Packet F3e: the number fills with the accent colour when its step comes on the screen and the dashed line to the next number draws down. Without data-armed every step stands filled and drawn. */
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li::before {
+  transition: background 0.4s 0.35s, color 0.4s 0.35s, border-color 0.4s 0.35s;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol:not([data-armed="true"]) > li::before,
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li.in::before {
+  background: var(--ab-gp-ac);
+  border-color: var(--ab-gp-ac);
+  color: var(--ab-gp-bg);
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li::after {
+  transition: transform .5s .55s;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol:not([data-armed="true"]) > li::after,
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li.in::after {
+  transform: none;
+}
+.ab-learn-gpage[data-card="PYG-3"] .ab-gate-ol > li:last-child::after {
+  display: none;
+}
 /* AB:LEARN.GATE-LOOK:END */

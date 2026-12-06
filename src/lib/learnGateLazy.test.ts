@@ -58,8 +58,26 @@ describe("the hard gates are loaded when a gate is opened, and not before (rules
 describe("the reading page does no work per element (rules C and D)", () => {
   const reading = code(read(resolve(SRC, "components/LearnGateReading.tsx")))
 
-  it("has no observer, no listener, no timer and no frame loop", () => {
-    for (const word of ["IntersectionObserver", "ResizeObserver", "MutationObserver", "addEventListener", "setTimeout", "setInterval", "requestAnimationFrame"]) expect(reading, word).not.toContain(word)
+  it("has no resize or mutation observer, no listener, no timer and no frame loop", () => {
+    for (const word of ["ResizeObserver", "MutationObserver", "addEventListener", "setTimeout", "setInterval", "requestAnimationFrame"]) expect(reading, word).not.toContain(word)
+  })
+
+  // The ONE exception (Packet F3e, DECISIONS_LEARN.md 19z, still to be confirmed by the owner): the numbered lists of Step 2 of the gates that have a sheet that wakes them watch their steps, so that a number, a line and a note start when they are seen. It must stay ONE IntersectionObserver, in ONE function (GateOl), that does nothing unless the list is told to animate; nothing else in the file may watch anything.
+  it("has ONE IntersectionObserver, inside GateOl, and GateOl does nothing unless it is told to animate", () => {
+    const start = reading.indexOf("function GateOl(")
+    expect(start).toBeGreaterThan(-1)
+    const end = reading.indexOf("\nfunction ", start + 1)
+    const gateOl = reading.slice(start, end)
+    expect((reading.match(/new IntersectionObserver\(/g) ?? []).length).toBe(1)
+    expect(gateOl).toContain("new IntersectionObserver(")
+    expect(reading.replace(gateOl, "")).not.toContain("IntersectionObserver")
+    expect(gateOl).toMatch(/if \(!animate \|\| ol === null \|\| typeof IntersectionObserver === "undefined"\) return/)
+  })
+
+  it("tells a list to animate only in Step 2, and only for a gate that STEP_ANIMATION_GATES names", () => {
+    expect(reading).toMatch(/<GateOl [^>]*animate=\{wake === true\}/)
+    expect(reading).toMatch(/<Blocks blocks=\{doc\.step2\.blocks\} notes=\{notes\} wake=\{STEP_ANIMATION_GATES\.has\(doc\.tag\)\} \/>/)
+    expect((reading.match(/wake=\{/g) ?? []).length).toBe(1) // no other place passes wake: Step 1, the answer and the lists inside list items are never watched
   })
 
   it("draws no raw html and parses no markdown at run time", () => {

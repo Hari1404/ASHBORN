@@ -181,4 +181,65 @@ html:has(.ab-learn-gpage[data-card="PYG-2"][data-look="paper"]) .ab-menu .sm-sco
 html:has(.ab-learn-gpage[data-card="PYG-2"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"]:focus-visible {
   outline-color: hsl(42 35% 10%);
 }
+/* Packet F3e: the number of a step is a hand-drawn ring round a handwritten figure (the file's ol > li::before for gate 2; the shared square badge is for the gates that set nothing). It counts with the browser's own list-item counter, as the shared sheet does, so a list that starts at another number still counts right. */
+.ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li::before {
+  content: counter(list-item);
+  width: 44px;
+  height: 44px;
+  border: 2.5px solid var(--ab-gp-ac);
+  border-radius: 46% 54% 52% 48% / 55% 45% 58% 42%;
+  background: none;
+  box-shadow: none;
+  color: var(--ab-gp-ac);
+  font: 700 36px / 1 "Caveat", cursive;
+  rotate: -5deg;
+}
+/* Packet F3e: the red handwritten note beside a constraint (it slides in after the highlight) and the yellow marker that sweeps across the bold lead-in of each step. The note stands in the margin above 1180 px and under the step below it (gatePaper.css). Without data-armed the marker and the note stand drawn. */
+.ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li > .ab-gate-b {
+  background: linear-gradient(transparent 52%, #ffd84a99 52%) no-repeat 0 0 / 0 100%;
+  transition: background-size 0.9s 0.35s;
+}
+.ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol:not([data-armed="true"]) > li > .ab-gate-b,
+.ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li.in > .ab-gate-b {
+  background-size: 100% 100%;
+}
+.ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li > .ab-gate-note {
+  color: #d4423a;
+  font: 700 22px / 1.05 "Caveat", cursive;
+}
+@media (max-width: 1180px) {
+  .ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li > .ab-gate-note[data-note="hand"] {
+    margin-top: 4px;
+    rotate: -1deg;
+  }
+}
+@media (min-width: 1181px) {
+  .ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li > .ab-gate-note {
+    top: -2px;
+    width: 165px;
+    margin-left: 24px;
+  }
+  .ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li > .ab-gate-note::before {
+    content: "";
+    position: absolute;
+    left: -26px;
+    top: 5px;
+    width: 22px;
+    height: 12px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 12'%3E%3Cpath d='M21 8Q10 2 2 6M2 6l6-4M2 6l5 5' fill='none' stroke='%23d4423a' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat;
+  }
+  .ab-learn-gpage[data-card="PYG-2"] .ab-gate-ol > li.in > .ab-gate-note {
+    animation: ab-gp-ntx 0.6s 0.9s both;
+  }
+}
+@keyframes ab-gp-ntx {
+  from {
+    opacity: 0;
+    translate: -10px 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0;
+  }
+}
 /* AB:LEARN.GATE-LOOK:END */

@@ -195,4 +195,55 @@ html:has(.ab-learn-gpage[data-card="PYG-6"][data-look="paper"]) .ab-menu .sm-sco
 html:has(.ab-learn-gpage[data-card="PYG-6"][data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-expanded="false"]:focus-visible {
   outline-color: hsl(188 35% 10%);
 }
+/* Packet F3e: the ball rolls in from the left with one full turn when its step comes on the screen, the dots on the line to the next ball keep running down it, and the green chip beside the step slides in. */
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li.in::before {
+  animation: ab-gp-rl6 0.8s 0.15s both;
+}
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li::after {
+  animation: ab-gp-ps6 1s linear infinite;
+}
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol:not([data-armed="true"]) > li::after,
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li.in::after {
+  opacity: 1;
+}
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li:last-child::after {
+  display: none;
+}
+.ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li > .ab-gate-note {
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: #071b14;
+  box-shadow: 0 3px 0 #0005;
+  color: #7dffd9;
+  font: 700 12px / 1.3 var(--ab-gp-f3);
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+@media (min-width: 1181px) {
+  .ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li > .ab-gate-note {
+    top: 4px;
+    margin-left: 22px;
+  }
+  .ab-learn-gpage[data-card="PYG-6"] .ab-gate-ol > li.in > .ab-gate-note {
+    animation: ab-gp-ts6 0.6s 0.6s cubic-bezier(0.2, 1.5, 0.3, 1) both;
+  }
+}
+@keyframes ab-gp-rl6 {
+  from {
+    translate: -30px 0;
+    rotate: -360deg;
+    opacity: 0;
+  }
+}
+@keyframes ab-gp-ps6 {
+  to {
+    background-position: 0 12px;
+  }
+}
+@keyframes ab-gp-ts6 {
+  from {
+    opacity: 0;
+    translate: 36px 0;
+  }
+}
 /* AB:LEARN.GATE-LOOK:END */

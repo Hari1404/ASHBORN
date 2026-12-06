@@ -250,4 +250,51 @@ html:has(.ab-learn-gpage[data-card="PYG-7"][data-look="paper"]) .ab-menu .sm-sco
   color: var(--ab-gp-ink);
   font-weight: 700;
 }
+/* Packet F3e: the torn receipt drops in from above with a small tilt when its step comes on the screen, the grey wire to the next one draws, and the shelf tag beside the step slides down. */
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li.in::before {
+  animation: ab-gp-dr7 0.7s 0.15s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li::after {
+  transition: transform .5s .5s;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol:not([data-armed="true"]) > li::after,
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li.in::after {
+  transform: none;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li:last-child::after {
+  display: none;
+}
+.ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li > .ab-gate-note {
+  padding: 3px 10px;
+  border: 3px solid #b5773b;
+  border-radius: 3px;
+  background: #26332b;
+  box-shadow: 0 3px 0 #0005;
+  color: #f4f7ef;
+  font: 700 12px / 1.3 var(--ab-gp-f3);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+@media (min-width: 1181px) {
+  .ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li > .ab-gate-note {
+    top: 3px;
+    margin-left: 22px;
+  }
+  .ab-learn-gpage[data-card="PYG-7"] .ab-gate-ol > li.in > .ab-gate-note {
+    animation: ab-gp-sl7 0.6s 0.6s cubic-bezier(0.2, 1.5, 0.3, 1) both;
+  }
+}
+@keyframes ab-gp-dr7 {
+  from {
+    translate: 0 -36px;
+    rotate: -12deg;
+    opacity: 0;
+  }
+}
+@keyframes ab-gp-sl7 {
+  from {
+    opacity: 0;
+    translate: 0 -24px;
+  }
+}
 /* AB:LEARN.GATE-LOOK:END */

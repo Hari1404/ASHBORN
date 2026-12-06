@@ -409,4 +409,39 @@ html:has(.ab-learn-gpage[data-look="paper"]) .ab-menu .sm-scope .sm-toggle[aria-
     animation: none !important;
   }
 }
+/* The steps of a numbered list and their margin notes (Packet F3e). GateOl (LearnGateReading.tsx) sets data-armed on a list when it can watch its steps and the person has not asked for less motion, and gives a step the class "in" the first time it is on the screen. Until then a note waits, hidden; without data-armed every step stands drawn as it ends. What the number, the line to the next number and the note do when "in" comes is in the sheet of each gate (gateThemeN.css). A note stands in the margin to the right of its step; on a page too narrow for a margin it stands under the text of its step. */
+.ab-learn-gpage[data-look="paper"] .ab-gate-note {
+  --ab-gp-r: 0deg; /* the turn of the note: LearnGateReading.tsx sets it on the note itself from gateNotes.ts */
+  position: absolute;
+  left: 100%;
+  pointer-events: none;
+  rotate: var(--ab-gp-r);
+}
+.ab-learn-gpage[data-look="paper"] .ab-gate-ol[data-armed="true"] > li:not(.in) > .ab-gate-note {
+  opacity: 0;
+}
+.ab-learn-gpage[data-look="paper"] .ab-gate-rough {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+@media (max-width: 1180px) {
+  .ab-learn-gpage[data-look="paper"] .ab-gate-ol > li > .ab-gate-note {
+    position: static;
+    display: block;
+    width: fit-content;
+    margin: 8px 0 0;
+    rotate: 0deg;
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-learn-gpage[data-look="paper"] .ab-gate-ol > li::before,
+  .ab-learn-gpage[data-look="paper"] .ab-gate-ol > li::after,
+  .ab-learn-gpage[data-look="paper"] .ab-gate-ol > li .ab-gate-note {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 /* AB:LEARN.GATE-LOOK:END */

@@ -232,4 +232,57 @@ html:has(.ab-learn-gpage[data-card="PYG-8"][data-look="paper"]) .ab-menu .sm-sco
 .ab-learn-gpage[data-card="PYG-8"]:has(.ab-gs8[data-s="done"]) .ab-gh-w {
   text-decoration-color: #2fbf71;
 }
+/* Packet F3e: the number flickers on like a terminal when its step comes on the screen, the green line to the next one draws, and the gutter comment beside the step flickers on after it. */
+.ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li.in::before {
+  animation: ab-gp-gl8 0.5s 0.15s steps(1) both;
+}
+.ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li::after {
+  transition: transform .5s .5s;
+}
+.ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol:not([data-armed="true"]) > li::after,
+.ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li.in::after {
+  transform: none;
+}
+.ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li:last-child::after {
+  display: none;
+}
+.ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li > .ab-gate-note {
+  padding: 2px 10px;
+  border-left: 3px solid #27c93f;
+  background: #0b1220;
+  color: #6ee7a8;
+  font: italic 600 12px / 1.4 var(--ab-gp-f3);
+  white-space: nowrap;
+}
+@media (min-width: 1181px) {
+  .ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li > .ab-gate-note {
+    top: 6px;
+    margin-left: 22px;
+  }
+  .ab-learn-gpage[data-card="PYG-8"] .ab-gate-ol > li.in > .ab-gate-note {
+    animation: ab-gp-gl8 0.6s 0.6s steps(1) both;
+  }
+}
+@keyframes ab-gp-gl8 {
+  0% {
+    opacity: 0;
+    translate: -6px 0;
+  }
+  20% {
+    opacity: 1;
+    translate: 5px 0;
+  }
+  40% {
+    opacity: 0.2;
+    translate: -3px 0;
+  }
+  60% {
+    opacity: 1;
+    translate: 2px 0;
+  }
+  100% {
+    opacity: 1;
+    translate: 0;
+  }
+}
 /* AB:LEARN.GATE-LOOK:END */
