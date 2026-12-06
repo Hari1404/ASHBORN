@@ -152,7 +152,7 @@ describe("the gate page that is read: what is on it", () => {
     expect(has(".ab-learn-gwait")).toBe(false)
     expect(has("#title-stub")).toBe(false)
     expect(has(".ab-learn-ctitle")).toBe(false)
-    expect(q(".ab-learn-ghead .ab-gh .ab-gh-title").textContent).toBe("Temperature converter")
+    expect(q(".ab-learn-ghead .ab-gh .ab-gh-title").textContent).toBe("Parking meter")
     expect(q(".ab-gate").dataset.gate).toBe("PYG-1")
     expect(all(".ab-gate-step").map((s) => s.textContent)).toEqual(["Step 1", "Step 2"])
     expect(all(".ab-gate-sec h2").map((h) => h.textContent)).toEqual(["Step 1The small task", "Step 2A pay station that never prints 25:55", "The answerReveal the answer"])
@@ -221,7 +221,7 @@ describe("the gate page that is read: what is on it", () => {
 
   it("keeps the reading column inside its own article and gives it a name for a screen reader", async () => {
     await showRead(subject("python", "PYG-2"))
-    expect(q("article.ab-gate").getAttribute("aria-label")).toBe("The gate Name tag")
+    expect(q("article.ab-gate").getAttribute("aria-label")).toBe("The gate Registration desk")
     for (const section of all(".ab-gate-sec")) expect(section.getAttribute("aria-labelledby")).not.toBeNull()
   })
 })

@@ -6,7 +6,7 @@ Written at checkpoint 17 (29 Nov 2026). The tag `PYG-5` and the title are workin
 
 ## What the learner sees
 
-**Primes** (hard version) · region `python/E` · tag `PYG-5` · time seed 105 minutes (estimate)
+**Calendar maker** (hard version) · region `python/E` · tag `PYG-5` · time seed 105 minutes (estimate)
 
 Uses: PY-18, PY-19, PY-20, PY-21
 

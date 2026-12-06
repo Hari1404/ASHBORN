@@ -23,6 +23,11 @@
 //   - code (the letters in front of every item id of a subject: PY, NP, PD, TM, GT, LA, PB): the subjects
 //     page ASHBORN_Learn_subjects_item_card.html. The tests check that every id starts with it.
 //
+// ONE CHANGE AFTER "FINAL" (5 Dec 2026, Packet F3d, by the owner's word): the name of the region task (task.t) of the 11 Python regions
+//   python/A to python/K is now the name of its gate in the owner's file "Python gates PYG-1 to PYG-11" (Parking meter, Registration desk,
+//   Shuttle fare desk, The guessing referee, Calendar maker, Round-robin table, Order desk, Debug the vector toolkit, Ship the toolkit,
+//   Close enough, Prove it by simulation). Only those 11 names changed: u, k and a of the tasks and every item did not. The 25 other
+//   region tasks keep the names of the hub mock. A test (gateDocs.test.ts) checks that a gate title equals its region task name.
 // IDS ARE FROZEN (Q22): an item id and a region key never change and never go away. The list is in
 // src/data/learn/frozenIds.ts and a test fails if one is missing. A region key is the subject id, a slash
 // and the region id (python/D): it is also the gate, as in gate:python/D.
@@ -367,7 +372,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Temperature converter",
+     "t": "Parking meter",
      "u": "variables, arithmetic, types, `input`",
      "k": "Write a program that reads a temperature in whole degrees Celsius with `input()`, converts it to Fahrenheit (multiply by 9, divide by 5, add 32) and prints the result. Run it for 100, for 0 and for -40.",
      "a": "212.0, 32.0, -40.0 (the results are floats because `/` always gives a float; -40 is the one temperature that is the same on both scales)."
@@ -624,7 +629,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Name tag",
+     "t": "Registration desk",
      "u": "indexing, methods, split, f-strings",
      "k": "A form gives the text `\"  aDA   loVELACE  \"` (stray spaces, mixed capitals). Write a program that reads one such line with `input()` and prints the name tag `Lovelace, Ada` (surname first, only the first letter of each name a capital) and, on the next line, the initials `A.L.`. Run it for that line and for `\"  gRACE   hOPPER \"`.",
      "a": "`Lovelace, Ada`, `A.L.`, then `Hopper, Grace`, `G.H.`."
@@ -804,7 +809,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Museum ticket",
+     "t": "Shuttle fare desk",
      "u": "comparisons, `if`/`elif`/`else`, `and`/`or`",
      "k": "A museum charges by age: under 5 free; 5 to 17 costs 8; 18 to 64 costs 15; 65 and over costs 10. On a Tuesday (the text `Tue`) everyone pays 2 less, but never less than 0. Write a program that reads the age and then the day with `input()` and prints the price. Run it for (4, Mon), (5, Mon), (17, Tue), (18, Tue), (64, Wed), (65, Tue) and (3, Tue).",
      "a": "0, 8, 6, 13, 15, 8, 0. (The edges 4 and 5, 17 and 18, 64 and 65 are where `<` written as `<=` shows up; the last case is why \"never less than 0\" is there.)"
@@ -1114,7 +1119,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "The Collatz walk",
+     "t": "The guessing referee",
      "u": "while, if/else, accumulators, comparisons",
      "k": "Read a whole number n with `input()`. While n is not 1: if n is even replace it by `n // 2`, otherwise by `3 * n + 1`; count the steps and remember the largest value n reaches (including the start). Print the steps and the largest value on one line. Run it for 6, 7 and 27.",
      "a": "`8 16`, `16 52` and `111 9232` (steps, then the largest value). The walk for 27 climbs to 9232 before it falls to 1."
@@ -1364,7 +1369,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Primes",
+     "t": "Calendar maker",
      "u": "functions, `return`, loops, conditions",
      "k": "Write `is_prime(n)`, which returns True for a prime and False otherwise (1 and below are not prime), using a loop and `return`. Print `is_prime(1)`, `is_prime(2)` and `is_prime(91)` on one line. Then print the primes below 30 on one line, and how many primes are below 100, using your function.",
      "a": "`False True False` (91 is 7 times 13); the primes below 30 are `2 3 5 7 11 13 17 19 23 29`; there are 25 primes below 100."
@@ -1745,7 +1750,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Class scores",
+     "t": "Round-robin table",
      "u": "lists, looping, tuples, copying, comprehensions",
      "k": "Let `scores = [72, 88, 91, 65, 79, 95, 58]`. Print, one per line: the mean (sum divided by count) to 2 decimals; the list of scores above the mean; the position of the highest score (find it with a loop and `enumerate`); the scores sorted from highest to lowest; `scores` itself again (it must still be in the original order); and the list of (position, score) pairs for the scores below 70.",
      "a": "`78.29`; `[88, 91, 79, 95]`; 5; `[95, 91, 88, 79, 72, 65, 58]`; `[72, 88, 91, 65, 79, 95, 58]` (`sorted` did not change it); `[(3, 65), (6, 58)]`."
@@ -1962,7 +1967,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Word counter",
+     "t": "Order desk",
      "u": "dictionaries, counting, sets, sorting",
      "k": "Let `text = \"to be or not to be that is the question\"` and `other = \"to see or not to see\"`. Using `.split()`, a dictionary and sets, print: each distinct word of `text` with its count, in alphabetical order, as `be: 2`; on one line the number of distinct words and the total number of words; the words of `text` that occur more than once, as a sorted list; the words that are in both sentences, as a sorted list; the words that are only in `text`, as a sorted list.",
      "a": "`be: 2`, `is: 1`, `not: 1`, `or: 1`, `question: 1`, `that: 1`, `the: 1`, `to: 2`; then `8 10`; `['be', 'to']`; `['not', 'or', 'to']`; `['be', 'is', 'question', 'that', 'the']`."
@@ -2179,7 +2184,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Fix three bugs",
+     "t": "Debug the vector toolkit",
      "u": "reading errors, `print`, the documentation, `assert`",
      "k": "Save this program and run it. It has three bugs, and each shows itself as an `AssertionError` with its message. Read the message, find the bug (use `print` to look inside, and the documentation if you do not know what something does), fix it and run again; go on until it prints `all checks passed`. Do not change the `assert` lines.\n\n```python\ndef count_vowels(text):\n    n = 0\n    for ch in text:\n        if ch in \"aeiou\":\n            n = n + 1\n    return n\n\n\ndef second_largest(xs):\n    xs.sort()\n    return xs[-2]\n\n\ndef clean_name(raw):\n    return raw.strip().title\n\n\nassert count_vowels(\"Education\") == 5, \"count_vowels\"\ndata = [4, 9, 2, 7]\nassert second_largest(data) == 7, \"second_largest\"\nassert data == [4, 9, 2, 7], \"second_largest changed its input\"\nassert clean_name(\"  ada LOVELACE \") == \"Ada Lovelace\", \"clean_name\"\nprint(\"all checks passed\")\n```",
      "a": "the failures come in this order: `count_vowels` (the capital E is not in `\"aeiou\"`: use `ch.lower()`); `second_largest changed its input` (`.sort()` sorts the caller's list in place: use `sorted(xs)[-2]`); `clean_name` (`.title` without brackets is the method itself, not its result: write `.title()`); then `all checks passed`."
@@ -2425,7 +2430,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Share a project that rebuilds",
+     "t": "Ship the toolkit",
      "u": "import, your own module, a virtual environment, `pip install`, `freeze`",
      "k": "Make a folder `proj`, an environment in it, and install NumPy there. In `proj` save these two files and run `python main.py` with the environment on: what does it print?\n\n```python\nimport numpy as np\n\n\ndef rms(xs):\n    return np.sqrt(sum([x * x for x in xs]) / len(xs))\n```\n\n```python\nimport statistics\nfrom mytools import rms\n\nprint(statistics.mean([3, 4, 5]), f\"{rms([3, 4, 5]):.4f}\")\n```\n\nFreeze to `requirements.txt`: how many lines? Then make a second folder `proj2`, copy only `mytools.py`, `main.py` and `requirements.txt` into it, make a new environment there from `requirements.txt` and run `python main.py`. Do you get the same line?",
      "a": "`4 4.0825` (the mean of 3, 4 and 5 is exactly 4; the root of the mean of the squares, 9 + 16 + 25 over 3, is 4.0825 to four places); `requirements.txt` has one line (`numpy==` and a version); the rebuilt environment in `proj2` prints `4 4.0825` again. Only one NumPy call is used here, on one number; arrays come in section 4."
@@ -2605,7 +2610,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Two small number tools",
+     "t": "Close enough",
      "u": "tolerance, `math.isclose`, `nan`, loops, functions",
      "k": "Write `close(a, b)`, which gives `True` when `a` and `b` agree to a relative tolerance of 1e-9 or an absolute tolerance of 1e-12 (use `math.isclose` with `rel_tol` and `abs_tol`). Write `mean_ignoring_nan(xs)`, which gives the mean of the numbers in `xs` that are not `nan`, and `nan` when there are none. Print `close(0.1 + 0.2, 0.3)`, `close(1e-13, 0.0)` and `close(1.0, 1.0000001)` on one line; then print `mean_ignoring_nan([1.0, nan, 3.0])` and `mean_ignoring_nan([nan])`, one per line (let `nan = float(\"nan\")`).",
      "a": "`True True False` (the third pair differs by 1e-7, far more than 1e-9 of their size); `2.0` (the mean of 1.0 and 3.0); `nan` (nothing is left to average)."
@@ -2776,7 +2781,7 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
      }
     ],
     "task": {
-     "t": "Estimate pi",
+     "t": "Prove it by simulation",
      "u": "the `random` module, seeds, loops, functions, estimating by simulation",
      "k": "Write `estimate_pi(n, seed)`: seed the generator with `seed`, throw `n` random points `(x, y)` (each of `x` and `y` from `random.random()`), count the points with `x * x + y * y < 1` (inside the quarter circle of radius 1 in the unit square) and return `4 * inside / n`. Print `abs(estimate_pi(200000, 7) - math.pi) < 0.02` and, on the next line, `estimate_pi(1000, 3) == estimate_pi(1000, 3)`.",
      "a": "`True` and `True`. The quarter circle takes up pi/4 of the unit square (pi/4 = 0.7854), so the fraction of points inside, times 4, estimates pi. With 200,000 points the estimate lands within 0.02 of pi for every seed (the Guide ran seeds 0 to 199: all 200 did), and the same seed gives the same estimate twice because the points are the same.\n<!-- PY:END -->"

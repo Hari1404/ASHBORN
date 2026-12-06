@@ -30,7 +30,7 @@ describe("learnGateDoc: loadGateDoc", () => {
     expect(gateDocLoaded("PYG-1")).toBeNull()
     const doc = await loadGateDoc("PYG-1")
     expect(doc.tag).toBe("PYG-1")
-    expect(doc.title).toBe("Temperature converter")
+    expect(doc.title).toBe("Parking meter")
     expect(gateDocLoaded("PYG-1")).toBe(doc)
     expect(await loadGateDoc("PYG-1")).toBe(doc)
   })

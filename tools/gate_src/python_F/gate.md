@@ -6,7 +6,7 @@ Written at checkpoint 18 (29 Nov 2026). The tag `PYG-6` and the title are workin
 
 ## What the learner sees
 
-**Class scores** (hard version) · region `python/F` · tag `PYG-6` · time seed 105 minutes (estimate)
+**Round-robin table** (hard version) · region `python/F` · tag `PYG-6` · time seed 105 minutes (estimate)
 
 Uses: PY-22, PY-23, PY-24, PY-25, PY-26, PY-27
 

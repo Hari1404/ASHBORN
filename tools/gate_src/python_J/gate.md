@@ -6,7 +6,7 @@ Written at checkpoint 23 (30 Nov 2026). The tag `PYG-10` and the title are worki
 
 ## What the learner sees
 
-**Two small number tools** (hard version) · region `python/J` · tag `PYG-10` · time seed 90 minutes (estimate)
+**Close enough** (hard version) · region `python/J` · tag `PYG-10` · time seed 90 minutes (estimate)
 
 Uses: PY-39, PY-40, PY-41
 

@@ -6,7 +6,7 @@ Written at checkpoint 19 (29 Nov 2026). The tag `PYG-7` and the title are workin
 
 ## What the learner sees
 
-**Word counter** (hard version) · region `python/G` · tag `PYG-7` · time seed 105 minutes (estimate)
+**Order desk** (hard version) · region `python/G` · tag `PYG-7` · time seed 105 minutes (estimate)
 
 Uses: PY-28, PY-29, PY-30
 

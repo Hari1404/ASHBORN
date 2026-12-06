@@ -6,7 +6,7 @@ Written at checkpoint 24 (3 Dec 2026). The tag `PYG-11` and the title are workin
 
 ## What the learner sees
 
-**Estimate pi** (hard version) · region `python/K` · tag `PYG-11` · time seed 120 minutes (estimate)
+**Prove it by simulation** (hard version) · region `python/K` · tag `PYG-11` · time seed 120 minutes (estimate)
 
 Uses: PY-42, PY-43, PY-44
 

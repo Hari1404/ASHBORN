@@ -6,7 +6,7 @@ Written at checkpoint 16 (29 Nov 2026). The tag `PYG-3` and the title are workin
 
 ## What the learner sees
 
-**Museum ticket** (hard version) · region `python/C` · tag `PYG-3` · time seed 75 minutes (estimate)
+**Shuttle fare desk** (hard version) · region `python/C` · tag `PYG-3` · time seed 75 minutes (estimate)
 
 Uses: PY-10, PY-11, PY-12
 

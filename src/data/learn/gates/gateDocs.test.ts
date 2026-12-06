@@ -153,7 +153,7 @@ describe("the 11 hard gate documents", () => {
     }
   })
 
-  it("carry the name of the task of their region as their title, so the tile of the region and the page of the gate say the same name (tier1.ts is FINAL; the names of the scenes and of Step 2 are not the task name and stay)", () => {
+  it("carry the name of the task of their region as their title, so the tile of the region and the page of the gate say the same name (the owner chose the gate names of his file, and the 11 Python tiles of tier1.ts follow them; the names of the scenes and of Step 2 are not the task name and stay)", () => {
     const tags = gateTagMap(LEARN_INDEX)
     for (const doc of DOCS) {
       const task = LEARN_INDEX.regions.get(tags.byTag.get(doc.tag) ?? "")?.region.task.t
@@ -272,7 +272,7 @@ describe.skipIf(PYTHON === null)("the generator tools/gate_md_to_json.py", () =>
       cpSync(resolve(__dirname), dir, { recursive: true, filter: (p) => !p.endsWith(".ts") })
       expect(generate(dir, ["--check"]).status).toBe(0)
       const file = join(dir, "PYG-3.json")
-      writeFileSync(file, readFileSync(file, "utf8").replace("Museum ticket", "Museum ticket (edited by hand)"))
+      writeFileSync(file, readFileSync(file, "utf8").replace("Shuttle fare desk", "Shuttle fare desk (edited by hand)"))
       expect(generate(dir, ["--check"]).status).toBe(1)
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -290,7 +290,7 @@ describe.skipIf(PYTHON === null)("the generator tools/gate_md_to_json.py", () =>
       expect(readFileSync(join(dir, "PYG-3.json"), "utf8")).toContain("\r\n")
       expect(generate(dir, ["--check"]).status).toBe(0)
       const file = join(dir, "PYG-3.json")
-      writeFileSync(file, readFileSync(file, "utf8").replace("Museum ticket", "Museum ticket (edited by hand)"))
+      writeFileSync(file, readFileSync(file, "utf8").replace("Shuttle fare desk", "Shuttle fare desk (edited by hand)"))
       expect(generate(dir, ["--check"]).status).toBe(1)
     } finally {
       rmSync(dir, { recursive: true, force: true })

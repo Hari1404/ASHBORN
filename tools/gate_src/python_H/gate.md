@@ -6,7 +6,7 @@ Written at checkpoint 20 (29 Nov 2026). The tag `PYG-8` and the title are workin
 
 ## What the learner sees
 
-**Fix three bugs** (hard version) · region `python/H` · tag `PYG-8` · time seed 105 minutes (estimate)
+**Debug the vector toolkit** (hard version) · region `python/H` · tag `PYG-8` · time seed 105 minutes (estimate)
 
 Uses: PY-31, PY-32, PY-33, PY-34
 
