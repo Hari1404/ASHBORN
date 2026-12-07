@@ -45,7 +45,7 @@ import { conditionFromMinutes, dayPaletteOf, OVERVIEW_CONDITIONS, type OverviewC
 import { buildDayView, dayLegendFor } from "@/lib/overviewDay"
 
 // AB:OVERVIEW.TESTS:START
-// Tests of "the whole day" screen of the Overview (src/components/OverviewDayView.tsx, CONNECTIONS.md C63): how it opens and what it does to the page behind it (scroll, inert, focus, the moving background), the settings and the timing of the beam, the day it draws (from the day model, C62), the errors and Try again, closing, the keyboard, and the rows of the labels of the pills. The clocks are the test's own (fake timers), the beam is a stand-in, and the sizes of the labels are given by the test (a screen that is not laid out has none).
+// Tests of "the whole day" screen of the Overview (src/components/OverviewDayView.tsx, CONNECTIONS.md C63): how it opens and what it does to the page behind it (scroll, inert, focus, the moving background), the settings and the timing of the beam, the day it draws (from the day model, C62), the errors and Try again, closing, the keyboard, and the hover cards of the pills (there are no words under the pills since 7 Dec). The clocks are the test's own (fake timers) and the beam is a stand-in.
 const DAY = "2026-10-21"
 const KOLKATA = "Asia/Kolkata"
 const FADE_MS = 350
@@ -416,7 +416,8 @@ describe("the day", () => {
     await answer()
     expect(q(".ab-day-title")?.textContent).toBe("Wednesday")
     expect(q(".ab-day-sentence")?.textContent).toBe("Four sessions. The longest stretch ran 52, and none lasted under ten.")
-    expect(texts(".ab-day-blab")).toEqual(["52 \u00b7 NPTEL", "40 \u00b7 STUDY", "28 \u00b7 STUDY", "22 \u00b7 STUDY"])
+    expect(all(".ab-day-bar")).toHaveLength(4)
+    expect(all(".ab-day-blab")).toHaveLength(0)
     expect(texts(".ab-day-tl span")).toEqual(["STUDY 90", "NPTEL 52"])
     expect(all(".ab-day-tags i")).toHaveLength(2)
   })
@@ -541,15 +542,15 @@ describe("the time axis: zoomed by default, Full day for the whole of it (Day sc
     expect(q(".ab-day")?.getAttribute("data-lit")).toBe("true")
   })
 
-  it("gives the labels of the pills their rows again for the axis that is shown", async () => {
+  it("fits the words of the breaks again for the axis that is shown", async () => {
     await show()
     await answer({ score: earlyScore(), sessions: EARLY })
     const track = q(".ab-day-track") as HTMLElement
     const seen: string[] = []
     const original = track.querySelectorAll.bind(track)
-    // Count how often the labels are walked: a switch of the axis must walk them again.
+    // Count how often the words of the breaks are walked: a switch of the axis must walk them again.
     track.querySelectorAll = ((selector: string) => {
-      if (selector === ".ab-day-blab") seen.push("walked")
+      if (selector === ".ab-day-gaplab") seen.push("walked")
       return original(selector)
     }) as typeof track.querySelectorAll
     await click(toggle())
@@ -608,10 +609,13 @@ describe("the time axis: zoomed by default, Full day for the whole of it (Day sc
   it("is written in the css: a small pill, in the bright colour when pressed, and no motion with reduced motion", () => {
     const css = readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
     expect(css).toMatch(/\.ab-day-axisrow \{[^}]*justify-content: flex-end;/)
-    expect(css).toMatch(/\.ab-day-full\[aria-pressed="true"\] \{[^}]*color: var\(--ab-day-accent\);/)
-    expect(css).toMatch(/\.ab-day-full:focus-visible \{[^}]*outline: 2px solid var\(--ab-day-accent\);/)
+    // The Key button (19ad) has its own class (so a test or a style that means Full day never gets it by mistake) and shares the look of Full day in the same selector lists: a disclosure (aria-expanded) that is open looks like a pressed Full day.
+    expect(css).toMatch(/\.ab-day-full,\s*\.ab-day-keybtn \{[^}]*min-height: 32px;/)
+    expect(css).toMatch(/\.ab-day-full\[aria-pressed="true"\],\s*\.ab-day-keybtn\[aria-expanded="true"\] \{[^}]*color: var\(--ab-day-accent\);/)
+    expect(css).toMatch(/\.ab-day-full:focus-visible,\s*\.ab-day-keybtn:focus-visible \{[^}]*outline: 2px solid var\(--ab-day-accent\);/)
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
     expect(reduced).toContain(".ab-day-full")
+    expect(reduced).toContain(".ab-day-keybtn")
   })
 })
 
@@ -957,71 +961,6 @@ describe("the keyboard", () => {
   })
 })
 
-describe("the rows of the labels of the pills", () => {
-  const labelOf = (tag: string) => "30 \u00b7 " + tag
-  const rows = () => all(".ab-day-blab").map((label) => label.dataset.lane)
-  const sessionsFor = (tags: string[]) => tags.map((tag, i) => session(String(7 + i).padStart(2, "0") + ":00", 30, tag))
-  let rectSpy: { mockRestore: () => void } | null = null
-  const rects = new Map<string, [number, number]>()
-
-  beforeEach(() => {
-    rects.clear()
-    rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const [left, right] = (this.classList.contains("ab-day-blab") ? rects.get(this.textContent ?? "") : undefined) ?? [0, 0]
-      return { left, right, width: right - left, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) } as DOMRect
-    })
-  })
-  afterEach(() => rectSpy?.mockRestore())
-
-  async function lay(tags: string[], places: [number, number][]): Promise<void> {
-    tags.forEach((tag, i) => rects.set(labelOf(tag), places[i]))
-    await show()
-    await answer({ sessions: sessionsFor(tags), score: score({ sessions: tags.length }) })
-  }
-
-  it("keeps labels that are far apart in the first row, with two rows of height", async () => {
-    await lay(["AA", "BB", "CC"], [[100, 160], [300, 360], [500, 560]])
-    expect(rows()).toEqual(["0", "0", "0"])
-    expect(q(".ab-day-track")?.dataset.lanes).toBe("2")
-  })
-
-  it("keeps a gap of 8 pixels: a label that starts 8 after the one before stays, one that starts 7 after goes down", async () => {
-    await lay(["AA", "BB", "CC"], [[100, 200], [208, 300], [307, 400]])
-    expect(rows()).toEqual(["0", "0", "1"])
-  })
-
-  it("puts labels that touch in the next row, up to four rows, and the fifth in the row that is free the earliest", async () => {
-    await lay(["AA", "BB", "CC", "DD", "EE"], [[100, 200], [110, 210], [120, 220], [130, 230], [140, 240]])
-    expect(rows()).toEqual(["0", "1", "2", "3", "0"])
-    expect(q(".ab-day-track")?.dataset.lanes).toBe("4")
-  })
-
-  it("makes the track three rows high when three rows are used", async () => {
-    await lay(["AA", "BB", "CC"], [[100, 200], [110, 210], [120, 220]])
-    expect(rows()).toEqual(["0", "1", "2"])
-    expect(q(".ab-day-track")?.dataset.lanes).toBe("3")
-  })
-
-  it("brings a row back to a free place after a long label", async () => {
-    await lay(["AA", "BB", "CC"], [[100, 400], [110, 160], [420, 480]])
-    expect(rows()).toEqual(["0", "1", "0"])
-  })
-
-  it("pushes a label inwards when the edge of the screen would cut it, and moves nothing else", async () => {
-    await lay(["AA", "BB", "CC"], [[-20, 60], [300, 360], [1000, 1060]])
-    const [first, second, third] = all(".ab-day-blab")
-    expect(first.style.translate).toBe("28px")
-    expect(second.style.translate).toBe("")
-    expect(third.style.translate).toBe("-44px")
-    expect(rows()).toEqual(["0", "0", "0"])
-  })
-
-  it("keeps a label that has no size in the first row", async () => {
-    await lay(["AA", "BB"], [[0, 0], [100, 160]])
-    expect(rows()).toEqual(["0", "0"])
-    expect(q(".ab-day-track")?.dataset.lanes).toBe("2")
-  })
-})
 // How the browser writes a colour back (a hex colour comes back as rgb(...)), so that a written colour and a drawn one can be compared.
 function drawn(color: string): string {
   const probe = document.createElement("i")
@@ -1165,7 +1104,8 @@ describe("the week: the days of this week up to today", () => {
     await answer({ index: 1, score: tueScore(), sessions: TUE_SESSIONS })
     expect(q(".ab-day-title")?.textContent).toBe("Tuesday")
     expect(q(".ab-day-sentence")?.textContent).toBe("Two sessions. The longest stretch ran 45, and none lasted under ten.")
-    expect(texts(".ab-day-blab")).toEqual(["30 \u00b7 MATHS", "45 \u00b7 MATHS"])
+    expect(all(".ab-day-bar")).toHaveLength(2)
+    expect(all(".ab-day-blab")).toHaveLength(0)
     expect(texts(".ab-day-tl span")).toEqual(["MATHS 75"])
     expect(pressed()).toEqual(["false", "true", "false"])
   })
@@ -1314,7 +1254,8 @@ describe("the week: the days of this week up to today", () => {
     expect(q(".ab-day-title")?.textContent).toBe("Monday")
     await answer({ index: 1, score: tueScore(), sessions: TUE_SESSIONS })
     expect(q(".ab-day-title")?.textContent).toBe("Monday")
-    expect(texts(".ab-day-blab")).toEqual(["30 \u00b7 NPTEL"])
+    expect(all(".ab-day-bar")).toHaveLength(1)
+    expect(q(".ab-day-tip")?.textContent).toMatch(/NPTEL/i)
     expect(pressed()).toEqual(["true", "false", "false"])
   })
 
@@ -1366,13 +1307,15 @@ describe("the week: the days of this week up to today", () => {
     expect(q(".ab-day-title")?.textContent).toBe("Wednesday")
   })
 
-  it("places the labels of the pills of the new day (the rows are worked out again)", async () => {
+  it("draws the pills of the new day with their hover cards, and no words or rows under them", async () => {
     await show()
     await answer()
     await click(chip("Tuesday"))
     await answer({ index: 1, score: tueScore(), sessions: TUE_SESSIONS })
-    expect(all(".ab-day-blab").every((label) => label.dataset.lane !== undefined)).toBe(true)
-    expect(q(".ab-day-track")?.dataset.lanes).toBe("2")
+    expect(all(".ab-day-bar")).toHaveLength(2)
+    expect(all(".ab-day-tip")).toHaveLength(2)
+    expect(all(".ab-day-blab")).toHaveLength(0)
+    expect(q(".ab-day-track")?.dataset.lanes).toBeUndefined()
   })
 
   it("works in StrictMode too (two readings at the start, then one for each chosen day)", async () => {
@@ -1865,10 +1808,638 @@ describe("the breaks between the pills (Day screen idea 6)", () => {
   })
 
   it("is written in the css: nothing of the breaks moves at lite level 2 or with reduced motion, and the idea 4 lists are as they were", () => {
-    expect(block('.ab-day[data-lite-level="2"] .ab-day-gap,\n.ab-day[data-lite-level="2"] .ab-day-gaplab')).toContain("animation: none !important;")
+    // The bracket and the Key (19ad) are in the same two lists as the breaks.
+    expect(block('.ab-day[data-lite-level="2"] .ab-day-gap,\n.ab-day[data-lite-level="2"] .ab-day-gaplab,\n.ab-day[data-lite-level="2"] .ab-day-bracket,\n.ab-day[data-lite-level="2"] .ab-day-key')).toContain("animation: none !important;")
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
-    expect(reduced).toMatch(/\.ab-day-gap,\s*\.ab-day-gaplab \{\s*animation: none !important;/)
+    expect(reduced).toMatch(/\.ab-day-gap,\s*\.ab-day-gaplab,\s*\.ab-day-bracket,\s*\.ab-day-key \{\s*animation: none !important;/)
     expect(reduced).toMatch(/\.ab-day-bar,\s*\.ab-day-tags \{\s*animation: none !important;/)
+  })
+})
+describe("the pills: the hover card instead of words under the pills, and the glow of the learn pills (7 Dec)", () => {
+  const css = () => readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
+  const learn = (what: string | null, via: string | null, over: Partial<NonNullable<DaySession["learn"]>> = {}) => ({ what, via, kind: "first" as const, sides: null, ...over })
+  const LEARN_SESSIONS = [
+    session("07:00", 40, null, { learn: learn("item:PY-2", "own") }),
+    session("09:00", 40, null, { learn: learn("item:PY-2", "coursera") }),
+    session("11:00", 40, null, { learn: learn("item:PY-2", "coursera", { sides: [{ via: "own", secs: 1200 }] }) }),
+    session("14:00", 6, null, { learn: learn("item:PY-2", "own") }),
+    session("16:00", 30, "STUDY"),
+  ]
+  const answerLearn = async () => {
+    await show()
+    await answer({ sessions: LEARN_SESSIONS, score: score({ sessions: LEARN_SESSIONS.length }) })
+  }
+
+  it("gives every pill its hover card, hidden from a screen reader, in the three voices of the day model", async () => {
+    await show()
+    await answer()
+    const expected = buildDayView({ day: DAY, sessions: HTML_SESSIONS, score: score(), deviceZone: KOLKATA })
+    const tips = all(".ab-day-tip")
+    expect(tips).toHaveLength(4)
+    expect(tips.map((tip) => tip.querySelector(".ab-day-tip-k")?.textContent)).toEqual(expected.bars.map((bar) => bar.card.kicker))
+    expect(tips.map((tip) => tip.querySelectorAll(".ab-day-tip-t").length)).toEqual(expected.bars.map((bar) => (bar.card.title === "" ? 0 : 1)))
+    expect(tips.map((tip) => [...tip.querySelectorAll(".ab-day-tip-d")].map((line) => line.textContent))).toEqual(expected.bars.map((bar) => bar.card.lines))
+    // The same facts as the line under the hours (the times, the name, how it went): the card is that line in three voices, not another story.
+    tips.forEach((tip, i) => {
+      const bar = expected.bars[i]
+      expect(tip.textContent).toContain(bar.startText + " to " + bar.endText)
+      expect(tip.textContent).toContain(bar.tagLabel)
+      expect(tip.textContent).toContain(bar.quality)
+    })
+    expect(tips.every((tip) => tip.getAttribute("aria-hidden") === "true")).toBe(true)
+    expect(tips.every((tip) => tip.parentElement?.classList.contains("ab-day-bar"))).toBe(true)
+  })
+
+  it("has no words under any pill and no rows or taller track for them, plain or learn", async () => {
+    await answerLearn()
+    expect(all(".ab-day-bar")).toHaveLength(5)
+    expect(all(".ab-day-blab")).toHaveLength(0)
+    expect(q(".ab-day-track")?.dataset.lanes).toBeUndefined()
+    expect(q("[data-lane]")).toBeNull()
+    expect(all(".ab-day-tip")).toHaveLength(5)
+  })
+
+  it("draws a learn pill with its own colour variables, a fill and a quality line, and a plain pill with none of them", async () => {
+    await answerLearn()
+    const [own, coursera, mix, sliver, plain] = all(".ab-day-bar")
+    expect([own, coursera, mix, sliver].map((bar) => bar.dataset.learn)).toEqual(["own", "coursera", "mix", "own"])
+    expect(mix.style.getPropertyValue("--ab-day-co")).toBe("50")
+    expect(own.style.getPropertyValue("--ab-day-sub")).toBe("#dfbefd")
+    expect([own, coursera, mix, sliver].every((bar) => bar.dataset.mark === "item")).toBe(true)
+    expect([own, coursera, mix, sliver].map((bar) => bar.dataset.sliver)).toEqual([undefined, undefined, undefined, "true"])
+    for (const bar of [own, coursera, mix, sliver]) {
+      expect(bar.querySelectorAll(".ab-day-fill")).toHaveLength(1)
+      const line = bar.querySelector<HTMLElement>(".ab-day-q")
+      expect(line?.style.background).toBe(drawn(dayPaletteOf("unknown").qualities[bar.dataset.quality as "meh"]))
+      expect(bar.style.background).toBe("")
+    }
+    expect(plain.dataset.learn).toBeUndefined()
+    expect(plain.dataset.mark).toBeUndefined()
+    expect(plain.querySelector(".ab-day-fill")).toBeNull()
+    expect(plain.querySelector(".ab-day-q")).toBeNull()
+    expect(plain.style.background).toBe(drawn(dayPaletteOf("unknown").qualities[plain.dataset.quality as "meh"]))
+    expect(plain.style.boxShadow).toBe("")
+  })
+
+  it("writes the learn details into the hover card of a learn pill and the tap line", async () => {
+    await answerLearn()
+    const [own] = all(".ab-day-bar")
+    const tip = own.querySelector(".ab-day-tip")
+    expect(tip?.querySelector(".ab-day-tip-k")?.textContent).toBe("PY-2\u00a0\u00b7 Python")
+    expect(tip?.querySelector(".ab-day-tip-t")?.textContent).toMatch(/\S/)
+    expect(tip?.textContent).toContain("own practice")
+    await click(own)
+    // The tap line still carries the code, the title and the source (it is the way to the details on a phone).
+    const detail = q(".ab-day-detail")?.textContent ?? ""
+    expect(detail).toContain("PY-2 " + (tip?.querySelector(".ab-day-tip-t")?.textContent ?? "?"))
+    expect(detail).toContain("own practice")
+  })
+
+  it("has the glow of the owner's picture in the css on the fill of a learn pill and on its two outline rules, and nowhere else", () => {
+    const glow = "0 0 14px 1px color-mix(in srgb, var(--ab-day-sub) 45%, transparent)"
+    const text = css()
+    expect(text).toMatch(/\.ab-day-fill \{[^}]*box-shadow: 0 0 14px 1px color-mix\(in srgb, var\(--ab-day-sub\) 45%, transparent\);/)
+    // The samples of the Key (19ad) share these rules in the same selector lists, so a sample has the glow of a pill and the glow is written three times, not more.
+    expect(text).toMatch(/\.ab-day-bar\[data-learn="coursera"\] \.ab-day-fill,\s*\.ab-day-sample\[data-learn="coursera"\] \.ab-day-fill \{[^}]*inset 0 0 0 1\.5px var\(--ab-day-sub\),\s*0 0 14px 1px color-mix\(in srgb, var\(--ab-day-sub\) 45%, transparent\);/)
+    expect(text).toMatch(/\.ab-day-bar\[data-learn="mix"\] \.ab-day-fill,\s*\.ab-day-sample\[data-learn="mix"\] \.ab-day-fill \{[^}]*inset 0 0 0 1\.5px var\(--ab-day-sub\),\s*0 0 14px 1px color-mix\(in srgb, var\(--ab-day-sub\) 45%, transparent\);/)
+    expect(text.split(glow)).toHaveLength(4)
+    expect(text).toMatch(/\.ab-day-bar\[data-learn\],\s*\.ab-day-sample\[data-learn\] \{[^}]*box-shadow: none;/)
+    expect(text).not.toMatch(/\.ab-day-bar \{[^}]*box-shadow/)
+  })
+
+  it("has no css left for the words under the pills, the taller tracks, the blue light or the travelling light", () => {
+    const text = css()
+    expect(text).not.toContain("ab-day-blab")
+    expect(text).not.toContain("data-lane")
+    expect(text).not.toContain("ab-day-sweep")
+    expect(text).not.toContain("ab-day-bluelight")
+    expect(text).not.toMatch(/\.ab-day-co \{/)
+    expect(text).toMatch(/\.ab-day-track \{[^}]*height: 60px;/)
+  })
+})
+// THE FOUR LOOKS OF 7 Dec (DECISIONS_LEARN.md 19ad). What the day model gives (the card, the cuts, the longest stretch, cardNudge) is tested in overviewDay.test.ts; here is what the screen does with it: the way a card opens and hands over to the next, the cuts, the bracket, the Key, and the measuring of the pills on the screen (a sliver, the room of a cut, a card that is kept inside the screen).
+describe("the four looks of 7 Dec: card, cuts, bracket and Key (DECISIONS_LEARN.md 19ad)", () => {
+  const css = () => readFileSync("src/dayview.css", "utf8").replace(/\r\n/g, "\n")
+  const learn = (what: string | null, via: string | null, over: Partial<NonNullable<DaySession["learn"]>> = {}) => ({ what, via, kind: "first" as const, sides: null, ...over })
+  const pause = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+  const SESSIONS = [
+    session("07:00", 40, null, { learn: learn("item:PY-2", "own"), pauses: [pause("07:15", "07:19"), pause("07:30", "07:31")] }),
+    session("09:00", 55, null, { learn: learn("item:PY-3", "coursera") }),
+    session("11:00", 30, "STUDY"),
+    session("12:00", 6, null, { learn: learn("item:GT-3", "coursera") }),
+  ]
+  const SCORE = () => score({ sessions: 4, shortSessions: 1, longestStretchMinutes: 55 })
+  // The screen draws the zoomed axis first, so the model is asked for the zoomed axis too.
+  const model = () => buildDayView({ day: DAY, sessions: SESSIONS, score: SCORE(), deviceZone: KOLKATA, axisMode: "zoom" })
+  const answerDay = async () => {
+    await show()
+    await answer({ sessions: SESSIONS, score: SCORE() })
+  }
+  async function pointer(el: Element, type: "pointerover" | "pointerout", pointerType = "mouse"): Promise<void> {
+    const event = new MouseEvent(type, { bubbles: true })
+    Object.defineProperty(event, "pointerType", { value: pointerType })
+    await act(async () => {
+      el.dispatchEvent(event)
+    })
+  }
+  const track = () => q(".ab-day-track") as HTMLElement
+  const isOpen = () => track().hasAttribute("data-open")
+  const isWarm = () => track().hasAttribute("data-warm")
+  const keyButton = () => all("button").find((button) => button.textContent === "Key") ?? null
+
+  describe("the card opens on the track and hands over to the next card at once", () => {
+    it("marks the track open when a pill is entered, and not warm: the first card has its motion", async () => {
+      await answerDay()
+      const [a] = all(".ab-day-bar")
+      expect(isOpen()).toBe(false)
+      await pointer(a, "pointerover")
+      expect(isOpen()).toBe(true)
+      expect(isWarm()).toBe(false)
+    })
+
+    it("marks the track warm when a pill is entered while it is open, so the next card shows with no motion", async () => {
+      await answerDay()
+      const [a, b] = all(".ab-day-bar")
+      await pointer(a, "pointerover")
+      await pointer(a, "pointerout")
+      await pointer(b, "pointerover")
+      expect(isOpen()).toBe(true)
+      expect(isWarm()).toBe(true)
+    })
+
+    it("closes 300 ms after the pointer has left (not 299), and takes the warm mark away with it", async () => {
+      await answerDay()
+      const [a] = all(".ab-day-bar")
+      await pointer(a, "pointerover")
+      await pointer(a, "pointerout")
+      await pass(299)
+      expect(isOpen()).toBe(true)
+      await pass(1)
+      expect(isOpen()).toBe(false)
+      expect(isWarm()).toBe(false)
+      // After a rest, the next first card has its motion again.
+      await pointer(a, "pointerover")
+      expect(isWarm()).toBe(false)
+    })
+
+    it("keeps it open when a pill is entered within the 300 ms, whichever pill, and closes 300 ms after the last leave", async () => {
+      await answerDay()
+      const [a, b] = all(".ab-day-bar")
+      await pointer(a, "pointerover")
+      await pointer(a, "pointerout")
+      await pass(200)
+      await pointer(b, "pointerover")
+      await pass(1000)
+      expect(isOpen()).toBe(true)
+      expect(isWarm()).toBe(true)
+      await pointer(b, "pointerout")
+      await pass(300)
+      expect(isOpen()).toBe(false)
+    })
+
+    it("does not count a finger as a hover: a touch opens nothing and starts no timer", async () => {
+      await answerDay()
+      const [a] = all(".ab-day-bar")
+      await pointer(a, "pointerover", "touch")
+      expect(isOpen()).toBe(false)
+      await pointer(a, "pointerout", "touch")
+      await pass(1000)
+      expect(isOpen()).toBe(false)
+    })
+
+    it("draws nothing again when the pointer moves: the marks are on the element, not in React state", async () => {
+      await answerDay()
+      const [a, b] = all(".ab-day-bar")
+      const before = a.outerHTML
+      await pointer(a, "pointerover")
+      await pointer(a, "pointerout")
+      await pointer(b, "pointerover")
+      expect(a.outerHTML).toBe(before)
+      expect(a.isConnected).toBe(true)
+    })
+
+    it("leaves no timer behind when the screen is taken away before the 300 ms are over", async () => {
+      await answerDay()
+      const [a] = all(".ab-day-bar")
+      await pointer(a, "pointerover")
+      await pointer(a, "pointerout")
+      await unmount()
+      await expect(pass(1000)).resolves.toBeUndefined()
+    })
+  })
+
+  describe("the card in its three voices on the screen", () => {
+    it("writes no line of a card that starts with a dot, and keeps every dot of a line behind a no-break space", async () => {
+      await answerDay()
+      for (const line of all(".ab-day-tip-d")) {
+        const text = line.textContent ?? ""
+        expect(text.trim().startsWith("\u00b7")).toBe(false)
+        expect(text).not.toMatch(/ \u00b7/)
+      }
+      expect(all(".ab-day-tip-d").some((line) => (line.textContent ?? "").includes("\u00a0\u00b7 "))).toBe(true)
+    })
+
+    it("has the title in the learn card and none in the card of a plain pill, and the lines in the order of the model", async () => {
+      await answerDay()
+      const bars = all(".ab-day-bar")
+      const m = model()
+      expect(bars[0].querySelector(".ab-day-tip-t")?.textContent).toBe(m.bars[0].card.title)
+      expect(bars[2].querySelector(".ab-day-tip-t")).toBeNull()
+      expect(bars[2].querySelector(".ab-day-tip-k")?.textContent).toBe("STUDY")
+      expect([...bars[0].querySelectorAll(".ab-day-tip-d")].map((line) => line.textContent)).toEqual(m.bars[0].card.lines)
+      // The pause of the first pill is told in its card.
+      expect(m.bars[0].card.lines.join(" ")).toContain("Paused 5 min")
+    })
+  })
+
+  describe("the pauses as cuts", () => {
+    it("draws one cut for a pause of 2 minutes or more, in the place and with the width the model gives, and none for the short one", async () => {
+      await answerDay()
+      const [first, second] = all(".ab-day-bar")
+      const cuts = [...first.querySelectorAll<HTMLElement>(".ab-day-cut")]
+      const expected = model().bars[0].cuts
+      expect(expected).toHaveLength(1)
+      expect(cuts).toHaveLength(1)
+      expect(cuts[0].style.left).toBe(expected[0].leftPercent + "%")
+      expect(cuts[0].style.getPropertyValue("--ab-day-cut")).toBe(expected[0].widthPercent + "%")
+      expect(second.querySelector(".ab-day-cuts")).toBeNull()
+    })
+
+    it("keeps the cuts out of a screen reader and out of the way of the touch", async () => {
+      await answerDay()
+      const box = all(".ab-day-bar")[0].querySelector(".ab-day-cuts")
+      expect(box?.getAttribute("aria-hidden")).toBe("true")
+      expect(css()).toMatch(/\.ab-day-cuts \{[^}]*pointer-events: none;/)
+    })
+  })
+
+  describe("a pause at the very end of a session is a dim tail, not a cut (the owner's call of 7 Dec)", () => {
+    const TAIL_SESSIONS = [
+      session("07:00", 40, "STUDY", { pauses: [pause("07:30", "07:40")] }),
+      session("09:00", 40, "STUDY", { pauses: [pause("09:10", "09:14"), pause("09:34", "09:40")] }),
+      session("11:00", 40, "STUDY"),
+    ]
+    const tailDay = async () => {
+      await show()
+      await answer({ sessions: TAIL_SESSIONS, score: score({ sessions: 3, shortSessions: 0, longestStretchMinutes: 40 }) })
+    }
+    const tailModel = () => buildDayView({ day: DAY, sessions: TAIL_SESSIONS, score: score({ sessions: 3, shortSessions: 0, longestStretchMinutes: 40 }), deviceZone: KOLKATA, axisMode: "zoom" })
+
+    it("draws the tail with the width the model gives and no cut for it, and a cut where the pause is in the middle", async () => {
+      await tailDay()
+      const [first, second, third] = all(".ab-day-bar")
+      const expected = tailModel().bars
+      expect(expected[0].tail).not.toBeNull()
+      expect(first.querySelectorAll(".ab-day-cut")).toHaveLength(0)
+      const tails = [...first.querySelectorAll<HTMLElement>(".ab-day-tail")]
+      expect(tails).toHaveLength(1)
+      expect(tails[0].style.getPropertyValue("--ab-day-tail")).toBe((expected[0].tail?.widthPercent ?? 0) + "%")
+      expect(second.querySelectorAll(".ab-day-cut")).toHaveLength(1)
+      expect(second.querySelectorAll(".ab-day-tail")).toHaveLength(1)
+      expect(third.querySelector(".ab-day-cuts")).toBeNull()
+    })
+
+    it("keeps the tail in the box of the cuts, so a screen reader and the touch pass it by", async () => {
+      await tailDay()
+      const tail = all(".ab-day-bar")[0].querySelector(".ab-day-tail")
+      expect(tail?.parentElement?.className).toBe("ab-day-cuts")
+      expect(tail?.parentElement?.getAttribute("aria-hidden")).toBe("true")
+    })
+
+    it("gives a pill the name of before with Paused N min after it when the session had pauses, and no extra words when it had none", async () => {
+      await tailDay()
+      const names = all(".ab-day-bar").map((bar) => bar.getAttribute("aria-label"))
+      const bars = tailModel().bars
+      expect(names[0]).toBe("40 minutes, 07:00 to 07:40 \u00b7 STUDY \u00b7 " + bars[0].quality + " \u00b7 Paused 10 min")
+      expect(names[1]).toBe("40 minutes, 09:00 to 09:40 \u00b7 STUDY \u00b7 " + bars[1].quality + " \u00b7 Paused 10 min")
+      expect(names[2]).toBe("40 minutes, 11:00 to 11:40 \u00b7 STUDY \u00b7 " + bars[2].quality)
+    })
+
+    it("still says the length of the pause in the hover card, which stays hidden from a screen reader", async () => {
+      await tailDay()
+      const tip = all(".ab-day-bar")[0].querySelector(".ab-day-tip")
+      expect(tip?.getAttribute("aria-hidden")).toBe("true")
+      expect([...(tip?.querySelectorAll(".ab-day-tip-d") ?? [])].map((line) => line.textContent)).toContain("Paused 10 min")
+    })
+  })
+
+  describe("the bracket of the longest stretch", () => {
+    it("is drawn over the pill that has it, with the number of the sentence, and hidden from a screen reader", async () => {
+      await answerDay()
+      const brackets = all(".ab-day-bracket")
+      expect(brackets).toHaveLength(1)
+      const m = model()
+      expect(m.longest).toHaveLength(1)
+      expect(brackets[0].querySelector("b")?.textContent).toBe("55")
+      expect(q(".ab-day-sentence")?.textContent).toContain("ran 55")
+      expect(brackets[0].style.left).toBe(m.longest[0].leftPercent + "%")
+      expect(brackets[0].style.width).toBe(m.longest[0].widthPercent + "%")
+      expect(brackets[0].getAttribute("aria-hidden")).toBe("true")
+    })
+
+    it("comes in with the pill it belongs to (the same place in the order)", async () => {
+      await answerDay()
+      expect(all(".ab-day-bracket")[0].style.getPropertyValue("--i")).toBe("1")
+      expect(all(".ab-day-bar")[1].style.getPropertyValue("--i")).toBe("1")
+    })
+
+    it("is not drawn for a day with one pill", async () => {
+      await show()
+      await answer({ sessions: [session("09:00", 50, "STUDY")], score: score({ sessions: 1, longestStretchMinutes: 50 }) })
+      expect(all(".ab-day-bracket")).toHaveLength(0)
+    })
+
+    it("is written in the css: hidden while a card is open or the keyboard is on a pill, and out of the way of the touch", () => {
+      const text = css()
+      expect(text).toMatch(/\.ab-day-track\[data-open\] \.ab-day-bracket-in,\s*\.ab-day-track:has\(\.ab-day-bar:focus-visible\) \.ab-day-bracket-in \{\s*opacity: 0;/)
+      expect(text).toMatch(/\.ab-day-bracket \{[^}]*pointer-events: none;/)
+      expect(text).toMatch(/\.ab-day-bracket\[data-fits="false"\] \{\s*visibility: hidden;/)
+    })
+  })
+
+  describe("the Key", () => {
+    const WORDS = ["A notch is an item", "A double edge is a gate", "An open ring is a source with no item", "Hollow is a review or a redo", "Blue is Coursera"]
+
+    it("has a button next to Full day on a day with a learn pill, closed at first, with its words ready under it", async () => {
+      await answerDay()
+      const button = keyButton()
+      expect(button).not.toBeNull()
+      expect(button?.getAttribute("aria-expanded")).toBe("false")
+      expect(button?.getAttribute("aria-controls")).toBe("ab-day-key")
+      expect(q("#ab-day-key")?.hasAttribute("hidden")).toBe(true)
+      expect(all("#ab-day-key > span").map((item) => item.textContent)).toEqual(WORDS)
+      expect(all(".ab-day-axisrow button").map((item) => item.textContent)).toEqual(["Key", "Full day"])
+    })
+
+    it("has neither the button nor the line on a day with only plain pills", async () => {
+      await show()
+      await answer()
+      expect(keyButton()).toBeNull()
+      expect(q("#ab-day-key")).toBeNull()
+      expect(all(".ab-day-axisrow button").map((item) => item.textContent)).not.toContain("Key")
+    })
+
+    it("opens and closes with its button, and says so with aria-expanded", async () => {
+      await answerDay()
+      await click(keyButton())
+      expect(keyButton()?.getAttribute("aria-expanded")).toBe("true")
+      expect(q("#ab-day-key")?.hasAttribute("hidden")).toBe(false)
+      await click(keyButton())
+      expect(keyButton()?.getAttribute("aria-expanded")).toBe("false")
+      expect(q("#ab-day-key")?.hasAttribute("hidden")).toBe(true)
+    })
+
+    it("draws its samples with the attributes of a learn pill, so the same css draws them", async () => {
+      await answerDay()
+      const samples = all(".ab-day-sample")
+      expect(samples.map((sample) => sample.dataset.learn)).toEqual(["own", "own", "own", "own", "coursera"])
+      expect(samples.map((sample) => sample.dataset.mark)).toEqual(["item", "gate", "source", "item", undefined])
+      expect(samples.map((sample) => sample.dataset.again)).toEqual([undefined, undefined, undefined, "true", undefined])
+      expect(samples.every((sample) => sample.querySelectorAll(".ab-day-fill").length === 1)).toBe(true)
+      expect(samples.every((sample) => sample.getAttribute("aria-hidden") === "true")).toBe(true)
+      expect(samples[0].style.getPropertyValue("--ab-day-sub")).toBe("#dfbefd")
+      expect(samples[2].style.getPropertyValue("--ab-day-sub")).toBe("#cfc8bf")
+    })
+
+    it("stays open when another day is chosen", async () => {
+      await answerDay()
+      await click(keyButton())
+      const tuesday = all(".ab-day-chip").find((chip) => chip.getAttribute("aria-label") === "Tuesday") as HTMLElement
+      await click(tuesday)
+      await answer({ index: 1, sessions: SESSIONS, score: score({ day: "2026-10-20", sessions: 4, longestStretchMinutes: 55 }) })
+      expect(keyButton()?.getAttribute("aria-expanded")).toBe("true")
+      expect(q("#ab-day-key")?.hasAttribute("hidden")).toBe(false)
+    })
+
+    it("is reached by Tab like the other buttons (the screen takes Tab round inside itself)", async () => {
+      await answerDay()
+      const button = keyButton() as HTMLElement
+      button.focus()
+      expect(document.activeElement).toBe(button)
+      const buttons = all("button:not(:disabled)")
+      expect(buttons).toContain(button)
+    })
+
+    it("is written in the css: not drawn at all when closed, and a fade of 200 ms when it opens", () => {
+      const text = css()
+      expect(text).toMatch(/\.ab-day-key\[hidden\] \{\s*display: none;/)
+      expect(text).toMatch(/\.ab-day-key \{[^}]*animation: ab-day-keyin 200ms cubic-bezier\(0\.23, 1, 0\.32, 1\);/)
+      expect(text).toMatch(/@keyframes ab-day-keyin \{\s*from \{\s*opacity: 0;/)
+    })
+
+    it("draws every sample with the same rules as a pill: each rule of the marks has the sample next to the pill in its selector", () => {
+      const text = css()
+      for (const pair of [
+        ['.ab-day-bar[data-learn]::after', '.ab-day-sample[data-learn]::after'],
+        ['.ab-day-bar[data-mark="gate"]::after', '.ab-day-sample[data-mark="gate"]::after'],
+        ['.ab-day-bar[data-mark="source"]::after', '.ab-day-sample[data-mark="source"]::after'],
+        ['.ab-day-bar[data-again="true"]:not([data-mark="source"])::after', '.ab-day-sample[data-again="true"]:not([data-mark="source"])::after'],
+        ['.ab-day-bar[data-again="true"][data-mark="gate"]::after', '.ab-day-sample[data-again="true"][data-mark="gate"]::after'],
+        ['.ab-day-bar[data-learn="coursera"] .ab-day-fill', '.ab-day-sample[data-learn="coursera"] .ab-day-fill'],
+        ['.ab-day-bar[data-learn="mix"] .ab-day-fill', '.ab-day-sample[data-learn="mix"] .ab-day-fill'],
+      ]) {
+        expect(text).toContain(pair[0] + ",\n" + pair[1] + " {")
+      }
+    })
+  })
+
+  describe("measured on the screen", () => {
+    const TRACK = 358
+    const TIP = 300
+    const VIEWPORT = 390
+    const LEFT = 16
+    let spies: { mockRestore: () => void }[] = []
+    let tipWidth = TIP
+
+    beforeEach(() => {
+      tipWidth = TIP
+      spies = [
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+          const isTrack = this.classList.contains("ab-day-track")
+          const width = isTrack ? TRACK : 0
+          const left = isTrack ? LEFT : 0
+          return { left, right: left + width, width, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) } as DOMRect
+        }),
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+          if (this.classList.contains("ab-day-tip")) return tipWidth
+          if (this.classList.contains("ab-day-bar")) return Math.max(14, (TRACK * parseFloat(this.style.width)) / 100)
+          return 0
+        }),
+        vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+          return this.classList.contains("ab-day-bar") ? (TRACK * parseFloat(this.style.left)) / 100 : 0
+        }),
+      ]
+      Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: VIEWPORT })
+    })
+    afterEach(() => {
+      spies.forEach((spy) => spy.mockRestore())
+      delete (document.documentElement as { clientWidth?: number }).clientWidth
+      delete (document as { fonts?: unknown }).fonts
+    })
+
+    const own = (bar: HTMLElement) => (TRACK * parseFloat(bar.style.width)) / 100
+    const edgeOf = (bar: HTMLElement) => {
+      const left = LEFT + (TRACK * parseFloat(bar.style.left)) / 100
+      const barWidth = Math.max(14, own(bar))
+      const side = bar.dataset.tip
+      return side === "start" ? left : side === "end" ? left + barWidth - tipWidth : left + barWidth / 2 - tipWidth / 2
+    }
+    const nudgeOf = (bar: HTMLElement) => parseFloat(bar.querySelector<HTMLElement>(".ab-day-tip")?.style.getPropertyValue("--ab-day-nx") ?? "NaN")
+
+    it("keeps every card at least 8 px inside the screen, and moves the ones that were not", async () => {
+      await answerDay()
+      const bars = all(".ab-day-bar")
+      const nudges = bars.map(nudgeOf)
+      expect(nudges.every((n) => Number.isFinite(n))).toBe(true)
+      expect(nudges.some((n) => n !== 0)).toBe(true)
+      bars.forEach((bar, i) => {
+        const left = edgeOf(bar) + nudges[i]
+        expect(left).toBeGreaterThanOrEqual(8 - 0.001)
+        expect(left + tipWidth).toBeLessThanOrEqual(VIEWPORT - 8 + 0.001)
+      })
+    })
+
+    it("works the cards out again when the fonts arrive (the words change their size)", async () => {
+      let arrive: () => void = () => {}
+      ;(document as unknown as { fonts: { ready: Promise<void> } }).fonts = { ready: new Promise<void>((resolve) => (arrive = resolve)) }
+      tipWidth = 100
+      await answerDay()
+      const bars = all(".ab-day-bar")
+      const before = bars.map(nudgeOf)
+      tipWidth = 330
+      await act(async () => {
+        arrive()
+        await Promise.resolve()
+      })
+      const after = bars.map(nudgeOf)
+      expect(after).not.toEqual(before)
+      bars.forEach((bar, i) => {
+        const left = edgeOf(bar) + after[i]
+        expect(left).toBeGreaterThanOrEqual(8 - 0.001)
+        expect(left + tipWidth).toBeLessThanOrEqual(VIEWPORT - 8 + 0.001)
+      })
+    })
+
+    it("marks a pill narrower than its 14 px minimum as a sliver and moves it so it is centred on its time", async () => {
+      await answerDay()
+      const bars = all(".ab-day-bar")
+      const flags = bars.map((bar) => bar.dataset.narrow)
+      expect(own(bars[3])).toBeLessThan(14)
+      expect(flags).toEqual(["false", "false", "false", "true"])
+      const shift = parseFloat(bars[3].style.getPropertyValue("--ab-day-shift"))
+      expect(shift).toBeCloseTo(-(14 - own(bars[3])) / 2, 5)
+      expect(shift).toBeLessThan(0)
+      expect(bars.slice(0, 3).map((bar) => bar.style.getPropertyValue("--ab-day-shift"))).toEqual(["0px", "0px", "0px"])
+    })
+
+    it("shows the cuts only on a pill 24 px wide or more", async () => {
+      await answerDay()
+      const bars = all(".ab-day-bar")
+      // On the zoomed axis (06 to 15) the four pills are about 26.5, 36.5, 19.9 and 4 px wide.
+      expect(bars.map((bar) => own(bar) >= 24)).toEqual([true, true, false, false])
+      expect(bars.map((bar) => bar.dataset.cuts)).toEqual(["on", "on", "off", "off"])
+    })
+
+    it("hides the bracket over a pill that is too narrow for it, and takes it back with the wider axis", async () => {
+      await answerDay()
+      expect(all(".ab-day-bracket").map((bracket) => bracket.dataset.fits)).toEqual(["true"])
+      const bracketPill = all(".ab-day-bar")[1]
+      expect(own(bracketPill)).toBeGreaterThanOrEqual(24)
+      // The full axis makes every pill narrower; 55 minutes of 18 hours on 358 px is about 18 px.
+      await click(q(".ab-day-full"))
+      expect(own(all(".ab-day-bar")[1])).toBeLessThan(24)
+      expect(all(".ab-day-bracket").map((bracket) => bracket.dataset.fits)).toEqual(["false"])
+      await click(q(".ab-day-full"))
+      expect(all(".ab-day-bracket").map((bracket) => bracket.dataset.fits)).toEqual(["true"])
+    })
+
+    it("works the pills out again for the axis that is shown: on the full axis (06 to 24) the pills are 13.3, 18.2, 9.9 and 2 px wide", async () => {
+      await answerDay()
+      expect(all(".ab-day-bar").map((bar) => bar.dataset.narrow)).toEqual(["false", "false", "false", "true"])
+      await click(q(".ab-day-full"))
+      const bars = all(".ab-day-bar")
+      expect(bars.map((bar) => own(bar) < 14)).toEqual([true, false, true, true])
+      expect(bars.map((bar) => bar.dataset.narrow)).toEqual(["true", "false", "true", "true"])
+      expect(bars.map((bar) => bar.dataset.cuts)).toEqual(["off", "off", "off", "off"])
+      // Every sliver is centred on its own time.
+      bars.forEach((bar) => {
+        const expected = own(bar) < 14 ? -(14 - own(bar)) / 2 : 0
+        expect(parseFloat(bar.style.getPropertyValue("--ab-day-shift"))).toBeCloseTo(expected, 5)
+      })
+      await click(q(".ab-day-full"))
+      expect(all(".ab-day-bar").map((bar) => bar.dataset.narrow)).toEqual(["false", "false", "false", "true"])
+    })
+  })
+
+  describe("a screen that is not laid out", () => {
+    it("keeps everything as drawn: no sliver, no hidden cut, no hidden bracket, no move of a card", async () => {
+      await answerDay()
+      const bars = all(".ab-day-bar")
+      expect(bars.map((bar) => bar.dataset.narrow)).toEqual([undefined, undefined, undefined, undefined])
+      expect(bars.map((bar) => bar.dataset.cuts)).toEqual([undefined, undefined, undefined, undefined])
+      expect(bars.map((bar) => bar.querySelector<HTMLElement>(".ab-day-tip")?.style.getPropertyValue("--ab-day-nx"))).toEqual(["0px", "0px", "0px", "0px"])
+      expect(all(".ab-day-bracket").map((bracket) => bracket.dataset.fits)).toEqual(["true"])
+    })
+  })
+
+  describe("written in the css", () => {
+    const block = (start: string) => {
+      const at = css().indexOf(start + " {")
+      expect(at).toBeGreaterThan(-1)
+      return css().slice(at, css().indexOf("}", at) + 1)
+    }
+
+    it("has the card fade and rise over 150 ms with the strong ease-out, and no motion at all for a warm card", () => {
+      const tip = block(".ab-day-tip")
+      expect(tip).toContain("--ab-day-ease: cubic-bezier(0.23, 1, 0.32, 1);")
+      expect(tip).toContain("transform: translateY(4px);")
+      expect(tip).toMatch(/opacity 150ms var\(--ab-day-ease\),\s*transform 150ms var\(--ab-day-ease\)/)
+      expect(block(".ab-day-track[data-warm] .ab-day-tip")).toContain("transition: none;")
+    })
+
+    it("shows the card on hover and on keyboard focus only, with no motion left on it", () => {
+      const text = css()
+      expect(text).toMatch(/\.ab-day-bar:focus-visible \.ab-day-tip \{[^}]*opacity: 1;[^}]*visibility: visible;[^}]*transform: none;/)
+      expect(text).toMatch(/@media \(hover: hover\) \{[^@]*\.ab-day-bar:hover \.ab-day-tip \{[^}]*opacity: 1;[^}]*transform: none;/)
+    })
+
+    it("has the card with opacity only for reduced motion, and nothing moving at lite level 2", () => {
+      const text = css()
+      expect(text).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.ab-day-tip \{\s*transform: none;\s*transition:\s*opacity 150ms linear,/)
+      expect(block('.ab-day[data-lite-level="2"] .ab-day-tip')).toMatch(/transform: none;\s*transition: none;/)
+    })
+
+    it("keeps the 14 px minimum of a pill that the model and the screen call a sliver", () => {
+      expect(block(".ab-day-bar")).toContain("min-width: 14px;")
+    })
+
+    it("lifts a sliver above its neighbours, below a hovered or focused pill, and does not widen its touch area sideways", () => {
+      const text = css()
+      const sliver = block('.ab-day-bar[data-narrow="true"]')
+      expect(sliver).toContain("z-index: 2;")
+      expect(sliver).toContain("margin-left: var(--ab-day-shift, 0px);")
+      expect(sliver).toContain("box-shadow: 0 0 0 2px #000;")
+      expect(block('.ab-day-bar[data-narrow="true"]::before')).toContain("inset: -15px 0;")
+      // Same weight as the hover and focus rules, so the one that comes later wins: the sliver must come first.
+      expect(text.indexOf('.ab-day-bar[data-narrow="true"] {')).toBeLessThan(text.indexOf(".ab-day-bar:focus-visible {\n  z-index: 6;"))
+      expect(text.indexOf('.ab-day-bar[data-narrow="true"] {')).toBeLessThan(text.indexOf(".ab-day-bar:hover {\n    z-index: 6;"))
+      // A sliver comes after the rule that takes the shadow off a learn pill, or its edge would be lost.
+      expect(text.indexOf('.ab-day-bar[data-narrow="true"] {')).toBeGreaterThan(text.indexOf(".ab-day-bar[data-learn],\n.ab-day-sample[data-learn] {"))
+    })
+
+    it("has the cuts between 2 px and 4 px wide, clipped to the round ends of the pill, and none on a pill that is too narrow", () => {
+      expect(block(".ab-day-cut")).toContain("width: clamp(2px, var(--ab-day-cut, 0%), 4px);")
+      expect(block(".ab-day-cuts")).toMatch(/overflow: hidden;/)
+      expect(block('.ab-day-bar[data-cuts="off"] .ab-day-cuts')).toContain("display: none;")
+    })
+
+    it("has the tail dimmed, as long as its pause but never under 3 px, ending at the end of the pill, with no hard edge of its own", () => {
+      const tail = block(".ab-day-tail")
+      expect(tail).toContain("right: 0;")
+      expect(tail).toContain("width: max(3px, var(--ab-day-tail, 0%));")
+      expect(tail).toMatch(/background: rgba\(0, 0, 0, 0\.\d+\);/)
+      expect(tail).not.toMatch(/border|box-shadow|background: #000;/)
+    })
   })
 })
 // AB:OVERVIEW.TESTS:END

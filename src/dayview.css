@@ -249,7 +249,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 
 .ab-day-track {
   position: relative;
-  height: 88px;
+  height: 60px;
   margin-top: 44px;
 }
 
@@ -385,32 +385,316 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   animation-delay: calc(var(--i, 0) * 70ms);
 }
 
-.ab-day-blab {
+/* A LEARN pill (DECISIONS_LEARN.md 19b, 19q, 19ac; OverviewDayView.tsx sets data-learn, data-mark, data-again, data-sliver and the two variables --ab-day-sub, the subject colour, and --ab-day-co, the Coursera share in whole percent). The pill is a button with layers: the fill (.ab-day-fill), the mark and the quality line. Own work: filled with the subject colour. Coursera: blue for the Coursera share, a soft fade, then the subject colour, and an outline in the subject colour, so every pill that has Coursera has the same edge. THE GLOW (7 Dec, the owner): a learn pill has only the soft light of the owner's picture (ASHBORN: subject colours, final families): 14 px wide, 1 px of spread, 45 percent of the subject colour, the same for own work, Coursera and mix (the picture has no Coursera). Taken out for good: the blue light round the Coursera part, the light that travelled along it, and the light round a plain timer pill (in the picture a plain pill has none). A plain timer pill has none of the learn layers and keeps only the fill that OverviewDayView.tsx gives it. */
+.ab-day-bar[data-learn],
+.ab-day-sample[data-learn] {
+  --ab-day-blue: #2563eb;
+  /* The two values OverviewDayView.tsx sets on each learn pill (inline, so these never win): the light grey of a session with no subject (DAY_LEARN_NEUTRAL in dayLearn.ts) and no share of Coursera. CONNECTIONS.md C98. */
+  --ab-day-sub: #cfc8bf;
+  --ab-day-co: 0;
+  --ab-day-shift: 0px;
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ab-day-fill {
   position: absolute;
-  top: 54px;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  background: var(--ab-day-sub);
+  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--ab-day-sub) 45%, transparent);
+}
+
+.ab-day-bar[data-learn="coursera"] .ab-day-fill,
+.ab-day-sample[data-learn="coursera"] .ab-day-fill {
+  background: var(--ab-day-blue);
+  box-shadow:
+    inset 0 0 0 1.5px var(--ab-day-sub),
+    0 0 14px 1px color-mix(in srgb, var(--ab-day-sub) 45%, transparent);
+}
+
+.ab-day-bar[data-learn="mix"] .ab-day-fill,
+.ab-day-sample[data-learn="mix"] .ab-day-fill {
+  background: linear-gradient(90deg, var(--ab-day-blue) 0, var(--ab-day-blue) calc(var(--ab-day-co) * 1% - 7%), var(--ab-day-sub) calc(var(--ab-day-co) * 1% + 7%));
+  box-shadow:
+    inset 0 0 0 1.5px var(--ab-day-sub),
+    0 0 14px 1px color-mix(in srgb, var(--ab-day-sub) 45%, transparent);
+}
+
+/* The mark says what kind of work it was, so colour never carries it alone (19b): an item has a notch, a gate a double edge, a session with a source and no item an open ring; a review or a redo has the notch hollow. A pill of a few minutes shows colour only. */
+.ab-day-bar[data-learn]::after,
+.ab-day-sample[data-learn]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: #000;
+  pointer-events: none;
+}
+
+.ab-day-bar[data-mark="gate"]::after,
+.ab-day-sample[data-mark="gate"]::after {
+  box-shadow: 4px 0 0 #000;
+}
+
+.ab-day-bar[data-mark="source"]::after,
+.ab-day-sample[data-mark="source"]::after {
+  top: 50%;
+  bottom: auto;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid #000;
+  box-sizing: border-box;
+}
+
+.ab-day-bar[data-again="true"]:not([data-mark="source"])::after,
+.ab-day-sample[data-again="true"]:not([data-mark="source"])::after {
+  width: 4px;
+  background: transparent;
+  border: 1px solid #000;
+  box-sizing: border-box;
+}
+
+.ab-day-bar[data-again="true"][data-mark="gate"]::after,
+.ab-day-sample[data-again="true"][data-mark="gate"]::after {
+  box-shadow: 6px 0 0 -1px #000;
+}
+
+.ab-day-bar[data-sliver="true"]::after {
+  display: none;
+}
+
+/* The Key (19ad) draws its small samples with the same rules as a learn pill (the selectors above), so a sample can never drift from the real pill. A sample with no mark (the blue one) has no notch. */
+.ab-day-sample {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 14px;
+  flex: none;
+  border-radius: 999px;
+}
+
+.ab-day-sample:not([data-mark])::after {
+  display: none;
+}
+
+/* A SLIVER (19ad): a pill whose own width is below its 14 px minimum is drawn wider than its time, so on a phone its neighbours covered it (the 6 minute pill at 390 wide). OverviewDayView.tsx sets data-narrow on it. It is centred on the middle of its time (--ab-day-shift, so its extra width does not all fall on the pill after it), lifted above its neighbours and has a thin black edge that tells it apart from them where they still touch; the neighbour loses a few pixels at most, a sliver is never lost. It stays below a hovered or focused pill (the rules further down). */
+.ab-day-bar[data-narrow="true"] {
+  z-index: 2;
+  margin-left: var(--ab-day-shift, 0px);
+  box-shadow: 0 0 0 2px #000;
+}
+
+/* A sliver is already wider than its time, so its tap area is not widened to the sides (it would take the touch from the pill next to it); it keeps the extra height. */
+.ab-day-bar[data-narrow="true"]::before {
+  inset: -15px 0;
+}
+
+/* The pauses of the timer (19ad): thin dark cuts inside the pill, where the timer stopped. The box clips them to the round ends of the pill. A cut is as long as the pause, but never thinner than 2 px or thicker than 4 px (a pause of 4 minutes in a 45 minute pill would be a 9 px hole, more like two pills than a cut; the length of every pause is in its card). Too narrow a pill shows none (OverviewDayView.tsx sets data-cuts). */
+.ab-day-cuts {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ab-day-cut {
+  --ab-day-cut: 0%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(2px, var(--ab-day-cut, 0%), 4px);
+  background: #000;
+}
+
+/* A pause that runs to the very end of the session (the stop alert, or ended while paused) is not a cut: nothing follows it, and a cut with a stub after it would read like more work after the stop. It is the tail of the pill, dimmed with no hard edge, as long as the pause (never under 3 px) and ending where the pill ends. It sits in the same box as the cuts, so it is clipped to the round end of the pill and goes off with them on a pill that is too narrow. */
+.ab-day-tail {
+  --ab-day-tail: 0%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: max(3px, var(--ab-day-tail, 0%));
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.ab-day-bar[data-cuts="off"] .ab-day-cuts {
+  display: none;
+}
+
+/* The thin line under a learn pill: how the session went, in the quality colour of the day. */
+.ab-day-q {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 19px;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* THE CARD (19ad): the details of a pill show when the pointer is over it or the keyboard is on it, with no click (the click still opens the line under the hours, which is the way on a phone). It has three voices like the rest of the screen: the code and the subject in small caps (.ab-day-tip-k), the title of the item in italic serif (.ab-day-tip-t), the details dim, each on its own line (.ab-day-tip-d), so no line ever starts with a dot. It fades in and rises 4 px over 150 ms with a strong ease-out; once one card is open the next one shows at once with no motion (the track has data-warm, set by OverviewDayView.tsx). --ab-day-nx keeps it 8 px inside the screen (set by fitPills). */
+.ab-day-tip {
+  --ab-day-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ab-day-nx: 0px;
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  translate: calc(-50% + var(--ab-day-nx, 0px)) 0;
+  width: max-content;
+  max-width: min(252px, 78vw);
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #2c2a27;
+  background: #14120f;
+  color: var(--ab-day-ink);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--ab-day-ease),
+    transform 150ms var(--ab-day-ease),
+    visibility 0s linear 150ms;
+  z-index: 7;
+}
+
+.ab-day-tip-k {
+  display: block;
+  font: 500 10px / 1.4 "Space Grotesk Variable", system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ab-day-ink);
+}
+
+.ab-day-tip-t {
+  display: block;
+  margin: 3px 0 4px;
+  font: italic 400 17px / 1.2 "Instrument Serif", Georgia, serif;
+  color: var(--ab-day-ink);
+}
+
+.ab-day-tip-d {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ab-day-dim);
+}
+
+.ab-day-tip-k + .ab-day-tip-d {
+  margin-top: 3px;
+}
+
+.ab-day-bar[data-tip="start"] .ab-day-tip {
+  left: 0;
+  translate: var(--ab-day-nx, 0px) 0;
+}
+
+.ab-day-bar[data-tip="end"] .ab-day-tip {
+  left: auto;
+  right: 0;
+  translate: var(--ab-day-nx, 0px) 0;
+}
+
+.ab-day-bar:focus-visible {
+  z-index: 6;
+}
+
+.ab-day-bar:focus-visible .ab-day-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+@media (hover: hover) {
+  .ab-day-bar:hover {
+    z-index: 6;
+  }
+  .ab-day-bar:hover .ab-day-tip {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+
+.ab-day-track[data-warm] .ab-day-tip {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-day-tip {
+    transform: none;
+    transition:
+      opacity 150ms linear,
+      visibility 0s linear 150ms;
+  }
+}
+
+.ab-day[data-lite-level="2"] .ab-day-tip {
+  transform: none;
+  transition: none;
+}
+
+/* THE BRACKET (19ad): a hairline over the pill that has the longest stretch of the sentence, with its number in small caps. It is a sibling of the pill (a pill grows from its left end, which would stretch the number), so it comes in like a break does, after the pill. The inner box carries the fade that hides it while a card is open (the track has data-open, which it keeps 300 ms after the pointer has left) or the keyboard is on a pill, so it never runs into a card or flickers between two pills. OverviewDayView.tsx sets data-fits to false over a pill too narrow for it. */
+.ab-day-bracket {
+  position: absolute;
+  top: 18px;
+  height: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ab-day-bracket[data-fits="false"] {
+  visibility: hidden;
+}
+
+.ab-day-bracket-in {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ab-day-dim);
+  border-bottom: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.ab-day-bracket-in b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
   transform: translateX(-50%);
   white-space: nowrap;
 }
 
-/* The next rows, for a label that would touch the one before it (OverviewDayView.tsx sets data-lane on the label and data-lanes on the track, which is made taller for three or four rows). */
-.ab-day-blab[data-lane="1"] {
-  top: 68px;
+.ab-day-track[data-open] .ab-day-bracket-in,
+.ab-day-track:has(.ab-day-bar:focus-visible) .ab-day-bracket-in {
+  opacity: 0;
 }
 
-.ab-day-blab[data-lane="2"] {
-  top: 82px;
+.ab-day-sheet[data-reveal="true"] .ab-day-bracket {
+  opacity: 1;
+  animation: ab-day-gapin 0.5s ease-out both;
+  animation-delay: calc(800ms + var(--i, 0) * 220ms);
 }
 
-.ab-day-blab[data-lane="3"] {
-  top: 96px;
-}
-
-.ab-day-track[data-lanes="3"] {
-  height: 102px;
-}
-
-.ab-day-track[data-lanes="4"] {
-  height: 116px;
+.ab-day-sheet[data-reveal="true"] .ab-day-track[data-again="true"] .ab-day-bracket {
+  animation-duration: 0.3s;
+  animation-delay: calc(200ms + var(--i, 0) * 70ms);
 }
 
 .ab-day-ticks {
@@ -444,10 +728,12 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 .ab-day-axisrow {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 10px;
 }
 
-.ab-day-full {
+.ab-day-full,
+.ab-day-keybtn {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
@@ -466,19 +752,22 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
     background-color 0.35s;
 }
 
-.ab-day-full[aria-pressed="true"] {
+.ab-day-full[aria-pressed="true"],
+.ab-day-keybtn[aria-expanded="true"] {
   color: var(--ab-day-accent);
   border-color: color-mix(in srgb, var(--ab-day-accent) 55%, transparent);
   background: color-mix(in srgb, var(--ab-day-accent) 12%, transparent);
 }
 
-.ab-day-full:focus-visible {
+.ab-day-full:focus-visible,
+.ab-day-keybtn:focus-visible {
   outline: 2px solid var(--ab-day-accent);
   outline-offset: 3px;
 }
 
 @media (hover: hover) {
-  .ab-day-full:not([aria-pressed="true"]):hover {
+  .ab-day-full:not([aria-pressed="true"]):hover,
+  .ab-day-keybtn:not([aria-expanded="true"]):hover {
     color: var(--ab-day-ink);
   }
 }
@@ -583,6 +872,34 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   animation: none !important;
 }
 
+/* THE KEY (19ad): one line of samples and words, opened by the Key button next to "Full day" (OverviewDayView.tsx). Closed it is not drawn at all (no room, nothing for a screen reader), and it fades in over 200 ms when it opens. */
+.ab-day-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 16px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #c9c2ba;
+  animation: ab-day-keyin 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ab-day-key[hidden] {
+  display: none;
+}
+
+.ab-day-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@keyframes ab-day-keyin {
+  from {
+    opacity: 0;
+  }
+}
+
 .ab-day-legend {
   display: flex;
   flex-wrap: wrap;
@@ -611,6 +928,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   .ab-day-week,
   .ab-day-chip,
   .ab-day-full,
+  .ab-day-keybtn,
   .ab-day-body {
     transition: none !important;
   }
@@ -627,13 +945,20 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 
 /* Nothing of the breaks moves at lite level 2 or with reduced motion (the pills, tag bar and figures have their own lists above). */
 .ab-day[data-lite-level="2"] .ab-day-gap,
-.ab-day[data-lite-level="2"] .ab-day-gaplab {
+.ab-day[data-lite-level="2"] .ab-day-gaplab,
+.ab-day[data-lite-level="2"] .ab-day-bracket,
+.ab-day[data-lite-level="2"] .ab-day-key {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ab-day-gap,
-  .ab-day-gaplab {
+  .ab-day-gaplab,
+  .ab-day-bracket,
+  .ab-day-key {
     animation: none !important;
+  }
+  .ab-day-bracket-in {
+    transition: none;
   }
 }
