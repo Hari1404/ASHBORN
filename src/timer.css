@@ -1441,7 +1441,8 @@
   line-height: 1;
 }
 
-.ab-learn-row {
+.ab-learn-row,
+.ab-learn-grouphead {
   display: flex;
   align-items: center;
   gap: 13px;
@@ -1466,7 +1467,9 @@
 }
 
 .ab-learn-row:hover,
-.ab-learn-row:focus-visible {
+.ab-learn-row:focus-visible,
+.ab-learn-grouphead:hover,
+.ab-learn-grouphead:focus-visible {
   background: #ffffff14;
   color: #fff;
   outline: 0;
@@ -1483,11 +1486,29 @@
   font-weight: 600;
 }
 
-.ab-learn-row-note {
+.ab-learn-row-note,
+.ab-learn-count {
   font-style: normal;
   font-weight: 500;
   font-size: 13px;
   color: #ffffff73;
+}
+
+/* The group rows of the review list (LearnPicker.tsx): a tier, a subject or a region, with the number of finished items in it and an arrow. The back row at the top of a level is the same row with the arrow turned to the left, a little smaller and quieter. */
+.ab-learn-chev {
+  flex: none;
+  color: #ffffff73;
+}
+
+.ab-learn-back {
+  min-height: 44px;
+  margin-bottom: 4px;
+  color: #ffffff99;
+  font-size: 14px;
+}
+
+.ab-learn-back .ab-learn-chev {
+  transform: rotate(180deg);
 }
 
 @keyframes ab-learn-fade {
@@ -1513,7 +1534,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ab-learn-dim,
   .ab-learn-sheet,
-  .ab-learn-row {
+  .ab-learn-row,
+  .ab-learn-grouphead {
     animation: none;
   }
 }

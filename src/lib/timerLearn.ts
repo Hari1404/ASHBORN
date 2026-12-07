@@ -1,7 +1,8 @@
-import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
+import { SUBJECT_COLOURS, type SubjectId } from "@/data/learn/subjectColours"
 import { findSource, sourceCapOf } from "@/lib/learnSources"
 import { PART_SEPARATOR, parseWhat, type LearnKind, type LearnLabel } from "@/lib/learnLabel"
 import { LEARN_INDEX, itemStatus, type LearnFacts, type LearnIndex } from "@/lib/learnRules"
+import { OPEN_TIER } from "@/lib/learnView"
 
 // AB:TIMER.LEARN:START
 // The learn pick of the Pro Timer (Packet C1), as pure functions: no screen, no database call. The screen asks learnChoices which items the person can time now, and the two sides of a choice (the source of the item and "own").
@@ -17,6 +18,12 @@ export type LearnChoice = {
   title: string
   colour: string // the colour of the subject
   preset: string // the source path the item itself teaches from: its Coursera lesson, or "own"
+  tier: number // 1 for all the content there is today (OPEN_TIER); the review list groups by it
+  subjectId: SubjectId // where the item sits in the content: the review list groups the finished items by tier, subject and region
+  subjectName: string // Python, NumPy, ...
+  regionKey: string // python/A (the key is unique over all subjects)
+  regionId: string // A (numpy: NP-A)
+  regionName: string // Values and variables
 }
 
 export const COURSERA_BLUE = "#2563eb"
@@ -27,6 +34,7 @@ export const OWN_PATH = "own"
 export function learnChoices(facts: LearnFacts, index: LearnIndex = LEARN_INDEX): LearnChoice[] {
   const started: LearnChoice[] = []
   const done: LearnChoice[] = []
+  const subjectNames = new Map(index.subjects.map((x) => [x.id, x.name] as const))
   for (const [id, at] of index.items) {
     const status = itemStatus(index, id, facts)
     if (status !== "started" && status !== "done") continue
@@ -39,10 +47,72 @@ export function learnChoices(facts: LearnFacts, index: LearnIndex = LEARN_INDEX)
       title: at.item.t,
       colour: SUBJECT_COLOURS[at.subject],
       preset: at.item.via?.path ?? OWN_PATH,
+      // All the content is Tier 1 until Tier 2 has data (L-59). Then the tier has to come from the content, not from this constant (CONNECTIONS.md C87).
+      tier: OPEN_TIER,
+      subjectId: at.subject,
+      subjectName: subjectNames.get(at.subject) ?? at.subject,
+      regionKey: at.regionKey,
+      regionId: index.regions.get(at.regionKey)?.region.id ?? at.regionKey,
+      regionName: index.regions.get(at.regionKey)?.region.n ?? "",
     }
     ;(kind === "first" ? started : done).push(choice)
   }
   return [...started, ...done]
+}
+
+// ---- The review list: the finished items as tier, subject, region, item ----
+// The picker shows the finished items one level at a time (a tier, then its subjects, then the regions of a subject, then the items of a region). A level is made only from finished items, so a tier, a subject or a region
+// that has nothing finished in it (not started) is never listed. The started items stay a flat list above, they are not part of these groups. All of this is worked out from the choices: no database call, nothing new is stored.
+// The keys are the places on the way: the tier number as text, the subject id, the region key ("1", "python", "python/A"). A path is the keys from the top, and it may be shorter than three.
+export type ReviewRegion = { key: string; id: string; name: string; choices: LearnChoice[] }
+export type ReviewSubject = { key: string; name: string; colour: string; count: number; regions: ReviewRegion[] }
+export type ReviewTier = { key: string; name: string; count: number; subjects: ReviewSubject[] }
+
+export function reviewGroups(choices: readonly LearnChoice[]): ReviewTier[] {
+  const tiers: ReviewTier[] = []
+  for (const choice of choices) {
+    if (choice.kind !== "review") continue
+    const tierKey = String(choice.tier)
+    let tier = tiers.find((t) => t.key === tierKey)
+    if (tier === undefined) {
+      tier = { key: tierKey, name: "Tier " + choice.tier, count: 0, subjects: [] }
+      tiers.push(tier)
+    }
+    let subject = tier.subjects.find((x) => x.key === choice.subjectId)
+    if (subject === undefined) {
+      subject = { key: choice.subjectId, name: choice.subjectName, colour: choice.colour, count: 0, regions: [] }
+      tier.subjects.push(subject)
+    }
+    let region = subject.regions.find((r) => r.key === choice.regionKey)
+    if (region === undefined) {
+      region = { key: choice.regionKey, id: choice.regionId, name: choice.regionName, choices: [] }
+      subject.regions.push(region)
+    }
+    region.choices.push(choice)
+    subject.count += 1
+    tier.count += 1
+  }
+  return tiers.sort((a, b) => Number(a.key) - Number(b.key))
+}
+
+// Where a path points, checked against the groups as they are NOW: the longest start of the path that still exists. A group can vanish while the list is open (an item undone on another device),
+// and then the list falls back to the level above instead of showing a place that is gone. An empty path (or one that matches nothing) is the first screen.
+export type ReviewView = { path: string[]; tier: ReviewTier | null; subject: ReviewSubject | null; region: ReviewRegion | null }
+
+export function reviewView(groups: readonly ReviewTier[], path: readonly string[]): ReviewView {
+  const tier = groups.find((t) => t.key === path[0]) ?? null
+  const subject = tier === null ? null : (tier.subjects.find((x) => x.key === path[1]) ?? null)
+  const region = subject === null ? null : (subject.regions.find((r) => r.key === path[2]) ?? null)
+  const keys: string[] = []
+  if (tier !== null) keys.push(tier.key)
+  if (subject !== null) keys.push(subject.key)
+  if (region !== null) keys.push(region.key)
+  return { path: keys, tier, subject, region }
+}
+
+// The place of a choice in the groups (the path the list opens at when this item is the one picked).
+export function reviewPlace(choice: LearnChoice): string[] {
+  return [String(choice.tier), choice.subjectId, choice.regionKey]
 }
 
 // The two sides of a choice, in the order of the switch: the source of the item, then own practice. An item with no source of its own has only "own".

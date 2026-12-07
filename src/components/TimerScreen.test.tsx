@@ -1717,13 +1717,17 @@ describe("TimerScreen: the learn pick (Packet C1)", () => {
     expect((q(".ab-learn-pill") as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it("a done item is listed under the review heading with the note review", () => {
+  it("a done item is listed under the review heading, reached through its tier, subject and region, with the note review", () => {
     learnState.facts = { items: { [without.item.id]: { startedDay: "2026-10-01", doneDay: "2026-10-02" } }, regions: {} }
     show({ status: "idle" })
     act(() => learnButton().click())
     act(() => q(".ab-learn-pill").click())
-    expect(q(".ab-learn-row-note").textContent).toBe("review")
     expect(Array.from(document.querySelectorAll(".ab-learn-sheet-title")).map((t) => t.textContent)).toEqual(["Working on", "Finished, for a review"])
+    // The first screen has the one tier that is started, and no item yet: the item is three taps away (tier, subject, region).
+    expect(has(".ab-learn-row")).toBe(false)
+    for (let level = 0; level < 3; level += 1) act(() => (document.querySelector(".ab-learn-grouphead:not(.ab-learn-back)") as HTMLElement).click())
+    expect(q(".ab-learn-row-note").textContent).toBe("review")
+    expect(q(".ab-learn-row").textContent).toContain(without.item.id)
   })
 
   it("while a session runs the dial line shows the learn label and no picker is shown", () => {
