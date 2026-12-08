@@ -345,6 +345,17 @@ describe("broken copies of the content: every check can fail", () => {
     expectProblem(learnDataProblems(input({ subjects })), "the same link twice in one item")
   })
 
+  it("a reading kind that is not video, notes, docs or practice, and the four kinds that are fine", () => {
+    const subjects = copy()
+    const item = firstItem(subjects, "GT-1")
+    item.src = [{ title: "A talk", url: "https://example.org/talk", note: "watch it", kind: "talk" as never }]
+    expectProblem(learnDataProblems(input({ subjects })), 'the kind "talk" is not video, notes, docs or practice')
+    for (const kind of ["video", "notes", "docs", "practice"] as const) {
+      item.src = [{ title: "A page", url: "https://example.org/page", note: "read it", kind }]
+      expect(learnDataProblems(input({ subjects })).filter((p) => p.includes("kind"))).toEqual([])
+    }
+  })
+
   it("a course link whose course is not in the catalogue", () => {
     const courseLinks = { ...COURSE_LINKS, "coursera/nowhere": { name: "Nowhere", url: "https://www.coursera.org/learn/nowhere" } }
     expectProblem(learnDataProblems(input({ courseLinks })), 'course link "coursera/nowhere" is not in the catalogue of sources')

@@ -988,6 +988,31 @@
   font-size: 12.5px;
   color: var(--ab-learn-dim);
 }
+.ab-learn-ckind {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid #ffffff22;
+  font-size: 10.5px;
+  line-height: 18px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ab-learn-dim);
+}
+.ab-learn-ckind[data-kind="video"] {
+  color: var(--ab-learn-s);
+  border-color: color-mix(in srgb, var(--ab-learn-s) 50%, transparent);
+}
+.ab-learn-cwhere a.ab-learn-ccourse {
+  display: block;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.ab-learn-cwhere a.ab-learn-ccourse:focus-visible {
+  outline: 2px solid var(--ab-learn-s);
+  outline-offset: 2px;
+}
 .ab-learn-ccheck {
   display: flex;
   flex-direction: column;
@@ -1415,6 +1440,74 @@
   }
 }
 /* AB:LEARN.CARD-VIEW:END */
+/* AB:LEARN.EXTERNAL-LINK:START */
+/* The question before an outside link (src/components/ExternalLink.tsx): on the page itself, above everything, with its own colours because it sits outside the card. */
+.ab-leave {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 0.66);
+}
+.ab-leave-box {
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  padding: 22px 22px 18px;
+  border-radius: 16px;
+  border: 1px solid #ffffff22;
+  background: #0e0d0c;
+  color: #ece6df;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
+}
+.ab-leave-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 500;
+}
+.ab-leave-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #c9c2ba;
+}
+.ab-leave-url {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8d8780;
+  overflow-wrap: anywhere;
+}
+.ab-leave-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ab-leave-row button {
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid #ffffff33;
+  background: transparent;
+  color: #ece6df;
+  cursor: pointer;
+}
+.ab-leave-row .ab-leave-no {
+  color: #c9c2ba;
+}
+.ab-leave-row .ab-leave-yes {
+  background: #ece6df;
+  border-color: #ece6df;
+  color: #0e0d0c;
+}
+.ab-leave-row button:focus-visible {
+  outline: 2px solid #ece6df;
+  outline-offset: 2px;
+}
+/* AB:LEARN.EXTERNAL-LINK:END */
 /* AB:LEARN.START-BUTTON:START */
 /* The Start / End button of the item card (LearnStartButton.tsx, Packet B2). It is the HoldButton of the Pro Timer, shaped like the sketch: a pill 224 by 58 px with the hint under it. The label is drawn three times by HoldButton (the button, the fill, the crest of the fill) and holds two words: the button shows ab-learn-sbmain, the fill (hb-fill) and its crest (hb-crest) show ab-learn-sbfill ("Start", "Ending", "Undoing"). The doubled class lifts these rules over the utility classes of HoldButton. */
 .ab-learn-sb {

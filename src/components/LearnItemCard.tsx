@@ -1,5 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { Bug, Check, Crosshair, Eye, Flag, Lock, MessageSquareText, PencilLine, Scale, type LucideIcon } from "lucide-react"
+import ExternalLink from "@/components/ExternalLink"
 import HoldButton from "@/components/HoldButton"
 import LearnStartButton from "@/components/LearnStartButton"
 import LearnTitle from "@/components/LearnTitle"
@@ -10,6 +11,7 @@ import type { SourceSplit } from "@/lib/learnRules"
 import {
   CARD_NO_NEEDS,
   CARD_NO_VIA,
+  READING_KIND_WORDS,
   COUNT_UP_MS,
   GATE_LAST,
   GATE_NO_NEEDS,
@@ -475,7 +477,13 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
                 <div className="ab-learn-cwhere">
                   <CourseraMark />
                   <div>
-                    <b>{card.via.course}</b>
+                    {card.via.url === null ? (
+                      <b>{card.via.course}</b>
+                    ) : (
+                      <ExternalLink className="ab-learn-ccourse" href={card.via.url}>
+                        <b>{card.via.course}</b>
+                      </ExternalLink>
+                    )}
                     <small>{card.via.where}</small>
                   </div>
                 </div>
@@ -490,9 +498,10 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
               <ul className="ab-learn-cread">
                 {card.readings.map((reading) => (
                   <li key={reading.url}>
-                    <a href={reading.url} target="_blank" rel="noopener noreferrer">
-                      {reading.title}
-                    </a>
+                    <span className="ab-learn-ckind" data-kind={reading.kind}>
+                      {READING_KIND_WORDS[reading.kind]}
+                    </span>
+                    <ExternalLink href={reading.url}>{reading.title}</ExternalLink>
                     <small>{reading.note}</small>
                   </li>
                 ))}

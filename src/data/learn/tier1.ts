@@ -17,6 +17,11 @@
 //     the lesson block where the catalogue has the block (IBM Python modules 1 and 3), otherwise the
 //     module (IBM Python modules 2 and 4) or the course (Math courses 1 and 3). "where" is the words of
 //     the card.
+//   - src grows by checkpoint (the item links work, Hari, 7 Dec 2026, PLAN_ITEM_LINKS.md): a FINISHED item has at least one YouTube video
+//     and one page of notes or docs, at most 5 links, each with a note and a kind (video, notes, docs). Finished so far: PY-1 to PY-23
+//     (checkpoint 01, 8 Dec 2026); the list is LINKS_DONE_THROUGH in src/lib/learnLinks.test.ts, which holds them to this bar. Every
+//     address was opened in a research chat, none was typed from memory; a video is judged by its title, description and chapters, not
+//     watched. The old docs links have no kind and are drawn as docs. A start time (&t=) is used only where the video lists the chapter.
 //   - ONE line is DRAFT and not from the pack: the idea of region git/D. It is empty in the hub mock, the layout
 //     page and the subjects page, so it was written from the y lines of GT-16 to GT-20 (clone, push, fetch and
 //     pull, a rejected push). Hari reads it; the build script of the planner stops the day the pack has its own.
@@ -41,8 +46,12 @@ export type Ability = readonly [AbilityKind, string]
 // The Coursera lesson that teaches an item (DRAFT). tags: what the lesson holds (video, reading, lab, quiz).
 export type ItemVia = { path: string; where: string; tags: readonly string[] }
 
-// Other reading for an item: a title, a link and a note about what to read there.
-export type ItemReading = { title: string; url: string; note: string }
+// What a reading is (Hari, 7 Dec: videos and notes, not one link): video = a YouTube video, notes = a page of notes or a tutorial, docs = the official documentation, practice = exercises to do.
+// A reading with no kind is drawn as docs (the 77 links that were there before the kinds). The names are checked by src/lib/learnData.ts (READING_KINDS).
+export type ReadingKind = "video" | "notes" | "docs" | "practice"
+
+// Other reading for an item: a title, a link, a note about what to read or watch there for THIS item, and the kind.
+export type ItemReading = { title: string; url: string; note: string; kind?: ReadingKind }
 
 export type LearnItem = {
   id: string
@@ -143,6 +152,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 1: Install and Setup for Mac and Windows",
+        "url": "https://www.youtube.com/watch?v=YYXdXT2l-Gg&t=344s",
+        "note": "Corey Schafer. Install Python (Windows from 5:44, Mac from 1:25), then the prompt and your first script.",
+        "kind": "video"
+       },
+       {
+        "title": "Lecture 0 - CS50's Introduction to Programming with Python",
+        "url": "https://cs50.harvard.edu/python/notes/0/",
+        "note": "Harvard. First section: make hello.py and run it with python hello.py.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Using the Interpreter",
         "url": "https://docs.python.org/3/tutorial/interpreter.html",
         "note": "Chapter 2. Run Python and a file."
@@ -201,6 +222,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       },
       "src": [
+       {
+        "title": "Learn Python VARIABLES in 10 minutes!",
+        "url": "https://www.youtube.com/watch?v=7IoQ5BGkTJo",
+        "note": "Bro Code. A variable holds a value: text, whole numbers, decimals and True or False.",
+        "kind": "video"
+       },
+       {
+        "title": "Names, variables, and assignment",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/04_variables,_statements,_and_expressions/variables.html",
+        "note": "Read 'Evaluation and assignment': x = x + 1 reads the old value and stores the result under the same name.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python for Everybody: Variables, expressions, and statements",
+        "url": "https://www.py4e.com/html3/02-variables",
+        "note": "Read 'Values and types' and 'Variables': a name that refers to a value.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
@@ -263,6 +302,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 3: Integers and Floats - Working with Numeric Data",
+        "url": "https://www.youtube.com/watch?v=khKv-8q7YmY",
+        "note": "Corey Schafer. Whole numbers and decimals, and the basic arithmetic on them.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Variables, expressions, and statements",
+        "url": "https://www.py4e.com/html3/02-variables",
+        "note": "Read 'Operators and operands', 'Order of operations' and 'Modulus operator': / // % ** and which goes first.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
         "note": "Chapter 3. Numbers, text, lists, first loop."
@@ -322,6 +373,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Learn type casting in 7 minutes!",
+        "url": "https://www.youtube.com/watch?v=Qtq83lAoogM",
+        "note": "Bro Code. type() from 1:24, then converting with int(), float() and str() from 2:23.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Variables, expressions, and statements",
+        "url": "https://www.py4e.com/html3/02-variables",
+        "note": "Read 'Values and types' (type() and why '17' is text) and 'String operations' (text plus text joins).",
+        "kind": "notes"
+       },
+       {
+        "title": "Lecture 0 - CS50's Introduction to Programming with Python",
+        "url": "https://cs50.harvard.edu/python/notes/0/",
+        "note": "Read 'Integers or int': keyboard input is text, so int() converts it before adding.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
         "note": "Chapter 3. Numbers, text, lists, first loop."
@@ -368,6 +437,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "fix",
         "Fix a program that joined numbers instead of adding them"
        ]
+      ],
+      "src": [
+       {
+        "title": "User input in Python is easy + exercises",
+        "url": "https://www.youtube.com/watch?v=nMCOB8KElwo",
+        "note": "Bro Code. How input() works, then three exercises: mad libs, area calculator, shopping cart.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Variables, expressions, and statements",
+        "url": "https://www.py4e.com/html3/02-variables",
+        "note": "Read 'Asking the user for input': input returns a string, and int() turns it into a number.",
+        "kind": "notes"
+       },
+       {
+        "title": "Lecture 0 - CS50's Introduction to Programming with Python",
+        "url": "https://cs50.harvard.edu/python/notes/0/",
+        "note": "Read 'Integers or int': two inputs added with + give 12 until int() is used, the same slip as 1230 here.",
+        "kind": "notes"
+       }
       ]
      }
     ],
@@ -438,6 +527,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial: Slicing Lists and Strings",
+        "url": "https://www.youtube.com/watch?v=ajrtAuDg3yw",
+        "note": "Corey Schafer. Slicing: take a part of a string between two positions.",
+        "kind": "video"
+       },
+       {
+        "title": "String indexing in Python for data science",
+        "url": "https://learn.microsoft.com/en-us/training/modules/python-data-science/6-string-index",
+        "note": "Index from 0 and from -1, slice start:end with the end left out, and len().",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
         "note": "Chapter 3. Numbers, text, lists, first loop."
@@ -502,6 +603,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 2: Strings - Working with Textual Data",
+        "url": "https://www.youtube.com/watch?v=k9TUPpGqYTo",
+        "note": "Corey Schafer. Strings and a lot of useful string methods.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Strings",
+        "url": "https://www.py4e.com/html3/06-strings",
+        "note": "Read 'Strings are immutable' (greeting[0] = 'J' is a TypeError) and 'String methods' (upper, strip, lower, startswith).",
+        "kind": "notes"
+       },
+       {
+        "title": "String indexing in Python for data science",
+        "url": "https://learn.microsoft.com/en-us/training/modules/python-data-science/6-string-index",
+        "note": "Read 'String immutability': assigning to word[0] raises a TypeError, and 'J' + word[1:] builds a new string.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
         "note": "Chapter 3. Numbers, text, lists, first loop."
@@ -562,6 +681,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial #27: Splitting and Joining Strings",
+        "url": "https://www.youtube.com/watch?v=T-8V1dMDFiQ",
+        "note": "Professor Hank Stalica. split() and join() with commas and spaces, and what to watch for when joining numbers.",
+        "kind": "video"
+       },
+       {
+        "title": "8.5 Splitting/joining strings - Introduction to Python Programming",
+        "url": "https://openstax.org/books/introduction-python-programming/pages/8-5-splitting-joining-strings",
+        "note": "OpenStax. split() with a separator and with none, and join() as its inverse.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
         "note": "Chapter 3. Numbers, text, lists, first loop."
@@ -620,6 +751,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       },
       "src": [
+       {
+        "title": "Python f-Strings - Advanced String Formatting tutorial for beginners",
+        "url": "https://www.youtube.com/watch?v=ktOOKv6XJ7U&t=818s",
+        "note": "Dave Gray. Starts at 13:38, 'Passing format options' (the f-string examples begin at 10:06).",
+        "kind": "video"
+       },
+       {
+        "title": "7. Input and output: Formatted string literals",
+        "url": "https://docs.python.org/3/tutorial/inputoutput.html#formatted-string-literals",
+        "note": "Python docs, 7.1.1. {value:.3f} sets the decimals, and a number after the colon sets a minimum width.",
+        "kind": "docs"
+       },
+       {
+        "title": "Lecture 0 - CS50's Introduction to Programming with Python",
+        "url": "https://cs50.harvard.edu/python/notes/0/",
+        "note": "Read 'Float Basics' and 'More on Floats': f\"{z:,}\" adds commas and f\"{z:.2f}\" gives two decimals.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
@@ -693,7 +842,27 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "lab",
         "quiz"
        ]
-      }
+      },
+      "src": [
+       {
+        "title": "Python Tutorial for Beginners 6: Conditionals and Booleans - If, Else, and Elif Statements",
+        "url": "https://www.youtube.com/watch?v=DZwmZ8Usvnk",
+        "note": "Corey Schafer. if, elif and else, and what evaluates to True and False.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Conditional execution",
+        "url": "https://www.py4e.com/html3/03-conditional",
+        "note": "Read 'Boolean expressions': == != < > <= >=, the type bool, and why = is not ==.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python for Everybody: Strings",
+        "url": "https://www.py4e.com/html3/06-strings",
+        "note": "Read 'String comparison': == and < work on text, and capital letters sort before small ones.",
+        "kind": "notes"
+       }
+      ]
      },
      {
       "id": "PY-11",
@@ -747,6 +916,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       },
       "src": [
+       {
+        "title": "Python Tutorial for Beginners 6: Conditionals and Booleans - If, Else, and Elif Statements",
+        "url": "https://www.youtube.com/watch?v=DZwmZ8Usvnk",
+        "note": "Corey Schafer. if, elif and else: which branch runs.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Conditional execution",
+        "url": "https://www.py4e.com/html3/03-conditional",
+        "note": "Read 'Alternative execution' and 'Chained conditionals': exactly one branch runs, the first true one.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
@@ -805,7 +986,27 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "lab",
         "quiz"
        ]
-      }
+      },
+      "src": [
+       {
+        "title": "Logical operators in Python are easy",
+        "url": "https://www.youtube.com/watch?v=W7luvtXeQTA",
+        "note": "Bro Code. and, or and not in 5 minutes.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Conditional execution",
+        "url": "https://www.py4e.com/html3/03-conditional",
+        "note": "Read 'Logical operators': and, or, not, and why not (x > y) flips the answer.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python's \"in\" and \"not in\" Operators: Check for Membership",
+        "url": "https://realpython.com/python-in-operator/",
+        "note": "Real Python. Read 'Python's in Operator', then 'Lists, Tuples, and Ranges' and 'Strings' for in on tuples and text.",
+        "kind": "notes"
+       }
+      ]
      }
     ],
     "task": {
@@ -875,6 +1076,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops",
+        "url": "https://www.youtube.com/watch?v=6iF8Xb7Z3wQ",
+        "note": "Corey Schafer. The for and while loops in ten minutes, with break and continue.",
+        "kind": "video"
+       },
+       {
+        "title": "Python range() Function",
+        "url": "https://web.stanford.edu/class/archive/cs/cs106a/cs106a.1204/handouts/py-range.html",
+        "note": "Stanford CS106A. All three forms: range(n), range(start, stop), range(start, stop, step); a negative step; the empty range.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -934,6 +1147,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops",
+        "url": "https://www.youtube.com/watch?v=6iF8Xb7Z3wQ",
+        "note": "Corey Schafer. The for loop and iteration in ten minutes.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Strings",
+        "url": "https://www.py4e.com/html3/06-strings",
+        "note": "Read 'Traversal through a string with a loop' (for char in fruit gives one character at a time) and 'Looping and counting'.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -992,6 +1217,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       },
       "src": [
+       {
+        "title": "Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops",
+        "url": "https://www.youtube.com/watch?v=6iF8Xb7Z3wQ",
+        "note": "Corey Schafer. The while loop, next to the for loop.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Iteration",
+        "url": "https://www.py4e.com/html3/05-iterations",
+        "note": "Read 'Updating variables', 'The while statement' and 'Infinite loops': the body must change the condition.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: An Informal Introduction",
         "url": "https://docs.python.org/3/tutorial/introduction.html",
@@ -1060,7 +1297,27 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "lab",
         "quiz"
        ]
-      }
+      },
+      "src": [
+       {
+        "title": "PY4E - Loops and Iteration (Chapter 5 Part 3)",
+        "url": "https://www.youtube.com/watch?v=xsavQp8hd78",
+        "note": "Dr. Chuck. Part 3 of 5 of the Chapter 5 lecture (8:44); the other parts and the slides are on py4e.com/lessons/loops.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Iteration",
+        "url": "https://www.py4e.com/html3/05-iterations",
+        "note": "Read 'Loop patterns': counting and summing loops (an accumulator) and the maximum loop (the biggest so far).",
+        "kind": "notes"
+       },
+       {
+        "title": "Python for Everybody: Strings",
+        "url": "https://www.py4e.com/html3/06-strings",
+        "note": "Read 'Looping and counting': a counter starts at 0 and goes up by 1 only when a test is true.",
+        "kind": "notes"
+       }
+      ]
      },
      {
       "id": "PY-17",
@@ -1110,6 +1367,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops",
+        "url": "https://www.youtube.com/watch?v=6iF8Xb7Z3wQ",
+        "note": "Corey Schafer. How to leave a loop with break and skip a round with continue.",
+        "kind": "video"
+       },
+       {
+        "title": "Python for Everybody: Iteration",
+        "url": "https://www.py4e.com/html3/05-iterations",
+        "note": "Read 'Infinite loops' (while True with break) and 'Finishing iterations with continue'.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
@@ -1191,6 +1460,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Bro Code: define and call functions in Python",
+        "url": "https://www.youtube.com/watch?v=89cGQjB5R4M",
+        "note": "Bro Code. Watch for def, the name, the parentheses, the colon and the indented body; calling with (); then a parameter and return (add(1, 2) becomes 3).",
+        "kind": "video"
+       },
+       {
+        "title": "Introduction to functions (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/05_functions/functions.html",
+        "note": "Read 'Defining a function': the square(x) example is this item's own, and the body runs only when you call it, not when you define it.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python 3 Notes: User-Defined Functions (University of Pittsburgh)",
+        "url": "https://sites.pitt.edu/~naraehan/python3/user_defined_functions.html",
+        "note": "Read 'Functions: the Basics': def, the name, the parameter in (), the colon and the indented body, then f(4) gives 17.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1257,6 +1544,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 8: Functions",
+        "url": "https://www.youtube.com/watch?v=9Os0o3wzS_I",
+        "note": "Corey Schafer. Watch for return handing the result back to the caller, and a function with no return value giving None.",
+        "kind": "video"
+       },
+       {
+        "title": "Python 3 Notes: User-Defined Functions (University of Pittsburgh)",
+        "url": "https://sites.pitt.edu/~naraehan/python3/user_defined_functions.html",
+        "note": "Read 'Functions: Returning vs. Void': get_ing returns a string, print_ing only shows it, and the variable you save print_ing's result in holds nothing (None).",
+        "kind": "notes"
+       },
+       {
+        "title": "Introduction to functions (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/05_functions/functions.html",
+        "note": "Read 'Do all Python functions return a value?': mystery = print('Hello') then print(mystery) shows None, and no return statement means None.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1312,6 +1617,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       ],
       "src": [
        {
+        "title": "Python keyword arguments are awesome!",
+        "url": "https://www.youtube.com/watch?v=7QCHpAtlSMo",
+        "note": "Bro Code (about 5 minutes). A keyword argument names the parameter in the call, so the order does not matter; positional arguments come first.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Tutorial for Beginners 8: Functions",
+        "url": "https://www.youtube.com/watch?v=9Os0o3wzS_I",
+        "note": "Corey Schafer. Watch for default values (a name that defaults to 'You' and is replaced by name='Corey'), required parameters before ones with a default, and the error for a missing required argument.",
+        "kind": "video"
+       },
+       {
+        "title": "What are keyword arguments in Python? (Educative)",
+        "url": "https://www.educative.io/blog/what-are-keyword-arguments-in-python",
+        "note": "Read 'Keyword arguments' only: team(project=..., name=...) gives the same output as the positional call, and a positional argument cannot come after a keyword one. Skip *args and **kwargs.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1365,6 +1688,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "say",
         "Say why `y` is gone after `g` ends but `h` can read `x`"
        ]
+      ],
+      "src": [
+       {
+        "title": "Bro Code: Python scope resolution",
+        "url": "https://www.youtube.com/watch?v=XN83IECAscM",
+        "note": "Bro Code, 8 min. On scope resolution: where a name can be seen and in which order Python looks for it. Take the local and global names; the enclosed and built-in scopes go past this item.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Basics: Scopes (KodeKloud Notes)",
+        "url": "https://notes.kodekloud.com/docs/Python-Basics/Functions/Scopes",
+        "note": "Read 'Local Variables' and 'Example Using Global Variable': a result made inside a function is not there outside, a function can read a global num, and Python looks in the function first, then outside.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python Variable Scope and the LEGB Rule (DataCamp)",
+        "url": "https://www.datacamp.com/tutorial/scope-of-variables-python",
+        "note": "Read the Local and Global parts: order_id made inside a function gives a NameError when printed outside, and a function can read a global greeting. Stop before nonlocal.",
+        "kind": "notes"
+       }
       ]
      }
     ],
@@ -1442,6 +1785,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 4: Lists, Tuples, and Sets",
+        "url": "https://www.youtube.com/watch?v=W8KRzm-HUcc",
+        "note": "Corey Schafer. Watch the list part (before tuples and sets): position 0, -1 for the last item, a slice with the start in and the stop out, len, and the error for a position that is not there.",
+        "kind": "video"
+       },
+       {
+        "title": "Corey Schafer: slicing lists and strings",
+        "url": "https://www.youtube.com/watch?v=ajrtAuDg3yw",
+        "note": "Corey Schafer. Watch for start:end:step: the end is left out, a missing start or end means the edge, and a step of 2 gives every second item.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Lists (Google for Education)",
+        "url": "https://developers.google.com/edu/python/lists?csw=1",
+        "note": "Read for indexing from 0, len() and the in test (True or False); its slice list[1:-1] shows the stop is left out. Negative positions and steps are in the videos, not here.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
         "note": "Chapter 5. Lists, tuples, sets, dictionaries, loops."
@@ -1506,6 +1867,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       },
       "src": [
+       {
+        "title": "Python Tutorial for Beginners 4: Lists, Tuples, and Sets",
+        "url": "https://www.youtube.com/watch?v=W8KRzm-HUcc",
+        "note": "Corey Schafer. Watch the methods part: append adds at the end, insert takes a position, remove takes a value, pop takes the last item out and gives it back, then sort. For sorted() against .sort() use the Real Python page below.",
+        "kind": "video"
+       },
+       {
+        "title": "Python 3 Notes: List Methods (University of Pittsburgh)",
+        "url": "https://sites.pitt.edu/~naraehan/python3/mbb9.html",
+        "note": "Read append, insert(position, value), remove (first match only) and pop, the one method that changes the list and gives a value back. The page has a short video of its own.",
+        "kind": "notes"
+       },
+       {
+        "title": "How to Use sorted() and .sort() in Python (Real Python)",
+        "url": "https://realpython.com/python-sort/",
+        "note": "Read 'Understanding the Differences Between .sort() and sorted()': sorted() gives a new list and leaves the original; .sort() changes the list and gives back None, so x = values.sort() leaves x as None.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",

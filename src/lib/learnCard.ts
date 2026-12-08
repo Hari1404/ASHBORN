@@ -18,7 +18,7 @@
 // See CONNECTIONS.md C78.
 import { ITEM_BRIEFS, type BriefSection } from "../data/learn/briefs"
 import { SUBJECT_COLOURS, type SubjectId } from "../data/learn/subjectColours"
-import type { AbilityKind } from "../data/learn/tier1"
+import { COURSE_LINKS, type AbilityKind, type ReadingKind } from "../data/learn/tier1"
 import type { Need } from "../data/learn/needs"
 import { LEARN_INDEX, NO_FACTS, SEED_GATE_MINUTES, SEED_ITEM_MINUTES, gateStatus, needsOfItem, type GateStatus, type LearnFacts, type LearnIndex, type SourceSplit } from "./learnRules"
 import { findSource } from "./learnSources"
@@ -33,8 +33,11 @@ export type CardBlock =
 
 export type CardNeed = { label: string; why: TextPart[]; hard: boolean; href: string }
 export type CardAbility = { kind: AbilityKind; parts: TextPart[] }
-export type CardVia = { course: string; where: string; tags: string[]; path: string }
-export type CardReading = { title: string; url: string; note: string }
+// url is the page of the course on Coursera (COURSE_LINKS of tier1.ts), or null when the course has none: the course name on the card is a link to it (Hari, 7 Dec: the click did not go to the course).
+export type CardVia = { course: string; where: string; tags: string[]; path: string; url: string | null }
+// kind is what the reading is; a reading that has none is docs.
+export const READING_KIND_WORDS: Readonly<Record<ReadingKind, string>> = { video: "Video", notes: "Notes", docs: "Docs", practice: "Practice" }
+export type CardReading = { title: string; url: string; note: string; kind: ReadingKind }
 export type CardBriefSection = { title: string; parts: TextPart[] }
 export type CardBrief = { idea: TextPart[]; sections: CardBriefSection[] }
 export type TitleSize = "normal" | "long" | "xl"
@@ -181,6 +184,14 @@ export function chipsOfNeeds(index: LearnIndex, needs: readonly Need[]): CardNee
 }
 
 // ---- The card ----
+// The page of the course a lesson path is under: the longest key of COURSE_LINKS that is the path or a parent of it.
+export function courseLinkOf(path: string): string | null {
+  const keys = Object.keys(COURSE_LINKS)
+    .filter((key) => path === key || path.startsWith(key + "/"))
+    .sort((a, b) => b.length - a.length)
+  return keys.length === 0 ? null : COURSE_LINKS[keys[0]].url
+}
+
 function courseTitle(path: string): string {
   const course = path.split("/").slice(0, 2).join("/")
   return findSource(course)?.title ?? "Coursera"
@@ -226,8 +237,8 @@ export function itemCard(
     needs: needChips(index, id),
     learn: item.learn.map((line) => inlineParts(line)),
     ability: item.ab.map(([kind, text]) => ({ kind, parts: inlineParts(text) })),
-    via: item.via === undefined ? null : { course: courseTitle(item.via.path), where: item.via.where, tags: [...item.via.tags], path: item.via.path },
-    readings: (item.src ?? []).map((r) => ({ title: r.title, url: r.url, note: r.note })),
+    via: item.via === undefined ? null : { course: courseTitle(item.via.path), where: item.via.where, tags: [...item.via.tags], path: item.via.path, url: courseLinkOf(item.via.path) },
+    readings: (item.src ?? []).map((r) => ({ title: r.title, url: r.url, note: r.note, kind: r.kind ?? "docs" })),
     check: stepBlocks(item.c, true),
     answer: stepBlocks(item.a, false),
     windows: item.o === undefined || item.o === "" ? null : textBlocks(item.o),

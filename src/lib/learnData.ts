@@ -30,6 +30,7 @@ export const ABILITY_LINE_COUNT = { min: 6, max: 8 } as const
 export const LEARN_LINE_MAX_LENGTH = 150
 export const ABILITY_KINDS: readonly string[] = ["write", "predict", "read", "fix", "say", "pick"]
 export const VIA_TAGS: readonly string[] = ["video", "reading", "lab", "quiz"]
+export const READING_KINDS: readonly string[] = ["video", "notes", "docs", "practice"]
 
 export type LearnDataInput = {
   subjects: readonly LearnSubject[]
@@ -143,6 +144,7 @@ export function learnDataProblems(input: LearnDataInput): string[] {
             if (blank(s.title)) out.push(`${sw}: the title is empty`)
             if (blank(s.note)) out.push(`${sw}: the note is empty`)
             if (typeof s.url !== "string" || !/^https:\/\/[^\s]+$/.test(s.url)) out.push(`${sw}: the link must start with https:// and hold no spaces`)
+            if (s.kind !== undefined && !READING_KINDS.includes(s.kind)) out.push(`${sw}: the kind "${String(s.kind)}" is not video, notes, docs or practice`)
             if (seen.has(s.url)) out.push(`${sw}: the same link twice in one item`)
             seen.add(s.url)
           })
