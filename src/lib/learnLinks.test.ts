@@ -4,8 +4,8 @@ import { TIER1_SUBJECTS } from "@/data/learn/tier1"
 // The item links work (Hari, 7 Dec 2026, PLAN_ITEM_LINKS.md): the readings of the items grow by checkpoint. An item that is FINISHED holds
 // at least one YouTube video and one page of notes or docs, and at most 5 links; every link has a note. This list says which items are
 // finished: every item from the first one up to this id (in the order Learn teaches). A new checkpoint moves it on, and adds its links in
-// the same change. Checkpoint 01 = PY-17, 02 = PY-34 (part 1 = PY-20, part 2 = PY-23).
-const LINKS_DONE_THROUGH = "PY-23"
+// the same change. Checkpoint 01 = PY-17, 02 = PY-34 (part 1 = PY-20, part 2 = PY-23, part 3 = PY-27).
+const LINKS_DONE_THROUGH = "PY-27"
 
 const ITEMS = TIER1_SUBJECTS.flatMap((s) => s.regions.flatMap((r) => r.items))
 const upTo = ITEMS.findIndex((i) => i.id === LINKS_DONE_THROUGH)

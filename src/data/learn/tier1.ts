@@ -18,7 +18,7 @@
 //     module (IBM Python modules 2 and 4) or the course (Math courses 1 and 3). "where" is the words of
 //     the card.
 //   - src grows by checkpoint (the item links work, Hari, 7 Dec 2026, PLAN_ITEM_LINKS.md): a FINISHED item has at least one YouTube video
-//     and one page of notes or docs, at most 5 links, each with a note and a kind (video, notes, docs). Finished so far: PY-1 to PY-23
+//     and one page of notes or docs, at most 5 links, each with a note and a kind (video, notes, docs). Finished so far: PY-1 to PY-27
 //     (checkpoint 01, 8 Dec 2026); the list is LINKS_DONE_THROUGH in src/lib/learnLinks.test.ts, which holds them to this bar. Every
 //     address was opened in a research chat, none was typed from memory; a video is judged by its title, description and chapters, not
 //     watched. The old docs links have no kind and are drawn as docs. A start time (&t=) is used only where the video lists the chapter.
@@ -1951,6 +1951,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Understanding tuples in Python",
+        "url": "https://www.youtube.com/watch?v=riUlmur7zII",
+        "note": "Watch for a tuple in round brackets, items by position, the TypeError when you try to change one, and a function that returns a pair which the caller reads into two names.",
+        "kind": "video"
+       },
+       {
+        "title": "Swapping two variables in Python",
+        "url": "https://www.youtube.com/watch?v=3dpJrMtxYeo",
+        "note": "Watch the last method: packing and unpacking a tuple swaps two values in one line, a, b = b, a. The earlier methods are only for comparison.",
+        "kind": "video"
+       },
+       {
+        "title": "Sequence unpacking (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/10_sequences/tuple_unpacking.html",
+        "note": "Read for x, y = (3.945, 7.002) giving each name its item, the swap trick, and the error when the counts do not match. It says tuples cannot be changed but shows no TypeError: the first video does.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
         "note": "Chapter 5. Lists, tuples, sets, dictionaries, loops."
@@ -2005,6 +2023,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "Python enumerate explained",
+        "url": "https://www.youtube.com/watch?v=kGnYc_h1geM",
+        "note": "Watch for for index, mark in enumerate(marks), the first position being 0, enumerate replacing a hand-made index += 1 counter, and the slip of writing the two names the wrong way round. It does not cover zip.",
+        "kind": "video"
+       },
+       {
+        "title": "Looping over multiple iterables at once (Python Morsels)",
+        "url": "https://www.youtube.com/watch?v=6zBXO02qm_U",
+        "note": "Trey Hunner. For two lists side by side use zip, which gives the n-th item of each list on every pass; the description says to skip range and enumerate for that.",
+        "kind": "video"
+       },
+       {
+        "title": "Enumerate and Zip in Python (DZone)",
+        "url": "https://dzone.com/articles/enumerate-and-zip-in-python",
+        "note": "Read both parts: enumerate gives the position from 0 with each item and replaces a separate counter, and zip(names, ages) pairs each name with the age at the same position. Skip 'Handling Unequal Length Iterables'.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
@@ -2069,7 +2105,27 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "lab",
         "quiz"
        ]
-      }
+      },
+      "src": [
+       {
+        "title": "Python Deep Dive: Mutability, Garbage Collection, Variable Referencing",
+        "url": "https://www.youtube.com/watch?v=GaJ_LmHd0E8",
+        "note": "A long deep dive with no chapters: watch for names pointing at one object, b = a giving a second name, and == against is. Skip the garbage-collection part.",
+        "kind": "video"
+       },
+       {
+        "title": "Copying lists (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/10_sequences/copying_lists.html",
+        "note": "Read it: lst_2 = lst_1 only gives another name (sorting lst_1 changes lst_2 too), while .copy(), [:] and list() each make a real copy.",
+        "kind": "notes"
+       },
+       {
+        "title": "Aliasing and Cloning (How to Think like a Computer Scientist)",
+        "url": "https://pages.di.unipi.it/marino/python/Lists/Aliasing.html",
+        "note": "Read it: after b = a, a is b is True (one object), a change through one name shows in the other, and a slice makes a new list.",
+        "kind": "notes"
+       }
+      ]
      },
      {
       "id": "PY-27",
@@ -2120,6 +2176,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "Best feature of Python | List Comprehensions",
+        "url": "https://www.youtube.com/watch?v=belS2Ek4-ow",
+        "note": "Lex Fridman. A list comprehension builds one list from another: squares of [1, 2, 3, 4] give [1, 4, 9, 16], and adding if x % 2 == 0 keeps only [4, 16]. The result is a new list.",
+        "kind": "video"
+       },
+       {
+        "title": "Bro Code: Python list comprehensions",
+        "url": "https://www.youtube.com/watch?v=YlY2g2xrl6Q",
+        "note": "Bro Code, 10 min. A longer lesson on list comprehensions: take the range example and the if filter, and leave the nested ones for later.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Comprehensions (Stanford, Nick Parlante)",
+        "url": "https://cs.stanford.edu/people/nick/py/python-comprehension.html",
+        "note": "Read the whole short page: [n * n for n in nums] gives [1, 4, 9, 16, 25, 36], an if at the right keeps only some items, and the original list is left unchanged.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
