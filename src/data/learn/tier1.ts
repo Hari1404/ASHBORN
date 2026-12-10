@@ -18,10 +18,10 @@
 //     module (IBM Python modules 2 and 4) or the course (Math courses 1 and 3). "where" is the words of
 //     the card.
 //   - src grows by checkpoint (the item links work, Hari, 7 Dec 2026, PLAN_ITEM_LINKS.md): a FINISHED item has at least one YouTube video
-//     and one page of notes or docs, at most 5 links, each with a note and a kind (video, notes, docs). Finished so far: PY-1 to PY-27
-//     (checkpoint 01, 8 Dec 2026); the list is LINKS_DONE_THROUGH in src/lib/learnLinks.test.ts, which holds them to this bar. Every
-//     address was opened in a research chat, none was typed from memory; a video is judged by its title, description and chapters, not
-//     watched. The old docs links have no kind and are drawn as docs. A start time (&t=) is used only where the video lists the chapter.
+//     and one page of notes or docs, at most 5 links, each with a note and a kind (video, notes, docs). Finished so far: PY-1 to NP-8
+//     (checkpoint 01, 8 Dec 2026; checkpoint 02, 9 Dec 2026; checkpoint 03 part 1, 10 Dec 2026); the list is LINKS_DONE_THROUGH in src/lib/learnLinks.test.ts, which holds them to this bar. Every
+//     address came from a web search result or a page opened in a research chat, none was typed from memory; a video is judged by its title, description and chapters
+//     (its watch page could not always be opened), not watched. The old docs links have no kind and are drawn as docs. A start time (&t=) is used only where the video lists the chapter.
 //   - ONE line is DRAFT and not from the pack: the idea of region git/D. It is empty in the hub mock, the layout
 //     page and the subjects page, so it was written from the y lines of GT-16 to GT-20 (clone, push, fetch and
 //     pull, a rejected push). Hari reads it; the build script of the planner stops the day the pack has its own.
@@ -1951,6 +1951,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Tuple Unpacking",
+        "url": "https://introcs-python.cs.luc.edu/tuples/tupleunpacking.html",
+        "note": "Loyola Chicago. Read 'Basic Unpacking', 'Swapping Variables' and 'Unpacking Function Return Values': a function returns min(nums), max(nums) and lo, hi = min_max(...) unpacks it. Stop before 'Extended Unpacking'.",
+        "kind": "notes"
+       },
+       {
         "title": "Understanding tuples in Python",
         "url": "https://www.youtube.com/watch?v=riUlmur7zII",
         "note": "Watch for a tuple in round brackets, items by position, the TypeError when you try to change one, and a function that returns a pair which the caller reads into two names.",
@@ -2023,6 +2029,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "Iterable objects (enumerate and zip)",
+        "url": "https://mude.citg.tudelft.nl/workbook-2025/assignments/PA2.3/1_iter.html",
+        "note": "TU Delft. A team list and a score list: enumerate gives the position and the value, zip pairs the two lists. It says enumerate is awkward for two lists and zip is the neater choice.",
+        "kind": "notes"
+       },
        {
         "title": "Python enumerate explained",
         "url": "https://www.youtube.com/watch?v=kGnYc_h1geM",
@@ -2279,6 +2291,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 5: Dictionaries - Working with Key-Value Pairs",
+        "url": "https://www.youtube.com/watch?v=daefaLgNkw0",
+        "note": "Corey Schafer, about 10 minutes. Watch how a dictionary is made, how a value is read, added and removed by its key. He also loops over a dictionary, which is the next item.",
+        "kind": "video"
+       },
+       {
+        "title": "Dictionaries (CS 1210, University of Vermont)",
+        "url": "https://uvm.edu/~cbcafier/cs1210/book/16_dictionaries/dictionaries.html",
+        "note": "Clayton Cafiero. Read for adding an entry with d[key] = value, the KeyError for a key that is not there, giving a key a new value, the in test on keys, and why a key must be hashable (immutable): a tuple can be a key, a list cannot.",
+        "kind": "notes"
+       },
+       {
+        "title": "10.3 Dictionary operations",
+        "url": "https://openstax.org/books/introduction-python-programming/pages/10-3-dictionary-operations",
+        "note": "OpenStax. Read the get() part: my_dict.get(\"pineapple\", -1) gives the fallback -1 for a missing key. Also del removes an entry. Skip update() for now.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
         "note": "Chapter 5. Lists, tuples, sets, dictionaries, loops."
@@ -2347,6 +2377,30 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Python Tutorial for Beginners 5: Dictionaries - Working with Key-Value Pairs",
+        "url": "https://www.youtube.com/watch?v=daefaLgNkw0",
+        "note": "Corey Schafer. Watch the end, where he loops through the key-value pairs of a dictionary. The counting with .get is on the Python for Everybody page below.",
+        "kind": "video"
+       },
+       {
+        "title": "9.2: Dictionary as a Set of Counters",
+        "url": "https://eng.libretexts.org/Bookshelves/Computer_Science/Programming_Languages/Python_for_Everybody_4e_(Severance)/09%3A_Dictionaries/9.02%3A_Dictionary_as_a_Set_of_Counters",
+        "note": "Chuck Severance. A counting loop in two forms: with if and else, then in one line d[c] = d.get(c, 0) + 1. The second is this item's own pattern: a new key gives 0 + 1.",
+        "kind": "notes"
+       },
+       {
+        "title": "Iterating over dictionaries (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/16_dictionaries/iterating_dictionaries.html",
+        "note": "Clayton Cafiero. Read 'Iterating over the items of a dictionary using tuple unpacking': for key, value in d.items(), and the keys() and values() views.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python Tuples (Stanford, Nick Parlante)",
+        "url": "https://cs.stanford.edu/people/nick/py/python-tuple.html",
+        "note": "Read 'Tuples and Dicts': d.items() gives (key, value) tuples and sorted(d.items()) puts them in key order, then the for key, value in d.items() loop.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
         "note": "Chapter 5. Lists, tuples, sets, dictionaries, loops."
@@ -2411,6 +2465,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       },
       "src": [
+       {
+        "title": "Python Tutorial for Beginners 4: Lists, Tuples, and Sets",
+        "url": "https://www.youtube.com/watch?v=W8KRzm-HUcc",
+        "note": "Corey Schafer, the same video as in the list items. Watch the sets part at the end: a set drops repeats, a quick membership test, intersection, difference and union (as methods), and why an empty set is set() and not {}. No start time: his description lists no chapters.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Sets and Set Theory Tutorial",
+        "url": "https://www.datacamp.com/tutorial/sets-in-python",
+        "note": "DataCamp. Read 'How to Create a Set' (set() makes an empty set; empty curly brackets make a dictionary), 'Transform a Python Set into Ordered Values' (sorted(...) gives a list), 'Remove Duplicates from a List' and 'Python Set Operations': each method has a short form, | for union, & for intersection, - for difference. Stop before 'Frozensets'.",
+        "kind": "notes"
+       },
+       {
+        "title": "Sets (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/16_dictionaries/sets.html",
+        "note": "Clayton Cafiero. Read the first part: a set literal, set(some_list) to drop repeats, len and in, and the line that says {} makes an empty dictionary while set() makes an empty set. It uses the methods .union(), .intersection() and .difference() instead of the short forms. Stop before 'The empty set is a subset of every set'.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
@@ -2487,6 +2559,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       ],
       "src": [
        {
+        "title": "Debugging Python for Beginners (with most common Examples)",
+        "url": "https://www.youtube.com/watch?v=Q5XHGhJPh2k",
+        "note": "Jean-Christophe Chouinard, about 18 minutes. Watch the first 7 minutes: read a traceback from the bottom up (the error name, then the line it points at, then who called it), why a SyntaxError such as a missing colon stops the whole program before any line runs, and why an error while running comes after the earlier lines have printed. IndexError and TypeError come later. No start time: the description lists no chapters.",
+        "kind": "video"
+       },
+       {
+        "title": "Common Python Errors (CSE 160, University of Washington)",
+        "url": "https://courses.cs.washington.edu/courses/cse160/23au/resources/common_errors/",
+        "note": "Read 'Reading Errors': a program that adds 3 and '4' ends in a TypeError; the last line names the error, and the lines above say which call led to it, here from main into add. The same page lists NameError and IndexError. It has nothing on SyntaxError: the docs link below does.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Errors and Exceptions",
         "url": "https://docs.python.org/3/tutorial/errors.html",
         "note": "Chapter 8. Read errors."
@@ -2540,6 +2624,32 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "fix",
         "Fix the comparison with `.strip()` without changing `answer`"
        ]
+      ],
+      "src": [
+       {
+        "title": "Debugging (CS50's Introduction to Programming with Python)",
+        "url": "https://www.youtube.com/watch?v=2hsn7AxXKmg",
+        "note": "David Malan, a short lecture. A pyramid program of height 3 runs with no error but comes out with an empty first row and no third row; he prints i inside the loop, sees that it starts at 0, and fixes it, then shows the editor's debugger. Watch the print part: it is the same move as program 1. It does not cover repr. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Fixing Logic Errors (LaunchCode)",
+        "url": "https://education.launchcode.org/lchs/chapters/errors-and-debugging/debugging-logic-errors.html",
+        "note": "Read the whole short page. A program runs with no error but gives a wrong answer; the page prints the value, sees nothing odd, then prints the value with its type and finds text where a number was expected, fixes it, and removes the print lines. The same order as program 1: print, read, find, fix, clean up. No loop and no repr here.",
+        "kind": "notes"
+       },
+       {
+        "title": "Print Debugging (Varsity Tutors)",
+        "url": "https://www.varsitytutors.com/learner/subjects/python/lessons/print-debugging",
+        "note": "Read 'Technique 4: Using repr() for Hidden Characters' (print(repr(name)) shows a hidden newline that made a comparison fail: the same idea as the space in program 2), the 'Loop tracking' row of the strategy table, and the worked example with count + 1. Stop before 'Connection to Advanced Debugging Tools'. The page also uses f\"{x=}\", which needs Python 3.8 or later.",
+        "kind": "notes"
+       },
+       {
+        "title": "Input and output (The Python Tutorial)",
+        "url": "https://docs.python.org/3/tutorial/inputoutput.html",
+        "note": "Only one passage matters here: the part about a quick display of variables for debugging, and the repr() of a string, which adds quotes and escapes such as \\n. The quotes are what let you see a space at the end of a text. The rest of the chapter is about formatting and files: skip it for now.",
+        "kind": "docs"
+       }
       ]
      },
      {
@@ -2585,6 +2695,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "pick",
         "Pick the call that fits a job, such as `partition` to split at the first `=`"
        ]
+      ],
+      "src": [
+       {
+        "title": "help() in Python - Read Documentation Quickly",
+        "url": "https://www.youtube.com/watch?v=tmO79BvNMBY",
+        "note": "A short video on help(): how to ask Python for the documentation of a function or a type at the >>> prompt instead of searching the web. Use it for the help(...) half of this item; the pages below cover the documentation site. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Built-in functions (Python documentation)",
+        "url": "https://docs.python.org/3/builtins/functions.html",
+        "note": "Read the entries for divmod, max (the default option, and the ValueError without it), round (when two values are equally close, it goes to the even one) and help. Read what each entry says it takes and gives back; do not look for an example to copy. zfill and partition are string methods: they are on the Built-in Types page, under the string methods, not on this page.",
+        "kind": "docs"
+       },
+       {
+        "title": "Reading python documentation Handout (Oregon State University)",
+        "url": "https://courses.physics.oregonstate.edu/problem/16764.pdf",
+        "note": "A two page handout on how to read one entry: the call form at the top, square brackets for optional arguments, = for a default, * and **kwargs, then the parameters, the return value and the examples (it warns that examples can be odd). Its examples are numpy and matplotlib, not built-ins, and it does not explain the / that help(divmod) shows: the help entry on the Built-in functions page does.",
+        "kind": "notes"
+       }
       ]
      },
      {
@@ -2633,6 +2763,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "say",
         "Say why an `assert` must not check what a user typed"
        ]
+      ],
+      "src": [
+       {
+        "title": "python: what is assert? (beginner) anthony explains #240",
+        "url": "https://www.youtube.com/watch?v=v1MtwCPTmBI",
+        "note": "Anthony (anthonywritescode), a short video marked beginner: what assert is. Watch it first, then read the two pages below: they show the AssertionError line with a message and the python -O run, which this item asks for. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "assertion (Real Python glossary)",
+        "url": "https://realpython.com/ref/glossary/assertion",
+        "note": "A short entry; read it first. A function that asserts y != 0 with a message ends in AssertionError followed by that message, and python -O (or PYTHONOPTIMIZE) makes Python ignore every assert.",
+        "kind": "notes"
+       },
+       {
+        "title": "The dangers of assert in Python (Snyk)",
+        "url": "https://snyk.io/blog/the-dangers-of-assert-in-python/",
+        "note": "Read 'Using Python assert statements' (assert with and without a message, and the AssertionError line it gives) and 'Using assert safely', which runs one file normally and then with python -O: the asserts are skipped, so the program carries on and fails later with a TypeError. The rest is about security; the point to take is never to use assert to check what a user typed. It shows Windows paths.",
+        "kind": "notes"
+       }
       ]
      }
     ],
@@ -2704,6 +2854,30 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       ],
       "src": [
        {
+        "title": "Python Tutorial for Beginners 9: Import Modules and Exploring The Standard Library",
+        "url": "https://www.youtube.com/watch?v=CqvZ3vGoGs0",
+        "note": "Corey Schafer. Watch how a module from the standard library is imported and how Python finds it (sys.path). He also imports modules he wrote himself: that part is PY-36. No start time: no chapters were seen.",
+        "kind": "video"
+       },
+       {
+        "title": "Introduction to the math module: pi and sqrt() (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/05_functions/intro_to_math_module.html",
+        "note": "Clayton Cafiero. Read the start (import math, then math.sqrt(25) gives 5.0: a dot reaches what the module holds) and 'Floor and ceiling': math.floor(-4.2) gives -5, because floor goes down, and ceil always gives a whole number. Stop before 'Natural logarithm'.",
+        "kind": "notes"
+       },
+       {
+        "title": "statistics: Mathematical statistics functions (Python documentation)",
+        "url": "https://docs.python.org/3/library/statistics.html",
+        "note": "Under 'Function details' read mean and median only: median([1, 3, 5]) gives 3 and median([1, 3, 5, 7]) gives 4.0, the average of the two middle values (the same idea as this item's 2.5). The page is long: stop after median.",
+        "kind": "docs"
+       },
+       {
+        "title": "Python's Counter: The Pythonic Way to Count Objects (Real Python)",
+        "url": "https://realpython.com/python-counter",
+        "note": "Read 'Counting Objects in Python': a loop that counts the letters of 'mississippi', then Counter(\"mississippi\") giving Counter({'i': 4, 's': 4, 'p': 2, 'm': 1}) in one line: the counting you did by hand in PY-29. Then read what it says about the most common objects. It is a long article for a bigger step: stop after that.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Modules",
         "url": "https://docs.python.org/3/tutorial/modules.html",
         "note": "Chapter 6. import and your own module."
@@ -2760,6 +2934,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "Python Tutorial for Beginners 9: Import Modules and Exploring The Standard Library",
+        "url": "https://www.youtube.com/watch?v=CqvZ3vGoGs0",
+        "note": "Corey Schafer, the same video as in PY-35. Watch the part on modules he wrote himself: a file you save is a module you can import, and Python looks for it by the sys.path list. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Tutorial: if __name__ == '__main__'",
+        "url": "https://www.youtube.com/watch?v=sugvnHA7ElY",
+        "note": "A video about the if __name__ == '__main__' guard. Watch it, then try it on your own greet.py and main.py: this item asks which line shows when greet.py is imported and which when it is run itself. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "What Does if __name__ == \"__main__\" Do in Python? (Real Python)",
+        "url": "https://realpython.com/if-name-main-python/",
+        "note": "Read the first part: when a file is run as a script, __name__ is the string \"__main__\", so the block under the if runs; when the file is imported, the block is skipped. print(__name__, type(__name__)) shows the value, the same move as this item's greet.py line.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: Modules",
         "url": "https://docs.python.org/3/tutorial/modules.html",
@@ -2818,6 +3010,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       ],
       "src": [
        {
+        "title": "Python Tutorial: VENV (Windows) - How to Use Virtual Environments with the Built-In venv Module",
+        "url": "https://www.youtube.com/watch?v=APOPm01BVrk",
+        "note": "Corey Schafer, for Windows: make a virtual environment with the built-in venv module and use it. Watch the making and the turning on. The description lists no chapters, so no start time. There is a Mac and Linux twin in his playlist.",
+        "kind": "video"
+       },
+       {
+        "title": "Python venv: How To Create, Activate, Deactivate, And Delete (Python Land)",
+        "url": "https://python.land/virtual-environments/virtualenv",
+        "note": "Read the cheat sheet at the top: python -m venv .venv, then .venv\\Scripts\\activate on Windows or source .venv/bin/activate on Linux and macOS, then deactivate; use python3 -m venv .venv where python is not found. Then read the part on deactivating, and how to delete.",
+        "kind": "notes"
+       },
+       {
+        "title": "Python Virtual Environments: A Primer (Real Python)",
+        "url": "https://realpython.com/python-virtual-environments-a-primer/",
+        "note": "Read 'How Can You Work With a Python Virtual Environment?' (create, activate, deactivate) and 'Why Do You Need Virtual Environments?'. It names the folder venv where this item says .venv: the folder name is your choice.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Virtual Environments and Packages",
         "url": "https://docs.python.org/3/tutorial/venv.html",
         "note": "Chapter 12. venv and pip."
@@ -2874,6 +3084,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "An Intro to Python's Package Installer: pip",
+        "url": "https://www.youtube.com/watch?v=UKOCoUvQXRU",
+        "note": "A tutorial on pip: installing a package and the command-line options. Use it for python -m pip install; the pip freeze and requirements.txt steps are on the two pages below. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "pip freeze (pip documentation)",
+        "url": "https://pip.pypa.io/en/latest/cli/pip_freeze/",
+        "note": "Read 'Examples': one environment saves its list with python -m pip freeze > requirements.txt and a second one installs from it with python -m pip install -r requirements.txt, this item's own two steps. The description says that from Python 3.12 the list leaves out pip itself.",
+        "kind": "docs"
+       },
+       {
+        "title": "Using Python's pip to Manage Your Projects' Dependencies (Real Python)",
+        "url": "https://realpython.com/what-is-pip/",
+        "note": "Read how to install with python -m pip, then the part on requirements.txt: python -m pip freeze > requirements.txt and python -m pip install -r requirements.txt. Skip the parts on upgrading and on a second requirements file for now.",
+        "kind": "notes"
+       },
        {
         "title": "Python Tutorial: Virtual Environments and Packages",
         "url": "https://docs.python.org/3/tutorial/venv.html",
@@ -2946,6 +3174,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       ],
       "src": [
        {
+        "title": "0.1 + 0.2 is NOT 0.3 in Most Programming Languages",
+        "url": "https://www.youtube.com/watch?v=Js99ciGwho0",
+        "note": "The description says it is all about floating-point errors and the IEEE 754 standard that most languages share. The sponsor link in the description is mCoding's, so the channel is probably mCoding (the listing did not show it, nor the length). Watch it for why 0.1 + 0.2 shows 0.30000000000000004. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Floating Point Numbers - Computerphile",
+        "url": "https://www.youtube.com/watch?v=PZRI1IfStY0",
+        "note": "Tom Scott on the Computerphile channel, about 9 minutes, pen and paper and no code. Floating point is scientific notation in binary, and the rounding errors it brings are why it goes wrong with money: the idea behind 'close, not exact'. It is not about Python. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Floating point error in Python (GeeksforGeeks)",
+        "url": "https://www.geeksforgeeks.org/python/floating-point-error-in-python/",
+        "note": "Read 'Common Floating Point Errors': format(n, \".30f\") shows 0.100000000000000005551115123126 for 0.1 (this item uses .20f), adding 0.1 ten times in a loop gives 0.9999999999999999, and 0.1 + 0.2 == 0.3 is False. Stop before the parts on Decimal and Fraction.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Floating-Point Arithmetic",
         "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
         "note": "Chapter 15. Why decimals are close, not exact."
@@ -3001,6 +3247,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "2-3: Comparing Floats",
+        "url": "https://www.youtube.com/watch?v=3fr1rcElLCI",
+        "note": "A video on comparing two floats for equality: == will not work in any language, and the description says it concentrates on Python. The search shows it is about 14 years old, from before math.isclose arrived in Python 3.5, so expect a tolerance written by hand, like the abs(a - b) < 1e-9 in this item. The channel and the length were not shown. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Floating Point Numbers: Precision, Comparison and Decimal (Python Guides)",
+        "url": "https://pythonguides.com/floating-point-numbers-in-python/",
+        "note": "Read 'How Do You Compare Floats in Python?': the same 0.1 + 0.2 compared four ways. == gives False; math.isclose, abs(total - 0.3) < 1e-9 and round(total, 2) == 0.3 give True. It says to pass abs_tol when you compare against zero. The page goes on to money, inf and nan: stop after that part.",
+        "kind": "notes"
+       },
+       {
+        "title": "math: Mathematical functions (Python documentation)",
+        "url": "https://docs.python.org/3/library/math.html",
+        "note": "Search the page for isclose. It gives the rule abs(a-b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol), the default rel_tol of 1e-09, and says that isclose(x, 0) is False for any x that is not 0 unless you add abs_tol. The page is long: read only that entry.",
+        "kind": "docs"
+       },
        {
         "title": "Python Tutorial: Floating-Point Arithmetic",
         "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
@@ -3059,6 +3323,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "pick",
         "Pick which cases stop with an error and which carry on with `inf` or `nan`"
        ]
+      ],
+      "src": [
+       {
+        "title": "How to check for NaN values in Python",
+        "url": "https://www.youtube.com/watch?v=CjyzF1xGPqc",
+        "note": "A short video. The one line of its description: use math.isnan() to check whether a float is nan. It covers the test, not inf and not the errors of 1 / 0 or math.sqrt(-1). The channel and the length were not shown; it is about 4 years old. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Python Float: Working With Floating-Point Numbers (Python Land)",
+        "url": "https://python.land/python-data-types/python-float",
+        "note": "Read 'Infinity and NaN': float(\"inf\") is bigger than any number, 1e308 * 10 gives infinity, nan == nan is False, and math.isnan() is the test. Those are this item's own lines. Skip the parts on rounding and f-strings for now.",
+        "kind": "notes"
+       },
+       {
+        "title": "math: Mathematical functions (Python documentation)",
+        "url": "https://docs.python.org/3/library/math.html",
+        "note": "Search the page for math.nan. It says that nan is not equal to any number, itself included, and that you test for it with isnan() and not with is or ==. math.inf (and -math.inf) are next to it. Read only those entries.",
+        "kind": "docs"
+       }
       ]
      }
     ],
@@ -3127,6 +3411,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "pick",
         "Pick `random.choice` for one item or `random.sample` for several without repeats"
        ]
+      ],
+      "src": [
+       {
+        "title": "Random Numbers in Python - Advanced Python 12 - Programming Tutorial",
+        "url": "https://www.youtube.com/watch?v=CsLsGCbnlJY",
+        "note": "Probably Patrick Loeber's Python Engineer: the listing did not show the channel, but his lesson page with the same title covers the random module and random.seed. Watch the random module part: the functions and how to call them after import random. The seed part is PY-43. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "The random module (CS 1210, University of Vermont)",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/12_randomness/random.html",
+        "note": "Clayton Cafiero. Read from the start to random.sample() and skip random.gauss(). choice picks one item, random() gives a decimal from 0 up to but not including 1, randint takes both ends, shuffle works in place, and the bug cards = random.shuffle(cards) prints None, which is this item's None. sample takes items with no repeats.",
+        "kind": "notes"
+       },
+       {
+        "title": "Generating Random Data in Python (Guide) (Real Python)",
+        "url": "https://realpython.com/python-random/",
+        "note": "Read the random module part of 'PRNGs in Python': randint between two endpoints, choice, sample for picking without repeats, and shuffle in place. The guide is long and goes on to NumPy and secure random numbers: stop there for now.",
+        "kind": "notes"
+       }
       ]
      },
      {
@@ -3177,6 +3481,26 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "pick",
         "Pick a seed to repeat a result, or no seed to get fresh numbers"
        ]
+      ],
+      "src": [
+       {
+        "title": "Random Numbers in Python - Advanced Python 12 - Programming Tutorial",
+        "url": "https://www.youtube.com/watch?v=CsLsGCbnlJY",
+        "note": "The same lesson as in PY-42. Watch the part on random.seed: the same seed gives the same numbers again. The lesson's page shows seeding with 1 and with 42, then seeding with 1 again. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Python - random.seed() method (GeeksforGeeks)",
+        "url": "https://www.geeksforgeeks.org/python/random-seed-in-python/",
+        "note": "Read the first example: without seed() the numbers differ on every run, and after random.seed(0) they are the same on every run. Then 'Reproducing Same Random Lists': a seed, then sample or shuffle. It does not say that the exact values of randint, choice and shuffle can change between Python versions: this item does.",
+        "kind": "notes"
+       },
+       {
+        "title": "Generating Random Data in Python (Guide) (Real Python)",
+        "url": "https://realpython.com/python-random/",
+        "note": "Read 'How Random Is Random?' and the start of 'The random Module': after random.seed(1234) the later calls repeat, and with no seed Python starts from the system time or a source of the operating system, so your numbers differ on every run. Stop before the NumPy part.",
+        "kind": "notes"
+       }
       ]
      },
      {
@@ -3230,6 +3554,32 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "say",
         "Say why a simulation is not exact"
        ]
+      ],
+      "src": [
+       {
+        "title": "Python Simulate Rolling Dice",
+        "url": "https://www.youtube.com/watch?v=1UGTD7M4-HQ",
+        "note": "A Python tutorial that simulates rolling dice and the chance of rolling two 1s (snake eyes): the same idea as counting the hits and dividing by the trials. It is about 10 years old; the channel and the length were not shown. No start time.",
+        "kind": "video"
+       },
+       {
+        "title": "Dealing with Uncertainty (Management Science, Dr. Tobias Vlcek)",
+        "url": "https://beyondsimulations.github.io/Management-Science/lectures/lec_04_monte_carlo.html",
+        "note": "Read 'Rolling the Dice 10,000 Times I' and 'II' and 'How Probability Converges': two dice add up to 7 by counting (6 of 36 = 16.67%) and by simulation (16.2%), and the estimates for 10, 100, 1,000, 10,000 and 100,000 rolls settle near 0.167. It uses NumPy, which comes later: take the idea and write your own loop with random. Stop before 'Monte Carlo Method'.",
+        "kind": "notes"
+       },
+       {
+        "title": "de Mere Risk: at least one 6 in four rolls of a die (math.bme.hu)",
+        "url": "https://math.bme.hu/~wettl/okt/ProbProg/21/01/p01_21en_deMere_Risk.html",
+        "note": "Read the part that rolls one die four times with randint(1, 6) in a list, counts the runs where 6 in seq is true and prints count / n (0.53 there), then the part that finds the exact chance by listing every outcome. That is this item's second program. The short formula 1 - (5/6) ** 4 is not on this page.",
+        "kind": "notes"
+       },
+       {
+        "title": "Roll the dice! Monte Carlo Simulations in Python (Curly Braces)",
+        "url": "https://blogg.fsh.se/2023/03/08/roll-the-dice-monte-carlo-simulations-in-python/",
+        "note": "A short personal blog post (3 minutes). Read the dice example: a for loop of two random.randint(1, 6) rolls, count the rolls that add up to 7, divide by the number of rolls: 0.166615, near 1/6. That is this item's first program. It uses 1,000,000 rolls where this item uses 100,000.",
+        "kind": "notes"
+       }
       ]
      }
     ],
@@ -3305,6 +3655,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Start using NumPy in 5 minutes! (Bro Code)",
+        "url": "https://www.youtube.com/watch?v=Gc-dwloxNFE",
+        "kind": "video",
+        "note": "Video 1 of Bro Code's 12-video NumPy playlist, 5 min 8 s. The description lists pip install numpy, import numpy as np, then making an array. Watch it for your first np.array(...) made from a list. Not seen: whether it adds two lists against two arrays (the page below does that). No start time."
+       },
+       {
+        "title": "Complete Python NumPy Tutorial (Keith Galli)",
+        "url": "https://www.youtube.com/watch?v=GB9ByFAIAH4",
+        "kind": "video",
+        "note": "Keith Galli's own upload, about 1 hour. The freeCodeCamp write-up of this tutorial lists 'NumPy vs Lists (speed, functionality)' and 'The Basics (creating arrays, shape, size, data type)' as its first parts: watch only those for this item. No start times were found."
+       },
+       {
+        "title": "Set up NumPy for linear algebra (theprogrammers)",
+        "url": "https://theprogrammers.in/courses/linear-algebra/numpy-for-linear-algebra",
+        "kind": "notes",
+        "note": "Read 'Vectors and matrices as arrays' and 'Why not just use Python lists?': it asks you to predict first, then shows [1, 2, 3, 10, 20, 30] for two lists and [11 22 33] for two arrays, which are this item's own numbers. Stop before '* versus @'. A new site (this page is dated 5 Dec 2026), a free community course from Kanpur, India. Fetched whole 10 Dec 2026."
+       },
+       {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
         "note": "Arrays, shape, slicing, reshape, sums, axis."
@@ -3363,6 +3731,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Complete Python NumPy Tutorial (Keith Galli)",
+        "url": "https://www.youtube.com/watch?v=GB9ByFAIAH4",
+        "kind": "video",
+        "note": "The part on the basics: creating arrays, then shape, size and data type (the part names come from the freeCodeCamp write-up of this tutorial). Say each value before the video prints it. No start times were found."
+       },
+       {
+        "title": "How Arrays Differ from Lists (CodeSignal, From Lists to Arrays)",
+        "url": "https://codesignal.com/learn/courses/from-lists-to-arrays/lessons/from-lists-to-arrays",
+        "kind": "notes",
+        "note": "Read the last two sections, 'Describing an Array: ndim, shape, and size' and 'What a Second Dimension Looks Like': a table of 2 rows and 3 columns gives ndim 2, shape (2, 3) and size 6, which is 2 * 3. Skip the first half (append). Fetched whole 10 Dec 2026: free to read without an account (the practice after it was not opened)."
+       },
+       {
+        "title": "NumPy quickstart (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/quickstart.html",
+        "kind": "docs",
+        "note": "In 'The Basics' it defines ndarray.ndim, ndarray.shape, ndarray.size and ndarray.dtype one after the other and says size is the product of the shape; then 'An example' prints them for a 3-by-5 array: (3, 5), 2, int64 and 15. Fetched whole (v2.5 manual, 10 Dec 2026); a long page, so stop after 'An example'."
+       },
+       {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
         "note": "Arrays, shape, slicing, reshape, sums, axis."
@@ -3420,6 +3806,24 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Useful NumPy functions you should know! (Bro Code)",
+        "url": "https://www.youtube.com/watch?v=81i_uSX9Vic",
+        "kind": "video",
+        "note": "6 min 59 s. Its description lists chapters: zeros() 0:00, ones() 1:29, full() 1:52, eye() 2:16, empty() 3:09, arange() 3:59, linspace() 5:16. Watch zeros, ones, arange and linspace; skip full, eye and empty. Title, length and date match row 8 of Bro Code's NumPy playlist (the listing itself did not name the channel). It starts at the first chapter, so no start time."
+       },
+       {
+        "title": "NumPy Array Factory Functions (CodeSignal, From Lists to Arrays)",
+        "url": "https://codesignal.com/learn/courses/from-lists-to-arrays/lessons/numpy-array-factory-functions",
+        "kind": "notes",
+        "note": "Short; read all of it. np.arange(0, 12, 2) gives [ 0  2  4  6  8 10] and stops before 12; np.linspace(0, 1, 5) gives five points with both ends; np.zeros(7) and np.ones(4) print with dots because they are float64. Its rule: arange when the step is the key detail, linspace when the number of points is. Fetched whole 10 Dec 2026: free to read without an account (the practice after it was not opened)."
+       },
+       {
+        "title": "Array creation (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/basics.creation.html",
+        "kind": "docs",
+        "note": "Read '1 - 1D array creation functions' and '3 - general ndarray creation functions': arange(10), linspace(1., 4., 6) (it guarantees the number of values and both ends, while arange does not include its stop), and zeros and ones with their float64 default. It warns that with a decimal step arange can include the stop value because of rounding. Skip the 2D functions, files and bytes."
+       },
+       {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
         "note": "Arrays, shape, slicing, reshape, sums, axis."
@@ -3468,6 +3872,30 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
        ]
       ],
       "src": [
+       {
+        "title": "How to Change the Data Type of NumPy Array?",
+        "url": "https://www.youtube.com/watch?v=NNl--RW75AM",
+        "kind": "video",
+        "note": "A video on changing an array's type with the .astype() function. Its description matches, word for word, the video description on GeeksforGeeks' page on the same topic, so the channel is probably GeeksforGeeks (not confirmed). About 5.5 years old, length not shown. Not seen: astype(int) on negative decimals (the page below has it)."
+       },
+       {
+        "title": "Learn NumPy data types in 8 minutes! (Bro Code)",
+        "url": "https://www.youtube.com/watch?v=fPopFeqw5sk",
+        "kind": "video",
+        "note": "Bro Code, 8 min 42 s (row 2 of the playlist, confirmed by a channel page and the playlist listing). The description explains the dtype keyword: it tells NumPy what kind of values an array holds, and otherwise NumPy guesses. Watch it for dtype. Not seen: astype, or the cut-off of astype(int). No start time."
+       },
+       {
+        "title": "Changing Array Data Types (CodeSignal, From Lists to Arrays)",
+        "url": "https://codesignal.com/learn/courses/from-lists-to-arrays/lessons/changing-array-data-types",
+        "kind": "notes",
+        "note": "Read all of it (short). astype(np.int64) on [7.9, 8.2, -1.7, -0.6] gives [ 7  8 -1  0]: it cuts off towards zero and does not round, so -1.7 becomes -1 (this item's [ 1 -1] case). astype(np.float64) on [3, 0, 5, 2] prints [3. 0. 5. 2.]. astype gives a new array and leaves the old one alone. Fetched whole 10 Dec 2026: free to read without an account."
+       },
+       {
+        "title": "Data types (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/basics.types.html",
+        "kind": "docs",
+        "note": "Read only 'Array types and conversions between types': .dtype shows the type, .astype() converts (z.astype(np.float64)), and Python's int and float work as dtypes. It does not show astype(int) on decimals. Stop before the table of C types; the overflow part (300 becomes 44 in int8) is a good extra, not this item."
+       },
        {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
@@ -3541,6 +3969,30 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Slicing in NumPy is easy! (Bro Code)",
+        "url": "https://www.youtube.com/watch?v=6WaBryk4fkE",
+        "kind": "video",
+        "note": "Bro Code, 11 min 7 s (row 5 of the playlist, July 2025). The description says slicing takes portions of an array with [start:stop:step] and works like Python list slicing. Watch for the end value being left out and for the step. Not seen: a[::-1] or the length rule (stop minus start). No start time."
+       },
+       {
+        "title": "Python NumPy Tutorial for Beginners #3 - Slicing Arrays (Code of the Future)",
+        "url": "https://www.youtube.com/watch?v=52p9o0iEw1c",
+        "kind": "video",
+        "note": "Video 3 of Code of the Future's NumPy series ('we explore slicing arrays'). The channel is confirmed by the code link in its description (github.com/code-of-the-future/Python-NumPy-Tut...). About 5.9 years old; length not shown. A second voice on the same idea. No start time."
+       },
+       {
+        "title": "The Basics of NumPy Arrays (Python Data Science Handbook, Jake VanderPlas)",
+        "url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb",
+        "kind": "notes",
+        "note": "Read 'One-Dimensional Subarrays': x1[:3], x1[3:], x1[1:4], x1[::2], x1[1::2], x1[::-1] to reverse and x1[4::-2], and its note that a negative step swaps the defaults for start and stop. The author's own copy on GitHub (it opens in the browser). Fetched whole 10 Dec 2026 from a CoCalc copy of the same file (the GitHub page itself was not opened). Older copies of the notebook use other numbers."
+       },
+       {
+        "title": "Indexing on ndarrays (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/basics.indexing.html",
+        "kind": "docs",
+        "note": "Read 'Slicing and striding' under 'Basic indexing': start:stop:step inside brackets, the usual rules of slicing, applied on each dimension; its examples are x[1:7:2] giving [1 3 5], x[5:] giving [5 6 7 8 9] and a negative step that walks towards smaller indices. Stop at 'Dimensional indexing tools'. Fetched whole (v2.5 manual, 10 Dec 2026); a dense reference page: check against it, do not learn from it first."
+       },
+       {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
         "note": "Arrays, shape, slicing, reshape, sums, axis."
@@ -3600,6 +4052,30 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       },
       "src": [
        {
+        "title": "Complete Python NumPy Tutorial (Keith Galli)",
+        "url": "https://www.youtube.com/watch?v=GB9ByFAIAH4",
+        "kind": "video",
+        "note": "The part 'Accessing/Changing Specific Elements, Rows, Columns, etc (slicing)' (the name comes from the freeCodeCamp write-up of this tutorial): one value, a whole row and a whole column of a 2D array. No start times were found."
+       },
+       {
+        "title": "NumPy multidimensional arrays are easy! (Bro Code)",
+        "url": "https://www.youtube.com/watch?v=EnhgbolbEe0",
+        "kind": "video",
+        "note": "Bro Code, 7 min 43 s (row 3 of the playlist, July 2025). The listing shows a three-dimensional array of letters, so it goes one step past this item (rows and columns). Watch for how a position is written with commas. Not seen: g[:, 1] or g[-1]. No start time."
+       },
+       {
+        "title": "The Basics of NumPy Arrays (Python Data Science Handbook, Jake VanderPlas)",
+        "url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb",
+        "kind": "notes",
+        "note": "Read 'Multidimensional Subarrays': x2[:2, :3] (two rows, three columns), x2[:3, ::2] (all rows, every other column), x2[::-1, ::-1]. Right after it, 'Accessing array rows and columns' has x2[:, 0] (first column), x2[0, :] and the short x2[0] (first row). Fetched whole 10 Dec 2026 from a CoCalc copy of the same file (the GitHub page itself was not opened)."
+       },
+       {
+        "title": "NumPy quickstart (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/quickstart.html",
+        "kind": "docs",
+        "note": "Read 'Indexing, slicing and iterating', the part on multidimensional arrays: b[2, 3] is the value in row 2, column 3, b[:, 1] is each row of the second column and b[-1] is the last row (the same as b[-1, :]), counting from 0: the same three kinds of pick as this item. Fetched whole (v2.5 manual, 10 Dec 2026). Stop before 'Shape manipulation'."
+       },
+       {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
         "note": "Arrays, shape, slicing, reshape, sums, axis."
@@ -3649,6 +4125,30 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
       ],
       "src": [
        {
+        "title": "Filtering in NumPy is easy! (Bro Code)",
+        "url": "https://www.youtube.com/watch?v=ITbUyiyQckY",
+        "kind": "video",
+        "note": "Bro Code, 8 min 11 s (row 10 of the playlist, August 2025). The description defines filtering as picking the elements that match a condition. Watch for a condition applied to an array and what it gives back. Not seen: counting the Trues with sum(), or setting values through a mask. No start time."
+       },
+       {
+        "title": "Complete Python NumPy Tutorial (Keith Galli)",
+        "url": "https://www.youtube.com/watch?v=GB9ByFAIAH4",
+        "kind": "video",
+        "note": "The part 'Advanced Indexing and Boolean Masking' near the end (Class Central's outline of this tutorial lists it). A condition used as an index on a data array. No start time was found."
+       },
+       {
+        "title": "Boolean Masking (VizLearn)",
+        "url": "https://vizlearn.in/numpy/boolean_masking.html",
+        "kind": "notes",
+        "note": "Fetched whole. Read the first example (a > 5 gives True or False for each value; a[a > 5] picks them; (a > 5).sum() counts and .mean() gives the fraction) and 'Assigning through a mask' (a[a < 0] = 0 and b[b % 2 == 0] *= 10, like this item's set-the-evens-to-0). Then stop: the long lower sections repeat and have some odd wording. Its examples have Run buttons. A small site by one author (Ashish Jangra)."
+       },
+       {
+        "title": "Indexing on ndarrays (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/basics.indexing.html",
+        "kind": "docs",
+        "note": "Read 'Boolean array indexing' under 'Advanced indexing': an index array of Booleans, such as the one a comparison returns, picks the elements; the page also changes values through a mask with x[x < 0] += 20 (like this item's set-the-evens-to-0). Fetched whole (v2.5 manual, 10 Dec 2026); a dense reference page, so check against it."
+       },
+       {
         "title": "NumPy: the absolute basics for beginners",
         "url": "https://numpy.org/doc/stable/user/absolute_beginners.html",
         "note": "Arrays, shape, slicing, reshape, sums, axis."
@@ -3695,6 +4195,32 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "pick",
         "Pick a slice or a list of positions when you want a copy"
        ]
+      ],
+      "src": [
+       {
+        "title": "Python NumPy Tutorial for Beginners #4 - View and Copy (Code of the Future)",
+        "url": "https://www.youtube.com/watch?v=xW3XsG4B8Nw",
+        "kind": "video",
+        "note": "Video 4 of Code of the Future's NumPy series ('we explore the view and copy commands in NumPy'). The channel is probably Code of the Future, not confirmed: the title pattern and number match the series list on that channel's GitHub repo ('Tutorial 4 - View and Copy') and video 3, whose description links that repo. About 5.9 years old; length not shown. Not seen: np.shares_memory. No start time."
+       },
+       {
+        "title": "Copies and views (NumPy user guide)",
+        "url": "https://numpy.org/doc/stable/user/basics.copies.html",
+        "kind": "docs",
+        "note": "Fetched whole. Read 'Indexing operations': y = x[1:3] is a view, so changing x[1:3] changes y; advanced indexing such as x[[1, 2]] gives a copy (this item's a[[1, 2]]). It tells a view from a copy with .base, not np.shares_memory, which this item uses. The reshape and ravel part goes beyond the item."
+       },
+       {
+        "title": "Views versus Copies (VizLearn)",
+        "url": "https://vizlearn.in/numpy/views_vs_copies.html",
+        "kind": "notes",
+        "note": "Fetched whole. It uses np.shares_memory as this item does, and compares a[1:4] with a[[1, 2, 3]]. Its list: slicing, reshape and transpose give views; boolean masks, fancy indexing, flatten, copy and astype give copies. Read the first example, 'How to tell what you are holding' and 'The bug this causes'; the long lower sections repeat and have some odd wording."
+       },
+       {
+        "title": "The Basics of NumPy Arrays (Python Data Science Handbook, Jake VanderPlas)",
+        "url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb",
+        "kind": "notes",
+        "note": "Read 'Subarrays as No-Copy Views': a 2-by-2 piece x2_sub = x2[:2, :2] is changed (x2_sub[0, 0] = 99) and the original changes too; it says this is where NumPy slices differ from list slices, which are copies. The next part, 'Creating Copies of Arrays', shows .copy() leaving the original alone. Fetched whole 10 Dec 2026 from a CoCalc copy of the same file (the GitHub page itself was not opened)."
+       }
       ]
      }
     ],
