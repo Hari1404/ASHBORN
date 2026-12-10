@@ -10,10 +10,13 @@ function card(id: string) {
 }
 
 describe("the page of the course", () => {
-  it("is the course link of the data for a lesson of that course, for a module and for the course itself", () => {
+  it("is the module page for a lesson or a module of IBM Python, and the course page for the course itself", () => {
     const ibm = COURSE_LINKS["coursera/ibm-python"].url
-    expect(courseLinkOf("coursera/ibm-python/m3/3.2")).toBe(ibm)
-    expect(courseLinkOf("coursera/ibm-python/m2")).toBe(ibm)
+    // Hari, 10 Dec: the click must open the lesson's module, not the front page of the course.
+    expect(courseLinkOf("coursera/ibm-python/m3/3.2")).toBe(`${ibm}/home/module/3`)
+    expect(courseLinkOf("coursera/ibm-python/m1/1.3")).toBe(`${ibm}/home/module/1`)
+    expect(courseLinkOf("coursera/ibm-python/m2")).toBe(`${ibm}/home/module/2`)
+    expect(courseLinkOf("coursera/ibm-python/m4")).toBe(`${ibm}/home/module/4`)
     expect(courseLinkOf("coursera/ibm-python")).toBe(ibm)
     expect(courseLinkOf("coursera/math-ml/c1")).toBe(COURSE_LINKS["coursera/math-ml/c1"].url)
     expect(courseLinkOf("coursera/math-ml/c3")).toBe(COURSE_LINKS["coursera/math-ml/c3"].url)
@@ -31,13 +34,15 @@ describe("the page of the course", () => {
       if (item.via === undefined) continue
       withVia += 1
       const url = card(item.id)?.via?.url
-      expect(url, item.id).toMatch(/^https:\/\/www\.coursera\.org\/learn\/[a-z-]+$/)
+      expect(url, item.id).toMatch(/^https:\/\/www\.coursera\.org\/learn\/[a-z-]+(\/home\/module\/[1-5])?$/)
     }
     expect(withVia).toBe(64)
   })
 
-  it("goes with the right course: Python items to the IBM page, Linear algebra to course 1, Probability to course 3", () => {
-    expect(card("PY-13")?.via?.url).toBe("https://www.coursera.org/learn/python-for-applied-data-science-ai")
+  it("goes with the right course: Python items to their IBM module, Linear algebra to course 1, Probability to course 3", () => {
+    expect(card("PY-13")?.via?.url).toBe("https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/3")
+    expect(card("PY-22")?.via?.url).toBe("https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/2")
+    expect(card("NP-1")?.via?.url).toBe("https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/4")
     expect(card("LA-1")?.via?.url).toBe("https://www.coursera.org/learn/machine-learning-linear-algebra")
     expect(card("PB-1")?.via?.url).toBe("https://www.coursera.org/learn/machine-learning-probability-and-statistics")
   })

@@ -46,11 +46,13 @@ afterEach(() => {
 })
 
 describe("Where to learn: the links", () => {
-  it("makes the Coursera course name a link to the course page", () => {
+  it("makes the Coursera course name and the lesson words one link to the lesson's module", () => {
     show("PY-13")
     const course = tile().querySelector<HTMLAnchorElement>("a.ab-learn-ccourse")
-    expect(course?.getAttribute("href")).toBe("https://www.coursera.org/learn/python-for-applied-data-science-ai")
-    expect(course?.textContent).toBe("IBM Python for Data Science, AI and Development")
+    expect(course?.getAttribute("href")).toBe("https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/3")
+    expect(course?.querySelector("b")?.textContent).toBe("IBM Python for Data Science, AI and Development")
+    // Hari, 10 Dec: a click on the lesson words did nothing; they are inside the link now.
+    expect(course?.querySelector("small")?.textContent).toContain("Module 3")
     expect(course?.getAttribute("target")).toBe("_blank")
     expect(course?.getAttribute("rel")).toBe("noopener noreferrer")
   })

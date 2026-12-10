@@ -1009,6 +1009,9 @@
   color: inherit;
   text-underline-offset: 3px;
 }
+.ab-learn-cwhere a.ab-learn-ccourse small {
+  display: block;
+}
 .ab-learn-cwhere a.ab-learn-ccourse:focus-visible {
   outline: 2px solid var(--ab-learn-s);
   outline-offset: 2px;

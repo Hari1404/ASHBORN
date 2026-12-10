@@ -19,7 +19,7 @@
 //     the card.
 //   - src grows by checkpoint (the item links work, Hari, 7 Dec 2026, PLAN_ITEM_LINKS.md): a FINISHED item has at least one YouTube video
 //     and one page of notes or docs, at most 5 links, each with a note and a kind (video, notes, docs). Finished so far: PY-1 to NP-8
-//     (checkpoint 01, 8 Dec 2026; checkpoint 02, 9 Dec 2026; checkpoint 03 part 1, 10 Dec 2026); the list is LINKS_DONE_THROUGH in src/lib/learnLinks.test.ts, which holds them to this bar. Every
+//     (checkpoint 01, 8 Dec 2026; checkpoint 02, 9 Dec 2026; checkpoint 03, 10 Dec 2026; PY-13 to PY-23 hold both sets of picks, step F); the list is LINKS_DONE_THROUGH in src/lib/learnLinks.test.ts, which holds them to this bar. Every
 //     address came from a web search result or a page opened in a research chat, none was typed from memory; a video is judged by its title, description and chapters
 //     (its watch page could not always be opened), not watched. The old docs links have no kind and are drawn as docs. A start time (&t=) is used only where the video lists the chapter.
 //   - ONE line is DRAFT and not from the pack: the idea of region git/D. It is empty in the hub mock, the layout
@@ -1088,6 +1088,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "kind": "notes"
        },
        {
+        "title": "For Loops in Python",
+        "url": "https://codehs.com/tut/for-loops-in-python",
+        "note": "CodeHS. Read 'Customize with the range() function': start, end and step, and range(3) as 0 1 2.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1156,6 +1162,18 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "title": "Python for Everybody: Strings",
         "url": "https://www.py4e.com/html3/06-strings",
         "note": "Read 'Traversal through a string with a loop' (for char in fruit gives one character at a time) and 'Looping and counting'.",
+        "kind": "notes"
+       },
+       {
+        "title": "Iterating over strings",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/11_loops/iterating_over_strings.html",
+        "note": "Clayton Cafiero, UVM. A short page: for letter in \"cat\" gives c, a, t, one character at a time.",
+        "kind": "notes"
+       },
+       {
+        "title": "For Loops in Python",
+        "url": "https://codehs.com/tut/for-loops-in-python",
+        "note": "CodeHS. Read 'Strings, lists, and more' and 'Beyond the basics': a vowel count over a string, and why a capital A is missed.",
         "kind": "notes"
        },
        {
@@ -1315,6 +1333,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "title": "Python for Everybody: Strings",
         "url": "https://www.py4e.com/html3/06-strings",
         "note": "Read 'Looping and counting': a counter starts at 0 and goes up by 1 only when a test is true.",
+        "kind": "notes"
+       },
+       {
+        "title": "Math and Python: loops and summation",
+        "url": "https://www.uvm.edu/~cbcafier/cs1210/book/11_loops/loops_and_summation.html",
+        "note": "Clayton Cafiero, UVM. 'Calculating a sum in a loop' names the accumulator; 'Products' shows why a product starts at 1.",
         "kind": "notes"
        }
       ]
@@ -1478,6 +1502,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "kind": "notes"
        },
        {
+        "title": "Python Tutorial for Beginners 8: Functions",
+        "url": "https://www.youtube.com/watch?v=9Os0o3wzS_I",
+        "note": "Corey Schafer. How to define a function with def, call it, pass arguments in and return a value.",
+        "kind": "video"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1562,6 +1592,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "kind": "notes"
        },
        {
+        "title": "4.10: Fruitful functions and void functions",
+        "url": "https://eng.libretexts.org/Bookshelves/Computer_Science/Programming_Languages/Python_for_Everybody_4e_(Severance)/04%3A_Functions/4.10%3A_Fruitful_functions_and_void_functions",
+        "note": "Chuck Severance. A function that only shows something gives None; addtwo(3, 5) uses return and gives 8.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1635,6 +1671,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "kind": "notes"
        },
        {
+        "title": "6.6 Keyword arguments",
+        "url": "https://openstax.org/books/introduction-python-programming/pages/6-6-keyword-arguments",
+        "note": "OpenStax. Keyword against positional arguments (positional first), then default values such as hemi=\"N\".",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: More Control Flow Tools",
         "url": "https://docs.python.org/3/tutorial/controlflow.html",
         "note": "Chapter 4. if, for, range, break, functions."
@@ -1703,9 +1745,21 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "kind": "notes"
        },
        {
-        "title": "Python Variable Scope and the LEGB Rule (DataCamp)",
-        "url": "https://www.datacamp.com/tutorial/scope-of-variables-python",
-        "note": "Read the Local and Global parts: order_id made inside a function gives a NameError when printed outside, and a function can read a global greeting. Stop before nonlocal.",
+        "title": "Python Tutorial: Variable Scope - Understanding the LEGB rule and global/nonlocal statements",
+        "url": "https://www.youtube.com/watch?v=QVdf0LgmICw",
+        "note": "Corey Schafer. Where a name can be seen and why a missing name gives an error. It goes on to global and nonlocal, which this item does not ask for.",
+        "kind": "video"
+       },
+       {
+        "title": "11.2. Variable scope",
+        "url": "https://interactivetextbooks.tudelft.nl/programming-foundations/content/chapter-11-functions/global-local-variables.html",
+        "note": "TU Delft. Read examples 1, 2, 3 and 5: reading an outside name, the NameError, a name that is gone outside, and why assigning inside leaves the outside name alone. Stop before example 6.",
+        "kind": "notes"
+       },
+       {
+        "title": "6.3 Variable scope",
+        "url": "https://openstax.org/books/introduction-python-programming/pages/6-3-variable-scope",
+        "note": "OpenStax. Read 'Local scope': a name made inside a function exists only while it runs.",
         "kind": "notes"
        }
       ]
@@ -1803,6 +1857,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "kind": "notes"
        },
        {
+        "title": "List Syntax",
+        "url": "https://introcs-python.cs.luc.edu/lists/listsyntax.html",
+        "note": "Loyola Chicago. Creating a list, index from 0 and -1, len, the slice start:stop (stop left out), and the in test.",
+        "kind": "notes"
+       },
+       {
         "title": "Python Tutorial: Data Structures",
         "url": "https://docs.python.org/3/tutorial/datastructures.html",
         "note": "Chapter 5. Lists, tuples, sets, dictionaries, loops."
@@ -1883,6 +1943,12 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
         "title": "How to Use sorted() and .sort() in Python (Real Python)",
         "url": "https://realpython.com/python-sort/",
         "note": "Read 'Understanding the Differences Between .sort() and sorted()': sorted() gives a new list and leaves the original; .sort() changes the list and gives back None, so x = values.sort() leaves x as None.",
+        "kind": "notes"
+       },
+       {
+        "title": "List Methods",
+        "url": "https://introcs-python.cs.luc.edu/lists/listmethods.html",
+        "note": "Loyola Chicago. Read 'Adding Elements', 'Removing Elements' (pop gives the value back) and 'Sorting and Reversing' beside 'Built-in Functions': sort() changes the list, sorted() makes a new one.",
         "kind": "notes"
        },
        {
@@ -9224,11 +9290,37 @@ export const TIER1_SUBJECTS: readonly LearnSubject[] = [
  }
 ]
 
-// The page of each course, by the path of the course in the catalogue (DRAFT, from the layout page).
+// The page of each course, by the path of the course in the catalogue (DRAFT, from the layout page), and the page of each IBM module
+// (Hari, 10 Dec 2026: the Coursera link must take him to the lesson, not leave him on the course front page). The card takes the
+// longest key that is the lesson path or a parent of it (courseLinkOf), so a lesson of IBM module 3 opens module 3. The module address
+// is Coursera's own: https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/5 is given in a Coursera Community
+// answer (found by a web search on 10 Dec 2026); modules 1 to 4 are the same address with their number. A module page opens for a
+// learner who is signed in and enrolled; anyone else is sent to the course page. The Math courses have no module link yet: their
+// items point at the whole course ("module not checked"), so they open the course page.
 export const COURSE_LINKS: Readonly<Record<string, CourseLink>> = {
  "coursera/ibm-python": {
   "name": "IBM Python for Data Science, AI & Development",
   "url": "https://www.coursera.org/learn/python-for-applied-data-science-ai"
+ },
+ "coursera/ibm-python/m1": {
+  "name": "IBM Python, module 1: Python Basics",
+  "url": "https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/1"
+ },
+ "coursera/ibm-python/m2": {
+  "name": "IBM Python, module 2: Data Structures",
+  "url": "https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/2"
+ },
+ "coursera/ibm-python/m3": {
+  "name": "IBM Python, module 3: Fundamentals",
+  "url": "https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/3"
+ },
+ "coursera/ibm-python/m4": {
+  "name": "IBM Python, module 4: Working with Data",
+  "url": "https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/4"
+ },
+ "coursera/ibm-python/m5": {
+  "name": "IBM Python, module 5: APIs and Data Collection",
+  "url": "https://www.coursera.org/learn/python-for-applied-data-science-ai/home/module/5"
  },
  "coursera/math-ml/c1": {
   "name": "Linear Algebra for Machine Learning and Data Science",

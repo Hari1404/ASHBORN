@@ -33,7 +33,7 @@ export type CardBlock =
 
 export type CardNeed = { label: string; why: TextPart[]; hard: boolean; href: string }
 export type CardAbility = { kind: AbilityKind; parts: TextPart[] }
-// url is the page of the course on Coursera (COURSE_LINKS of tier1.ts), or null when the course has none: the course name on the card is a link to it (Hari, 7 Dec: the click did not go to the course).
+// url is the page of the lesson's IBM module or of the course on Coursera (COURSE_LINKS of tier1.ts), or null when the course has none: the course name and the lesson words on the card are one link to it (Hari, 7 Dec: the click did not go to the course; 10 Dec: it must open the lesson's module).
 export type CardVia = { course: string; where: string; tags: string[]; path: string; url: string | null }
 // kind is what the reading is; a reading that has none is docs.
 export const READING_KIND_WORDS: Readonly<Record<ReadingKind, string>> = { video: "Video", notes: "Notes", docs: "Docs", practice: "Practice" }
@@ -184,7 +184,7 @@ export function chipsOfNeeds(index: LearnIndex, needs: readonly Need[]): CardNee
 }
 
 // ---- The card ----
-// The page of the course a lesson path is under: the longest key of COURSE_LINKS that is the path or a parent of it.
+// The page a lesson path opens: the longest key of COURSE_LINKS that is the path or a parent of it (an IBM module page before the IBM course page).
 export function courseLinkOf(path: string): string | null {
   const keys = Object.keys(COURSE_LINKS)
     .filter((key) => path === key || path.startsWith(key + "/"))

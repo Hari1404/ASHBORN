@@ -477,14 +477,18 @@ export default function LearnItemCard({ card, backRef, enter = "open", learn = n
                 <div className="ab-learn-cwhere">
                   <CourseraMark />
                   <div>
+                    {/* The course name AND the lesson words are one link (Hari, 10 Dec: a click on the lesson did nothing). */}
                     {card.via.url === null ? (
-                      <b>{card.via.course}</b>
+                      <>
+                        <b>{card.via.course}</b>
+                        <small>{card.via.where}</small>
+                      </>
                     ) : (
                       <ExternalLink className="ab-learn-ccourse" href={card.via.url}>
                         <b>{card.via.course}</b>
+                        <small>{card.via.where}</small>
                       </ExternalLink>
                     )}
-                    <small>{card.via.where}</small>
                   </div>
                 </div>
                 <div className="ab-learn-ctags">
