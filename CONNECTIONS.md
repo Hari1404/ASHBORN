@@ -1478,6 +1478,41 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:TIMER.TESTS @ src/components/TimerScreen.test.tsx = reserves the whole stack of a running switch too`
 - Check by hand: on a laptop open #timer, start a session on an item that has a lesson and look: above Pause stands the switch with the two sources (the pill moves like a drop of liquid), under the buttons a thin bar and the line with the time of each source, and the line in the dial is in the colour of the source. Tap the other source: the line changes colour and the bar grows. Pause: the switch is dimmed, a tap on it shakes it once. Open the stop alert: it also says the time of each source. On a phone (or with ?lite=1) the same switch has a plain pill that jumps. On a small phone (375 x 667) the dial is smaller, and the bar and its line are fully on the screen under Hold to end session without scrolling.
 
+## Connections on FLOORS
+
+### C100: Floors turns a moment into a day with the Pro Timer's own date helper
+- Tags: `AB:FLOORS.RULES`, `AB:TIMER.MATHS`
+- If you change: the function localDay in timerMaths.ts (how a moment becomes a calendar day in a time zone), or the function floorsToday in floorsRules.ts
+- Then also: Floors judges days, and a day is a local date in the device's time zone (DECISIONS_FLOORS.md F2). A session belongs to the day the timer saved when it started, worked out with the same localDay. If localDay changes, every day boundary of Floors moves with it. floorsToday must stay a plain call of localDay: Floors has no second date helper. Floors also has its own addDays and daysBetween (calendar arithmetic on a day that has no time of day); the test "gives the same answers as the ones of learnRules" keeps them equal to the ones in learnRules.ts.
+- If you forget: a session counts for one day on the timer and for another day in Floors, or a day closes early or late.
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = import { localDay } from "./timerMaths"`
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = return localDay(nowMs, timeZone)`
+- Anchor: `AB:TIMER.MATHS @ src/lib/timerMaths.ts = export function localDay(ms: number, timeZone: string): string {`
+- Anchor: `src/lib/floorsRules.test.ts = expect(floorsToday(ms, "Asia/Kolkata")).toBe(J + "05")`
+- Check by hand: nothing.
+
+### C101: The names of a day's result and of the events are written here and will be written again in the database
+- Tags: `AB:FLOORS.RULES`
+- If you change: the status of a day (hit, skip, miss, not_judged), the type of an event (floor_cleared, attempt_reset, skip_used, day_corrected), the end reason of an attempt (miss, cleared), or the fields of a closed day (date, score, sessions, formulaVersion, status, floor, attemptId)
+- Then also: the database packet (13B) writes the same names again in its checks (day_results.status, floor_events.type, floor_attempts.end_reason) and the app-calls packet (13C) writes them again where it reads the rows. When those packets are built, change the database in the same packet. A name that has been stored is never renamed: old rows keep it. The tests write the names again on purpose: change both and run npm test.
+- If you forget: the database refuses a row that the rules produce, or the app does not know a row that the database stores.
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type DayStatus = "hit" | "skip" | "miss" | "not_judged"`
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorEventType = "floor_cleared" | "attempt_reset" | "skip_used" | "day_corrected"`
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = endReason: "miss" | "cleared" | null`
+- Anchor: `src/lib/floorsRules.test.ts = expect(r.closed.slice(-3).map((x) => x.status)).toEqual(["miss", "miss", "miss"])`
+- Anchor: `src/lib/floorsRules.test.ts = expect(count(s, "floor_cleared")).toBe(1)`
+- Check by hand: nothing yet. After Packet 13B compare the checks in the database with these names.
+
+### C102: The formula version of the day score is written here and stored on every closed day
+- Tags: `AB:FLOORS.RULES`, `AB:TIMER.API`
+- If you change: the way the day number is worked out (supabase/day_score.sql, DECISIONS_DAY_SCORE.md), or the constant FLOORS_FORMULA_VERSION
+- Then also: every closed day stores the version of the formula that made its score (DECISIONS_FLOORS.md F10). The database has no version of its own: it exists only here. When a change of the formula changes the number of a day, raise FLOORS_FORMULA_VERSION in the same packet and change the test that writes 2 again. Past days keep their old version, score and status: Floors never recomputes the past (example E13).
+- If you forget: new days are stored with the old version, and later nobody can tell which days were counted with which formula.
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export const FLOORS_FORMULA_VERSION = 2`
+- Anchor: `AB:TIMER.API @ src/lib/timerApi.ts = export async function timerDayScore(day: string): Promise<DayScore> {`
+- Anchor: `src/lib/floorsRules.test.ts = expect(FLOORS_FORMULA_VERSION).toBe(2)`
+- Check by hand: after any change of supabase/day_score.sql ask the owner whether the number of a day changed; if it did, raise the version.
+
 ## Things to know (no check is possible)
 - The Project URL and the publishable key are meant to be in the browser app: row-level security (not yet written, there are no tables) is what protects data. The secret key must never be in the project. .env is ignored by git (Packet 03A checks this before it creates the file).
 - Sign-ups are OFF in the Supabase dashboard. Users are created there by hand, with "Auto Confirm User" ticked.
