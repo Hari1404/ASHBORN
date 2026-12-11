@@ -1491,17 +1491,17 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `src/lib/floorsRules.test.ts = expect(floorsToday(ms, "Asia/Kolkata")).toBe(J + "05")`
 - Check by hand: nothing.
 
-### C101: The names of a day's result and of the events are written here and will be written again in the database
+### C101: The names of a day's result and of the events are written in the rules and again in the database
 - Tags: `AB:FLOORS.RULES`
 - If you change: the status of a day (hit, skip, miss, not_judged), the type of an event (floor_cleared, attempt_reset, skip_used, day_corrected), the end reason of an attempt (miss, cleared), or the fields of a closed day (date, score, sessions, formulaVersion, status, floor, attemptId)
-- Then also: the database packet (13B) writes the same names again in its checks (day_results.status, floor_events.type, floor_attempts.end_reason) and the app-calls packet (13C) writes them again where it reads the rows. When those packets are built, change the database in the same packet. A name that has been stored is never renamed: old rows keep it. The tests write the names again on purpose: change both and run npm test.
+- Then also: supabase/floors_schema.sql writes the same names in its checks (day_results.status, floor_events.type, floor_attempts.end_reason), and src/lib/floorsSql.test.ts compares them with the rules (C103). The app-calls packet (13C) writes them again where it reads the rows. Change all places in the same packet. A name that has been stored is never renamed: old rows keep it. The tests write the names again on purpose: change both and run npm test.
 - If you forget: the database refuses a row that the rules produce, or the app does not know a row that the database stores.
 - Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type DayStatus = "hit" | "skip" | "miss" | "not_judged"`
 - Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorEventType = "floor_cleared" | "attempt_reset" | "skip_used" | "day_corrected"`
 - Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = endReason: "miss" | "cleared" | null`
 - Anchor: `src/lib/floorsRules.test.ts = expect(r.closed.slice(-3).map((x) => x.status)).toEqual(["miss", "miss", "miss"])`
 - Anchor: `src/lib/floorsRules.test.ts = expect(count(s, "floor_cleared")).toBe(1)`
-- Check by hand: nothing yet. After Packet 13B compare the checks in the database with these names.
+- Check by hand: after a change of a name, see C103 (the SQL is run again by hand).
 
 ### C102: The formula version of the day score is written here and stored on every closed day
 - Tags: `AB:FLOORS.RULES`, `AB:TIMER.API`
@@ -1512,6 +1512,17 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:TIMER.API @ src/lib/timerApi.ts = export async function timerDayScore(day: string): Promise<DayScore> {`
 - Anchor: `src/lib/floorsRules.test.ts = expect(FLOORS_FORMULA_VERSION).toBe(2)`
 - Check by hand: after any change of supabase/day_score.sql ask the owner whether the number of a day changed; if it did, raise the version.
+
+### C103: The Floors database holds what the rules produce: the names, the fields and the seed are written twice
+- Tags: `AB:FLOORS.RULES`, `AB:FLOORS.SQLTESTS`
+- If you change: a field of FloorsState, FloorSetting, FloorAttempt, DayResult or FloorEvent in floorsRules.ts, a status, an event type or an end reason, a target, number of days, number of skips, name, colour or glyph in DECISIONS_FLOORS.md section 2, or the name or arguments of a function in supabase/floors_schema.sql
+- Then also: change supabase/floors_schema.sql, supabase/floors_verify.sql and src/lib/floorsSql.test.ts in the same packet, and the owner runs the SQL again by hand. "create table if not exists" does not change a table that is already there: a new column or a changed check needs its own ALTER TABLE line. A changed seed does not change the floors of a person who has already started: that is floors_set_setting.
+- If you forget: the database refuses what the rules produce, or drops a field, and the floors of the app and of the database drift apart.
+- Anchor: `AB:FLOORS.SQLTESTS @ src/lib/floorsSql.test.ts = describe("the Floors SQL file agrees with the rules (Packet 13B)", () => {`
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorSetting = { floor: number; target: number; days: number; skips: number }`
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorAttempt = {`
+- Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorsState = {`
+- Check by hand: after any change in supabase/floors_schema.sql run npm test, run the SQL in the Supabase SQL Editor, then supabase/floors_verify.sql: in all 22 rows result and expect are the same.
 
 ## Things to know (no check is possible)
 - The Project URL and the publishable key are meant to be in the browser app: row-level security (not yet written, there are no tables) is what protects data. The secret key must never be in the project. .env is ignored by git (Packet 03A checks this before it creates the file).

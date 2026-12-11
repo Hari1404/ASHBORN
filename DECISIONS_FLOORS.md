@@ -5,7 +5,7 @@
 Project ASHBORN, owner Hari. Locked 2026-12-10 by the owner's "ok" to the planner's picks (START_HERE section 5, items 1 to 7, and the "Also" items).
 This file wins over START_HERE, RULES_STRICT.md and FLOORS_V2_HANDOFF.md where they disagree. Nothing is built.
 Packets cite rules by ID (F1, F2, ...) and examples by ID (E1, E2, ...).
-Five details in section 10 (P1 to P5) are PENDING. P1 to P4 are written into the packets as defaults (his rule: choose, mark it as a default, change later). P5 (targets in minutes) needs his answer before the database seed, Packet 13B.
+Five details in section 10 (P1 to P5) are PENDING. P1 to P4 are written into the packets as defaults (his rule: choose, mark it as a default, change later). P5 is answered (2026-12-11): the targets are minutes, 60 / 90 / 120 / 180 / 240 / 270 / 300.
 Checkpoint K (2026-12-10): the real repo was read; section 12 lists what it changed.
 rules_ref/ holds an executable copy of these rules (TypeScript, pure functions) with every example below as a passing test (checkpoint J).
 
@@ -22,13 +22,13 @@ The seam with the day score: Floors never computes a score. It reads, per local 
 ## 2. Floors table (defaults; every value is a setting, see section 5)
 | Floor | Name | Target | Days | Skips per attempt | Colour | Glyph |
 |---|---|---|---|---|---|---|
-| 1 | First step | 30 | 14 | 1 | #989898 | . |
-| 2 | Finding rhythm | 40 | 21 | 1 | #ae9a8d | ~ |
-| 3 | Building heat | 45 | 28 | 2 | #c97152 | * |
-| 4 | In the zone | 55 | 35 | 2 | #f0772d | o |
-| 5 | Locked in | 65 | 42 | 3 | #f9a129 | # |
-| 6 | Near the top | 70 | 49 | 3 | #f2cd6f | 8 |
-| 7 | The summit | 75 | 56 | 3 | #fdf6d8 | M |
+| 1 | First step | 60 | 14 | 1 | #989898 | . |
+| 2 | Finding rhythm | 90 | 21 | 1 | #ae9a8d | ~ |
+| 3 | Building heat | 120 | 28 | 2 | #c97152 | * |
+| 4 | In the zone | 180 | 35 | 2 | #f0772d | o |
+| 5 | Locked in | 240 | 42 | 3 | #f9a129 | # |
+| 6 | Near the top | 270 | 49 | 3 | #f2cd6f | 8 |
+| 7 | The summit | 300 | 56 | 3 | #fdf6d8 | M |
 
 Miss #ff5a4d, skip #8a8a8a. Heat ramp colours (decided 2026-12-09). Floor names are the old app's names.
 The fastest possible climb, every day a hit, is 245 days. The expected time is about 10 months at 19 hits in 20 days and about 22 months at 9 in 10 (sims_rules/).
@@ -101,7 +101,7 @@ Floors counts these records and never recomputes the past from scores. A formula
 - Achievements (Phase 2) read events, not counters.
 
 ## 4. Worked examples (Packet A turns each into a test)
-Dates are in 2027; Mon 4 Jan 2027 starts each attempt unless stated. Floor 1 = target 30, 14 days, 1 skip. Floor 3 = target 45, 28 days, 2 skips.
+Dates are in 2027; Mon 4 Jan 2027 starts each attempt unless stated. Floor 1 = target 30, 14 days, 1 skip. Floor 3 = target 45, 28 days, 2 skips. These are the numbers of the examples (the old points). Since P5 the seeded targets are minutes; the examples stay as written, because the rules only compare a score with a target.
 
 | ID | Setup | Expected |
 |---|---|---|
@@ -128,7 +128,7 @@ Also port from sims/v2_sim.py: 31 clean days after a gap are clearable; catch-up
 ## 5. Settings (one place per floor), owner-facing wording
 | Key | Label | Line under it | Default | Applies |
 |---|---|---|---|---|
-| target | Target | Score a day needs to be a hit. | 30 / 40 / 45 / 55 / 65 / 70 / 75 | From the next attempt |
+| target | Target | Score a day needs to be a hit. | 60 / 90 / 120 / 180 / 240 / 270 / 300 | From the next attempt |
 | days | Days | Days to clear this floor. | 14 / 21 / 28 / 35 / 42 / 49 / 56 | From the next attempt |
 | skips | Skips | Skips per attempt. Not on the last day, not two in a row. | 1 / 1 / 2 / 2 / 3 / 3 / 3 | From the next attempt |
 
@@ -190,7 +190,7 @@ Hold time is not a setting.
 
 Cut: FLOOR 0N REACHED, NEXT FLOOR, LAST DAYS, AHEAD, CURRENT, WHILE YOU WERE AWAY, OKAY.
 
-## 8. Data (proposed; Supabase is provisional; Packet A finalises names and keys)
+## 8. Data (finalised by Packet 13B: the names and keys are the ones in supabase/floors_schema.sql, which also has one small state row, floor_state)
 - **floor_settings**: floor, name, target, days, skips, colour, glyph, updated_at.
 - **floor_attempts**: id, floor, started_on, target, days, skips (copied at start), ended_on, end_reason (miss / cleared).
 - **day_results**: one row per profile per date (unique, so catch-up is idempotent). Columns: score, formula_version, status (hit / skip / miss / not_judged), floor, attempt_id, closed_at.
@@ -224,13 +224,13 @@ Each packet ends with a verify step (NO-BUGS rule).
 - The day number the app really has is credited minutes (60 minutes in one go = 60), not the old points. The targets 30 / 40 / 45 / 55 / 65 / 70 / 75 were set in the old points as hours of focus: about 1, 1.5, 2, 3, 4, 4.5 and 5 hours (long handoff section 6). Kept as they are they would mean 30 to 75 minutes: below the Overview's own "okay" line (120 minutes), and the summit would be easier than an ordinary day.
 - Recommendation (the same hours, as minutes): **60 / 90 / 120 / 180 / 240 / 270 / 300**. Floor 3 = 120 is the Overview's "okay", floor 5 = 240 is its "good", the summit is 5 hours. Days and Skips stay as locked.
 - A different set changes only the seed rows of Packet 13B. The rules, the windows and the cost figures do not change (the cost model counts hits, not minutes).
-- Until he answers: Packet 13A (rules) needs nothing, and 13B is not written.
+- ANSWERED on 2026-12-11 (the owner's "ok"): 60 / 90 / 120 / 180 / 240 / 270 / 300. Packet 13B seeds them, and the tables of sections 2 and 5 show them.
 
 Resolved from the repo (checkpoint K): real session 10 vs 45 min is not needed (the day number does not use it); offline: the app needs a connection, Floors does the same (default); one profile: one Supabase user, the owner (default). Still unknown: phone type and install style (only matters for the real-phone hold test).
 
 ## 11. Next (updated at checkpoint K)
 1. Planner: write Packet 13A (the rules in TypeScript), tried on a clone first. FLOORS_V2_PACKET_PLAN.md has the whole list.
-2. Owner: answer P5 (before 13B). P1 to P4 stay defaults unless he objects.
+2. P5 is answered (2026-12-11) and Packet 13B (the database) is written. P1 to P4 stay defaults unless he objects.
 3. Older text of this section, kept for history:
 1. Owner: ok on P1 to P4; upload the project files (START_HERE section 7).
 2. Planner: read the packet format, CODE_MAP, CONNECTIONS, package.json, tsconfig and the shadcn folder. Then fix the packet plan to the real format and numbering.
