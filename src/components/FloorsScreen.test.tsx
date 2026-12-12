@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The real database client is never made: no test calls the network. The database is the stand-in of floorsFakeDb.ts.
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
 
-import FloorsScreen, { AWAY_DIALOG_QUERY, AWAY_FLIPPING, LIVE_SCORE_MS } from "./FloorsScreen"
+import FloorsScreen, { AWAY_DIALOG_QUERY, AWAY_FLIPPING, HOLD_MS, LIVE_SCORE_MS, RIDE_MS, STILL_QUERY, TOAST_MS } from "./FloorsScreen"
 import { FloorsError } from "@/lib/floorsApi"
 import { fakePorts, newWorld, type FakeWorld } from "@/lib/floorsFakeDb"
 import { pressMoveUpFrom, pressSkipToday, startFloors, type FloorsPorts } from "@/lib/floorsSync"
@@ -577,31 +578,219 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
     expect(skipButton().disabled).toBe(true)
   })
 
-  // Packet 13H
-  async function hold(ms: number): Promise<void> {
+  // Packets 13H and 13H1: HOLD TO MOVE UP, and the ride that follows it
+  async function waiting(): Promise<Element> {
     await startedAt(DAY0)
     score(14, 100)
     goTo("2026-03-15")
     await mount()
-    const button = document.querySelector(".ab-floors-upbtn")!
+    return document.querySelector(".ab-floors-upbtn")!
+  }
+
+  async function down(button: Element, ms: number): Promise<void> {
     await act(async () => {
       button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }))
       await vi.advanceTimersByTimeAsync(ms)
-      button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }))
-      await vi.advanceTimersByTimeAsync(1000)
     })
   }
 
+  async function up(button: Element, ms = 0): Promise<void> {
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  async function floorOfDatabase(): Promise<number> {
+    const loaded = await ports.load()
+    return loaded?.state.attempts[loaded.state.attempts.length - 1]?.floor ?? 0
+  }
+
+  const carRows = () => all('[data-here="on"] .ab-floors-car[data-ride="on"]')
+
   it("does not move up on a short press", async () => {
-    await hold(500)
+    const button = await waiting()
+    await down(button, 500)
+    await up(button, 3000)
     expect(all(".ab-floors-upbtn")).toHaveLength(1)
     expect(text(".ab-floors-upline")).toBe("TODAY IS DAY 1 OF FLOOR 2")
+    expect(text(".ab-floors-toast")).toBe("")
+    expect(await floorOfDatabase()).toBe(1)
   })
 
-  it("moves up after a full hold and says so", async () => {
-    await hold(1000)
+  it("does not move up when the hold is let go a moment before " + String(HOLD_MS) + " ms", async () => {
+    const button = await waiting()
+    await down(button, HOLD_MS - 1)
+    await up(button, 5000)
+    expect(all(".ab-floors-upbtn")).toHaveLength(1)
+    expect(await floorOfDatabase()).toBe(1)
+  })
+
+  it("moves up once, after a full hold, and only in the database when it has said yes", async () => {
+    const button = await waiting()
+    const applies = w.db.applies
+    await down(button, HOLD_MS)
+    await settle(0)
+    expect(w.db.applies).toBe(applies + 1)
+    expect(await floorOfDatabase()).toBe(2)
+    await up(button, 10000)
+    expect(w.db.applies).toBe(applies + 1)
     expect(all(".ab-floors-upbtn")).toHaveLength(0)
+  })
+
+  it("rides: the button says MOVING UP, the head still names the floor that is left, and the car rides on the new floor", async () => {
+    const button = await waiting()
+    await down(button, HOLD_MS)
+    await settle(0)
+    expect(text(".ab-floors-upbtn")).toBe("MOVING UP")
+    expect(container?.querySelector<HTMLButtonElement>(".ab-floors-upbtn")?.disabled).toBe(true)
+    expect(text(".ab-floors-num")).toBe("01")
+    expect(text(".ab-floors-name")).toBe("First step")
+    expect(carRows()).toHaveLength(1)
+    expect(carRows()[0]?.closest(".ab-floors-row")?.querySelector(".ab-floors-no")?.textContent).toBe("02")
+    expect(text(".ab-floors-toast")).toBe("")
+    expect(all(".ab-floors-skipbtn")).toHaveLength(0)
+    await settle(RIDE_MS - 1)
+    expect(text(".ab-floors-upbtn")).toBe("MOVING UP")
+    expect(text(".ab-floors-toast")).toBe("")
+  })
+
+  it("then the number rolls from the old floor to the new one, the toast comes and the column shakes; the toast goes after " + String(TOAST_MS) + " ms", async () => {
+    const button = await waiting()
+    await down(button, HOLD_MS)
+    await settle(RIDE_MS)
+    expect(all(".ab-floors-upbtn")).toHaveLength(0)
+    expect(carRows()).toHaveLength(0)
+    const rolled = Array.from(container?.querySelectorAll(".ab-floors-roll > span > span") ?? [])
+    expect(rolled.map((e) => e.textContent)).toEqual(["01", "02"])
+    expect(rolled[0]?.getAttribute("aria-hidden")).toBe("true")
+    expect(text(".ab-floors-name")).toBe("Finding rhythm")
     expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+    expect(container?.querySelector(".ab-floors-toast")?.getAttribute("role")).toBe("status")
+    expect(container?.querySelector(".ab-floors-col")?.getAttribute("data-shake")).toBe("on")
+    expect(skipButtonOrNull()).not.toBeNull()
+    await settle(TOAST_MS)
+    expect(text(".ab-floors-toast")).toBe("")
+    expect(container?.querySelector(".ab-floors-col")?.getAttribute("data-shake")).toBeNull()
+    expect(all(".ab-floors-roll")).toHaveLength(0)
+    expect(text(".ab-floors-num")).toBe("02")
+  })
+
+  function skipButtonOrNull(): HTMLButtonElement | null {
+    return container?.querySelector<HTMLButtonElement>(".ab-floors-skipbtn") ?? null
+  }
+
+  it("with reduced motion there is no ride: the number, the toast and the new floor come at once", async () => {
+    window.matchMedia = ((query: string) => ({ matches: query === STILL_QUERY, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      const button = await waiting()
+      await down(button, HOLD_MS)
+      await settle(0)
+      expect(all(".ab-floors-upbtn")).toHaveLength(0)
+      expect(carRows()).toHaveLength(0)
+      expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+      expect(text(".ab-floors-name")).toBe("Finding rhythm")
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia
+    }
+  })
+
+  it("closes an open floor when it moves up, so that every head has its full height", async () => {
+    const button = await waiting()
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('[data-here="on"] .ab-floors-tap')?.click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(all(".ab-floors-panel")).toHaveLength(1)
+    await down(button, HOLD_MS)
+    await settle(0)
+    expect(all(".ab-floors-panel")).toHaveLength(0)
+    expect(container?.querySelector(".ab-floors-tower")?.getAttribute("data-open")).toBeNull()
+  })
+
+  it("keeps the button and shows no ride and no toast when the press is lost; the hold works again when the connection is back", async () => {
+    const button = await waiting()
+    w.down = new FloorsError("NO_CONNECTION")
+    await down(button, HOLD_MS)
+    await settle(0)
+    await up(button)
+    expect(text(".ab-floors")).toContain("No connection. This is the last reading.")
+    expect(text(".ab-floors-upbtn")).toBe("HOLD TO MOVE UP")
+    expect(carRows()).toHaveLength(0)
+    expect(text(".ab-floors-toast")).toBe("")
+    w.down = null
+    expect(await floorOfDatabase()).toBe(1)
+    const again = document.querySelector(".ab-floors-upbtn")!
+    await down(again, HOLD_MS)
+    await settle(RIDE_MS)
+    expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+    expect(await floorOfDatabase()).toBe(2)
+  })
+
+  it("does nothing, and keeps the ride, when the floor was moved up from another device first", async () => {
+    const button = await waiting()
+    expect((await pressMoveUpFrom(ports, 1)).kind).toBe("done")
+    await down(button, HOLD_MS)
+    await settle(RIDE_MS * 2)
+    expect(text(".ab-floors-toast")).toBe("")
+    expect(carRows()).toHaveLength(0)
+    expect(await floorOfDatabase()).toBe(2)
+  })
+
+  it("starts nothing when it is pressed again while the car is on its way (its hold would have ended the toast early)", async () => {
+    const button = await waiting()
+    await down(button, HOLD_MS)
+    await settle(0)
+    const applies = w.db.applies
+    await down(button, 0)
+    await settle(RIDE_MS + HOLD_MS)
+    expect(w.db.applies).toBe(applies)
+    expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+  })
+
+  it("moves up with the keyboard: Enter held for the full time, and a short Space press does nothing", async () => {
+    const button = await waiting()
+    // the browser must not turn a Space or Enter press into a click of its own: both ends of the press are taken over
+    const space = [new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }), new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true })]
+    await act(async () => {
+      button.dispatchEvent(space[0] as KeyboardEvent)
+      await vi.advanceTimersByTimeAsync(300)
+      button.dispatchEvent(space[1] as KeyboardEvent)
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(space.map((e) => e.defaultPrevented)).toEqual([true, true])
+    expect(all(".ab-floors-upbtn")).toHaveLength(1)
+    expect(await floorOfDatabase()).toBe(1)
+    await act(async () => {
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+      await vi.advanceTimersByTimeAsync(1000)
+      // the repeats that a held key sends do not start the hold again
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }))
+      await vi.advanceTimersByTimeAsync(HOLD_MS - 1000)
+    })
+    await settle(0)
+    expect(await floorOfDatabase()).toBe(2)
+  })
+
+  it("moves up at once for a screen reader's press (a click with no pointer and no key)", async () => {
+    const button = await waiting()
+    await act(async () => {
+      ;(button as HTMLButtonElement).click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(await floorOfDatabase()).toBe(2)
+    await settle(RIDE_MS)
+    expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+  })
+
+  it("keeps the times of floors.css and of the screen the same: the hold, the ride, and the reduced-motion rule", () => {
+    const cssFile = readFileSync("src/floors.css", "utf8").replace(/\r\n/g, "\n")
+    // F6 b: the hold is 1.4 s (a code constant, to be retuned in the real-phone test)
+    expect(HOLD_MS).toBe(1400)
+    expect(cssFile).toContain("--ab-floors-hold: " + String(HOLD_MS) + "ms;")
+    expect(cssFile).toContain("animation: ab-floors-ride " + String(RIDE_MS) + "ms ")
+    const still = cssFile.slice(cssFile.indexOf("@media (prefers-reduced-motion: reduce)"))
+    for (const name of ['.ab-floors-car[data-ride="on"]', ".ab-floors-roll > span", ".ab-floors-toast:not(:empty)", '.ab-floors-col[data-shake="on"]']) expect(still).toContain(name)
   })
 })
 

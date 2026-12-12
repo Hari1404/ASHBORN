@@ -6,16 +6,18 @@
 /* AB:FLOORS.SCREEN:START */
 /* The look is the approved one (desktop/floors_v2_inplace.html of the planner): a lit building at night, a window for every day, a car on a shaft on the left. Phone first.
    --ab-floors-c is the colour of the floor (set on the element by the screen from the database), --ab-floors-p how full today's window is (0 to 1).
-   States are data attributes, not classes. Nothing moves up yet (Packets 13H to 13J). Since Packet 13E the head of a floor is a button and a floor opens in place under it: the open floor is
+   States are data attributes, not classes. Since Packet 13E the head of a floor is a button and a floor opens in place under it: the open floor is
    data-open="on" on its row (and on the tower while any floor is open), the other heads squeeze, the car stays in its own head. The motion: the bar under the score slides when a new reading arrives
    (once a minute at most), the soft glow of today's window breathes, an opened floor fades in and rises a few pixels (transform and opacity), and the heads change height by 20 px when a floor opens
    or closes (the one thing here that is not transform or opacity: seven buttons, once per press). All of it stops for reduced motion: then a floor opens and the others squeeze at once.
    Since Packet 13F: the button SKIP TODAY under today's score (a pressed skip is the floor colour in a frame, as a skipped day is, with no new word), a settings button in the head of an opened floor
    and the three numbers of that floor under it. A press tints a button for a moment; nothing else moves.
+   Since Packet 13H: HOLD TO MOVE UP, and since Packet 13H1 what follows it (data-ride on the car, .ab-floors-roll, the toast, data-shake on the column), once each, on transform and opacity.
    Since Packet 13G: the away sheet (.ab-floors-away). It is drawn at the end of the page, outside .ab-floors, so it has its own values of the variables it uses. Its boards flip once. */
 .ab-floors {
   --ab-floors-c: #989898;
   --ab-floors-p: 0;
+  --ab-floors-hold: 1400ms;
   --ab-floors-line: rgba(255, 255, 255, 0.12);
   --ab-floors-ink2: rgba(255, 255, 255, 0.64);
   --ab-floors-ink3: rgba(255, 255, 255, 0.5);
@@ -593,7 +595,7 @@
 
 .ab-floors-upbtn[data-holding="on"]::before {
   transform: scaleX(1);
-  transition: transform 0.9s linear;
+  transition: transform var(--ab-floors-hold) linear;
 }
 
 .ab-floors-upbtn span {
@@ -605,16 +607,96 @@
   outline-offset: 3px;
 }
 
-.ab-floors-upline,
-.ab-floors-toast {
+.ab-floors-upline {
   margin: 10px 0 0;
   font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--ab-floors-ink2);
 }
 
-.ab-floors-toast:empty {
+/* The toast floats at the bottom of the window and takes no room in the page. Empty, it has no size and nothing is seen; the element stays, so that a screen reader hears the words when they come. */
+.ab-floors-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 32px);
   margin: 0;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #f2f2f2;
+  pointer-events: none;
+}
+
+/* After the hold (Packet 13H1): the car rides up one floor, then the number rolls, then the toast comes with a small shake. */
+
+/* 65 px is one floor: a head of 64 px and its line. No floor is open while the car rides. 900 ms is RIDE_MS in FloorsScreen.tsx. */
+.ab-floors-car[data-ride="on"] {
+  z-index: 1;
+  animation: ab-floors-ride 900ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+@keyframes ab-floors-ride {
+  from {
+    transform: translateY(65px);
+  }
+}
+
+/* The old number over the new one in a window one number high. It is cut above and below only, so that the wide digits keep their sides. */
+.ab-floors-roll {
+  display: block;
+  height: 52px;
+  clip-path: inset(0 -16px);
+}
+
+.ab-floors-roll > span {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(-52px);
+  animation: ab-floors-roll 500ms var(--ab-floors-ease) both;
+}
+
+@keyframes ab-floors-roll {
+  from {
+    transform: translateY(0);
+  }
+}
+
+/* 500 ms: the toast and the shake come when the number has rolled. */
+.ab-floors-toast:not(:empty) {
+  padding: 14px 20px;
+  border: 1px solid var(--ab-floors-c);
+  border-radius: 12px;
+  background: #0a0a0a;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ab-floors-c) 35%, transparent);
+  animation: ab-floors-toast 200ms ease 500ms both;
+}
+
+@keyframes ab-floors-toast {
+  from {
+    opacity: 0;
+  }
+}
+
+.ab-floors-col[data-shake="on"] {
+  animation: ab-floors-shake 320ms ease-out 500ms;
+}
+
+/* Up and down, as a lift settles: a sideways shake would widen the page on a phone. */
+@keyframes ab-floors-shake {
+  20% {
+    transform: translateY(4px);
+  }
+  45% {
+    transform: translateY(-3px);
+  }
+  70% {
+    transform: translateY(2px);
+  }
 }
 
 /* Words that only a screen reader hears. */
@@ -865,7 +947,11 @@
   .ab-floors-win[data-kind="today"]::after {
     animation: none;
   }
-  .ab-floors-panel {
+  .ab-floors-panel,
+  .ab-floors-car[data-ride="on"],
+  .ab-floors-roll > span,
+  .ab-floors-toast:not(:empty),
+  .ab-floors-col[data-shake="on"] {
     animation: none;
   }
   .ab-floors-meter u,

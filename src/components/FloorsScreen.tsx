@@ -42,7 +42,9 @@ import "../floors.css"
 // is shut, and it is not drawn while a floor waits for Move Up or after the summit), and an opened floor has a settings button: it shows Target, Days and Skips of that floor as numbers to change, and the
 // note that a change starts with the next attempt. Which floor is being changed is the second thing this screen remembers (its numbers are kept only while it is open). Since Packet 13G the away sheet
 // comes up when a reading closed a miss or two days or more (P3): the dates, one row per judged day with a split-flap HIT, SKIP or MISS, and OK. It is a sheet from the bottom on a phone and a dialog on
-// a laptop. Its days are the third thing this screen remembers (until OK; they are not in the database, so a reload before OK loses the sheet). Still nothing else: no Move Up (Packet 13H).
+// a laptop. Its days are the third thing this screen remembers (until OK; they are not in the database, so a reload before OK loses the sheet). Since Packet 13H a floor that waits for Move Up has the button
+// HOLD TO MOVE UP under today's score; since Packet 13H1 the hold is 1.4 s (F6 b) and after it the car rides up one floor, then the number rolls, then the toast comes with a small shake. The ride is the fourth
+// thing this screen remembers: it only draws what the database has already stored.
 // What a press does is the hook's (skip, setSetting); the rules decide whether a skip is allowed (skipBlocked) and the database guards the numbers.
 // The state comes from useFloors (the FLOORS.HOOK row of CODE_MAP.md); what is drawn is worked out in src/lib/floorsView.ts (the FLOORS.VIEW row). Nothing here judges a day.
 // Floors never starts by itself: the state "not_started" shows the start step, and only its button calls start() (Day 1 is the day it is pressed, floor 1).
@@ -240,77 +242,69 @@ function AwaySheet({ open, rows, looks, onOk }: { open: boolean; rows: AwayRow[]
   )
 }
 
-// HOLD TO MOVE UP (Packet 13H). floor: the floor that waits for Move Up, else null. A short press does nothing.
-const HOLD_MS = 900
+// HOLD TO MOVE UP (Packets 13H and 13H1). floor: the floor that waits for Move Up, or the floor being left while the car is on its way, else null. A short press does nothing.
+export const HOLD_MS = 1400
+// After the database has said yes (Packet 13H1): the car rides for RIDE_MS (the same time as in floors.css), then the toast stays. With reduced motion there is no ride.
+export const RIDE_MS = 900
+export const TOAST_MS = 4500
+export const STILL_QUERY = "(prefers-reduced-motion: reduce)"
 
-function MoveUp({ floor, colour, busy, onMove }: { floor: number | null; colour: CSSProperties; busy: boolean; onMove: (from: number) => Promise<{ kind: string } | null> }) {
+// sent: waiting for the database. riding: the car is on its way. there: the number rolls, the toast and the shake.
+type Ride = { from: number; step: "sent" | "riding" | "there" }
+
+function MoveUp({ floor, colour, busy, moving, onMove }: { floor: number | null; colour: CSSProperties; busy: boolean; moving: boolean; onMove: (from: number) => void }) {
   const [holding, setHolding] = useState(false)
-  const [moving, setMoving] = useState(false)
-  const [moved, setMoved] = useState<number | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const release = () => {
     clearTimeout(timer.current)
     setHolding(false)
   }
-  const move = async () => {
+  const move = () => {
     release()
-    if (floor === null) return
-    setMoving(true)
-    const answer = await onMove(floor)
-    setMoving(false)
-    if (answer?.kind === "done") setMoved(floor + 1)
+    if (floor !== null) onMove(floor)
   }
   const hold = () => {
+    // a press that comes while the database is asked, or while the car is on its way, starts nothing
+    if (busy || moving) return
     release()
     setHolding(true)
-    timer.current = setTimeout(() => void move(), HOLD_MS)
+    timer.current = setTimeout(move, HOLD_MS)
   }
   useEffect(() => () => clearTimeout(timer.current), [])
-  useEffect(() => {
-    if (moved === null) return
-    const gone = setTimeout(() => setMoved(null), 4000)
-    return () => clearTimeout(gone)
-  }, [moved])
+  if (floor === null) return null
   return (
-    <>
-      {floor !== null ? (
-        <div className="ab-floors-up" style={colour}>
-          <button
-            type="button"
-            className="ab-floors-upbtn"
-            data-holding={holding ? "on" : undefined}
-            disabled={busy}
-            onPointerDown={(e) => {
-              if (e.button === 0) hold()
-            }}
-            onPointerUp={release}
-            onPointerLeave={release}
-            onPointerCancel={release}
-            onBlur={release}
-            onContextMenu={(e) => e.preventDefault()}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" && e.key !== " ") return
-              e.preventDefault()
-              if (!e.repeat) hold()
-            }}
-            onKeyUp={(e) => {
-              e.preventDefault()
-              release()
-            }}
-            // a click with no pointer and no key is a screen reader's press
-            onClick={(e) => {
-              if (e.detail === 0) void move()
-            }}
-          >
-            <span>{moving ? "MOVING UP" : "HOLD TO MOVE UP"}</span>
-          </button>
-          <p className="ab-floors-upline">TODAY IS DAY 1 OF FLOOR {floor + 1}</p>
-        </div>
-      ) : null}
-      <p className="ab-floors-toast" role="status">
-        {moved !== null ? "MOVED UP TO FLOOR " + String(moved) : ""}
-      </p>
-    </>
+    <div className="ab-floors-up" style={{ ...colour, "--ab-floors-hold": String(HOLD_MS) + "ms" } as CSSProperties}>
+      <button
+        type="button"
+        className="ab-floors-upbtn"
+        data-holding={holding || moving ? "on" : undefined}
+        disabled={busy || moving}
+        onPointerDown={(e) => {
+          if (e.button === 0) hold()
+        }}
+        onPointerUp={release}
+        onPointerLeave={release}
+        onPointerCancel={release}
+        onBlur={release}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return
+          e.preventDefault()
+          if (!e.repeat) hold()
+        }}
+        onKeyUp={(e) => {
+          e.preventDefault()
+          release()
+        }}
+        // a click with no pointer and no key is a screen reader's press
+        onClick={(e) => {
+          if (e.detail === 0) move()
+        }}
+      >
+        <span>{moving ? "MOVING UP" : "HOLD TO MOVE UP"}</span>
+      </button>
+      <p className="ab-floors-upline">TODAY IS DAY 1 OF FLOOR {floor + 1}</p>
+    </div>
   )
 }
 
@@ -324,6 +318,26 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
   // React's way to follow a value while drawing: keepAway gives the same object when there is nothing new, so this settles at once
   const kept = keepAway(away, floors.closed, floors.showAway)
   if (kept !== away) setAway(kept)
+  const [ride, setRide] = useState<Ride | null>(null)
+  useEffect(() => {
+    if (ride === null || ride.step === "sent") return
+    const next: Ride | null = ride.step === "riding" ? { from: ride.from, step: "there" } : null
+    const timer = setTimeout(() => setRide(next), ride.step === "riding" ? RIDE_MS : TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [ride])
+  // The hold is complete. The floor moves only in the database; the ride starts when it has answered "done".
+  async function moveUp(from: number): Promise<void> {
+    setRide({ from, step: "sent" })
+    // the open floor is closed, so that every floor has its full head and the ride is one floor high
+    setOpen(null)
+    setEditing(null)
+    const answer = await floors.moveUp(from)
+    if (answer?.kind !== "done") {
+      setRide(null)
+      return
+    }
+    setRide({ from, step: window.matchMedia?.(STILL_QUERY).matches ? "there" : "riding" })
+  }
 
   if (floors.state !== null && floors.today !== null && floors.looks.length > 0) {
     const tower = buildTower(floors.state, floors.looks, floors.today)
@@ -333,18 +347,33 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
     const skip = skipButton(floors.skipBlocked)
     const settings = floors.state.settings
     const awayDays = awayRows(away.days)
+    // while the car is on its way the head of the screen still names the floor that is left
+    const moving = ride !== null && ride.step !== "there"
+    const arrived = ride?.step === "there" ? ride : null
+    const shown = (moving ? tower.rows[ride.from - 1] : undefined) ?? head
     return (
       <main className="ab-floors" data-status={floors.status}>
-        <div className="ab-floors-col">
+        <div className="ab-floors-col" data-shake={arrived !== null ? "on" : undefined}>
           <header className="ab-floors-head">
             <p className="ab-floors-bar">
               <span>FLOORS</span>
               <span>{headLine(head)}</span>
             </p>
-            <div className="ab-floors-now" style={colourOf(head.colour)}>
+            <div className="ab-floors-now" style={colourOf(shown.colour)}>
               <div>
-                <p className="ab-floors-num">{floorNumber(head.floor)}</p>
-                <p className="ab-floors-name">{head.name}</p>
+                <p className="ab-floors-num">
+                  {arrived !== null ? (
+                    <span className="ab-floors-roll">
+                      <span>
+                        <span aria-hidden="true">{floorNumber(arrived.from)}</span>
+                        <span>{floorNumber(head.floor)}</span>
+                      </span>
+                    </span>
+                  ) : (
+                    floorNumber(shown.floor)
+                  )}
+                </p>
+                <p className="ab-floors-name">{shown.name}</p>
               </div>
               <div className="ab-floors-today">
                 <span>TODAY</span>
@@ -359,8 +388,8 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                 )}
               </div>
             </div>
-            <MoveUp floor={tower.rows.find((r) => r.waiting)?.floor ?? null} colour={colourOf(head.colour)} busy={floors.busy} onMove={floors.moveUp} />
-            {skip.show ? (
+            <MoveUp floor={moving ? ride.from : (tower.rows.find((r) => r.waiting)?.floor ?? null)} colour={colourOf(shown.colour)} busy={floors.busy} moving={moving} onMove={(from) => void moveUp(from)} />
+            {skip.show && !moving ? (
               <div className="ab-floors-skip" data-pressed={skip.pressed ? "on" : undefined} style={colourOf(head.colour)}>
                 <button
                   type="button"
@@ -408,7 +437,7 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                     }}
                   >
                     <span className="ab-floors-shaft" data-lit={shaftLit}>
-                      {row.floor === head.floor ? <span className="ab-floors-car" /> : null}
+                      {row.floor === head.floor ? <span className="ab-floors-car" data-ride={ride?.step === "riding" ? "on" : undefined} /> : null}
                     </span>
                     <span className="ab-floors-no">{floorNumber(row.floor)}</span>
                     <span className="ab-floors-wins" aria-hidden="true">
@@ -489,6 +518,10 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
           {floors.waitingOn !== null ? <p className="ab-floors-line">A timer from {floors.waitingOn} is still running. That day stays open until it ends.</p> : null}
           {lost ? <p className="ab-floors-line">{floors.status === "offline" ? "No connection. This is the last reading." : "Floors could not be read. This is the last reading."}</p> : null}
         </div>
+        {/* The toast floats over the page (it takes no room in it, so nothing jumps when it goes) and stands outside the column that shakes, because a moving parent would carry it along. */}
+        <p className="ab-floors-toast" role="status" style={colourOf(head.colour)}>
+          {arrived !== null ? "MOVED UP TO FLOOR " + String(arrived.from + 1) : ""}
+        </p>
         {awayDays.length > 0 ? <AwaySheet open={away.open} rows={awayDays} looks={floors.looks} onOk={() => setAway((old) => ({ ...old, open: false }))} /> : null}
       </main>
     )
