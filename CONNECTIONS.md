@@ -1556,19 +1556,23 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 
 ### C106: The Floors screen is one more screen of the list, and draws what the hook and the rules give
 - Tags: `AB:FLOORS.SCREEN`, `AB:FLOORS.VIEW`, `AB:FLOORS.HOOK`, `AB:MENU.NAV`, `AB:AUTH.STUB`
-- If you change: the id or label of the Floors entry in SCREENS (screens.ts); the fields of FloorsView that the screen reads (status, state, looks, today, waitingOn, busy) or the buttons it presses (start, refresh) in useFloors.ts; the kinds of a window (hit, skip, today, blank) or the fields of TowerRow and TowerHead in floorsView.ts; the data attributes (data-kind, data-state, data-here, data-lit, data-status) or the variables --ab-floors-c and --ab-floors-p, which the markup and floors.css both write; DayScore.creditedMinutes, which is today's live number
+- If you change: the id or label of the Floors entry in SCREENS (screens.ts); the fields of FloorsView that the screen reads (status, state, looks, today, waitingOn, busy) or the buttons it presses (start, refresh) in useFloors.ts; the kinds of a window (hit, skip, today, blank), the fields of TowerRow (cells, skips, skipsLeft) and TowerHead or DayCell in floorsView.ts; the data attributes (data-kind, data-state, data-here, data-lit, data-status, data-open, data-on) or the variables --ab-floors-c and --ab-floors-p, which the markup and floors.css both write; the height of a head (64 px, 44 px while a floor is open) that floors.css gives to .ab-floors-tap; DayScore.creditedMinutes, which is today's live number
 - Then also: the markup in FloorsScreen.tsx and the rules of floors.css together (a data attribute or a variable written in one and not in the other draws nothing), the stand-ins of SignedInStub.test.tsx, and the tests of floorsView and FloorsScreen. A new screen needs its own id in SCREENS and its own branch in SignedInStub.tsx, with AppMenu beside the main element (C24, C25)
 - If you forget: a window is drawn in the wrong state or not lit, the screen opens the Overview instead of the tower, or the menu has an entry that shows the placeholder
 - Anchor: `AB:FLOORS.VIEW @ src/lib/floorsView.ts = export function buildTower(state: FloorsState, looks: FloorLook[], today: string): TowerView {`
+- Anchor: `AB:FLOORS.VIEW @ src/lib/floorsView.ts = export function dayLabel(cell: DayCell): string {`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = const floors = useFloors(ports)`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = onClick={() => void floors.start()}`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = data-kind={kind}`
+- Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = onClick={() => setOpen(isOpen ? null : row.floor)}`
 - Anchor: `AB:FLOORS.SCREEN @ src/floors.css = .ab-floors-win[data-kind="today"] {`
 - Anchor: `AB:FLOORS.SCREEN @ src/floors.css = --ab-floors-p: 0;`
+- Anchor: `AB:FLOORS.SCREEN @ src/floors.css = .ab-floors-tower[data-open="on"] .ab-floors-tap {`
 - Anchor: `AB:MENU.NAV @ src/lib/screens.ts = { id: "floors", label: "Floors" },`
 - Anchor: `AB:AUTH.STUB @ src/components/SignedInStub.tsx = <FloorsScreen />`
 - Anchor: `src/components/FloorsScreen.test.tsx = it("shows the start step, and does not start Floors by itself", async () => {`
-- Check by hand: after any change open #floors on a phone and on a laptop: before Floors is started there is a START FLOORS button and nothing else; after it, seven floors with the highest on top, the car on floor 1, one pulsing window for today, and a score with a bar that follows the Pro Timer's day number. The checker does not see how it looks.
+- Anchor: `src/components/FloorsScreen.test.tsx = it("closes the open floor when another is pressed, and when the same one is pressed again", async () => {`
+- Check by hand: after any change open #floors on a phone and on a laptop: before Floors is started there is a START FLOORS button and nothing else; after it, seven floors with the highest on top, the car on floor 1, one pulsing window for today, and a score with a bar that follows the Pro Timer's day number. Then press the head of a floor on both: the floor opens under its head with its Target, Days, skip dots and days in rows of 7, the other heads get shorter, the car stays on its own floor, and pressing the head again (or another head) closes it. The checker does not see how it looks.
 
 ## Things to know (no check is possible)
 - The Project URL and the publishable key are meant to be in the browser app: row-level security (not yet written, there are no tables) is what protects data. The secret key must never be in the project. .env is ignored by git (Packet 03A checks this before it creates the file).

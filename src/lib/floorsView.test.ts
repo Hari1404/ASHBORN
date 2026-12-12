@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildTower, floorNumber, headLine, rowLabel, shownMinutes, todayFraction, type WindowKind } from "./floorsView"
+import { buildTower, dayLabel, floorNumber, headLine, rowLabel, shownMinutes, skipsLabel, todayFraction, type WindowKind } from "./floorsView"
 import { FAKE_SEED } from "./floorsFakeDb"
 import {
   FLOORS_FORMULA_VERSION,
@@ -15,7 +15,7 @@ import {
   type FloorsState,
 } from "./floorsRules"
 
-// The tests of src/lib/floorsView.ts (Packet 13D). The states are made by the real rules, so the screen is tested against what the rules really produce.
+// The tests of src/lib/floorsView.ts (Packet 13D, and the days and skips of an opened floor: Packet 13E). The states are made by the real rules, so the screen is tested against what the rules really produce.
 const SETTINGS: FloorSetting[] = FAKE_SEED.map((f) => ({ floor: f.floor, target: f.target, days: f.days, skips: f.skips }))
 const LOOKS = FAKE_SEED.map((f) => ({ floor: f.floor, name: f.name, colour: f.colour, glyph: f.glyph }))
 const DAY0 = "2026-03-01"
@@ -173,6 +173,9 @@ describe("buildTower: invariants over random lives made by the rules", () => {
           expect(row.floor).toBe(i + 1)
           expect(row.windows.length).toBe(row.state === "future" ? SETTINGS[i].days : row.days)
           expect(kinds(row.windows).today).toBeLessThanOrEqual(1)
+          expect(row.cells.map((c) => c.kind)).toEqual(row.windows)
+          expect(row.skipsLeft).toBeGreaterThanOrEqual(0)
+          expect(row.skipsLeft).toBeLessThanOrEqual(row.skips)
           if (row.state === "cleared") expect(kinds(row.windows).blank).toBe(0)
           if (row.state === "future") expect(kinds(row.windows).hit + kinds(row.windows).skip).toBe(0)
         })
@@ -211,6 +214,96 @@ describe("the small helpers", () => {
     const tower = buildTower(createFloorsState(SETTINGS, DAY0), LOOKS, DAY0)
     expect(rowLabel(tower.rows[0])).toBe("Floor 1, First step, you are here, 0 of 14 days")
     expect(rowLabel(tower.rows[1])).toBe("Floor 2, Finding rhythm, 0 of 21 days")
+  })
+})
+
+describe("buildTower: the days and the skips of a floor that is opened (Packet 13E)", () => {
+  // Floor 1 with its one skip pressed on day 1 and closed as a skip, then a hit on every other day: it is cleared on day 14 and Move Up is pressed on the day after.
+  function clearedWithASkip(): { state: FloorsState; today: string } {
+    let state = pressSkip(createFloorsState(SETTINGS, DAY0), DAY0).state
+    let day = DAY0
+    for (let i = 0; i < 14; i++) {
+      state = closeThrough(state, addDays(day, 1), {}, i === 0 ? 0 : 100)
+      day = addDays(day, 1)
+    }
+    return { state: pressMoveUp(state, day, 1), today: day }
+  }
+
+  it("gives every floor one numbered cell for each of its days, with today first on the first day", () => {
+    const rows = buildTower(createFloorsState(SETTINGS, DAY0), LOOKS, DAY0).rows
+    expect(rows.map((r) => r.cells.length)).toEqual([14, 21, 28, 35, 42, 49, 56])
+    expect(rows[0].cells.slice(0, 3)).toEqual([
+      { day: 1, kind: "today", minutes: null },
+      { day: 2, kind: "blank", minutes: null },
+      { day: 3, kind: "blank", minutes: null },
+    ])
+    for (const row of rows) {
+      expect(row.cells.map((c) => c.day)).toEqual(Array.from({ length: row.days }, (_, i) => i + 1))
+      expect(row.cells.map((c) => c.kind)).toEqual(row.windows)
+    }
+  })
+
+  it("gives a hit day and a skip day their final score in whole minutes (the screen writes SKIP for the second), and today and the days to come none", () => {
+    let state = closeThrough(createFloorsState(SETTINGS, DAY0), "2026-03-02", { "2026-03-01": 95.7 })
+    state = pressSkip(state, "2026-03-02").state
+    state = closeThrough(state, "2026-03-03", { "2026-03-02": 12 })
+    const row = buildTower(state, LOOKS, "2026-03-03").rows[0]
+    expect(row.cells.slice(0, 4)).toEqual([
+      { day: 1, kind: "hit", minutes: 95 },
+      { day: 2, kind: "skip", minutes: 12 },
+      { day: 3, kind: "today", minutes: null },
+      { day: 4, kind: "blank", minutes: null },
+    ])
+  })
+
+  it("gives each floor the skips of its setting, and every skip is left on the first day", () => {
+    const rows = buildTower(createFloorsState(SETTINGS, DAY0), LOOKS, DAY0).rows
+    expect(rows.map((r) => r.skips)).toEqual([1, 1, 2, 2, 3, 3, 3])
+    expect(rows.map((r) => r.skipsLeft)).toEqual([1, 1, 2, 2, 3, 3, 3])
+  })
+
+  it("takes a skip off the skips left when its day closes as a skip, and not before", () => {
+    let state = closeThrough(createFloorsState(SETTINGS, DAY0), "2026-03-02", { "2026-03-01": 100 })
+    state = pressSkip(state, "2026-03-02").state
+    expect(buildTower(state, LOOKS, "2026-03-02").rows[0].skipsLeft).toBe(1)
+    state = closeThrough(state, "2026-03-03", { "2026-03-02": 10 })
+    const row = buildTower(state, LOOKS, "2026-03-03").rows[0]
+    expect(row.skips).toBe(1)
+    expect(row.skipsLeft).toBe(0)
+  })
+
+  it("shows a cleared floor with the attempt that cleared it: its skip used and its days", () => {
+    const { state, today } = clearedWithASkip()
+    const rows = buildTower(state, LOOKS, today).rows
+    expect(rows[0].state).toBe("cleared")
+    expect(rows[0].skips).toBe(1)
+    expect(rows[0].skipsLeft).toBe(0)
+    expect(rows[0].cells[0]).toEqual({ day: 1, kind: "skip", minutes: 0 })
+    expect(rows[0].cells.slice(1).every((c) => c.kind === "hit" && c.minutes === 100)).toBe(true)
+    expect(rows[1].state).toBe("current")
+    expect(rows[1].cells[0]).toEqual({ day: 1, kind: "today", minutes: null })
+    expect(rows[1].skipsLeft).toBe(1)
+  })
+
+  it("keeps the numbers of the attempt that is drawn when a setting is changed, and takes the new ones for a floor not reached", () => {
+    let state = createFloorsState(SETTINGS, DAY0)
+    state = setFloorSetting(state, 1, { target: 80, days: 21, skips: 2 })
+    state = setFloorSetting(state, 3, { days: 30, skips: 4 })
+    const rows = buildTower(state, LOOKS, DAY0).rows
+    expect([rows[0].target, rows[0].days, rows[0].skips, rows[0].cells.length]).toEqual([60, 14, 1, 14])
+    expect([rows[2].days, rows[2].skips, rows[2].skipsLeft, rows[2].cells.length]).toEqual([30, 4, 4, 30])
+  })
+
+  it("says what a screen reader hears for a day and for the skip dots", () => {
+    expect(dayLabel({ day: 1, kind: "hit", minutes: 95 })).toBe("Day 1, hit, 95 minutes")
+    expect(dayLabel({ day: 2, kind: "hit", minutes: 1 })).toBe("Day 2, hit, 1 minute")
+    expect(dayLabel({ day: 3, kind: "skip", minutes: 12 })).toBe("Day 3, skipped")
+    expect(dayLabel({ day: 4, kind: "today", minutes: null })).toBe("Day 4, today")
+    expect(dayLabel({ day: 5, kind: "blank", minutes: null })).toBe("Day 5, to come")
+    const rows = buildTower(createFloorsState(SETTINGS, DAY0), LOOKS, DAY0).rows
+    expect(skipsLabel(rows[2])).toBe("2 of 2 skips left")
+    expect(skipsLabel(rows[0])).toBe("1 of 1 skip left")
+    expect(skipsLabel({ ...rows[0], skipsLeft: 0 })).toBe("0 of 1 skip left")
   })
 })
 

@@ -1,12 +1,14 @@
 import { useEffect, useState, type CSSProperties } from "react"
-import { buildTower, floorNumber, headLine, rowLabel, shownMinutes, todayFraction } from "@/lib/floorsView"
+import { buildTower, dayLabel, floorNumber, headLine, rowLabel, shownMinutes, skipsLabel, todayFraction, type DayCell } from "@/lib/floorsView"
 import { realPorts, type FloorsPorts } from "@/lib/floorsSync"
 import { useFloors } from "@/lib/useFloors"
 import "../floors.css"
 
 // AB:FLOORS.SCREEN:START
-// The Floors screen (#floors, the fifth screen): the tower drawn from the real state, today's window with the live score, and the start step. Nothing else yet:
-// no floor opens, no skip, no Move Up, no away sheet (Packets 13E to 13H).
+// The Floors screen (#floors, the fifth screen): the tower drawn from the real state, today's window with the live score, and the start step. Since Packet 13E a floor opens in place:
+// the head of every floor is a button; pressing it opens that floor (its Target, Days, the skip dots with the skips left, and its days one by one) under its head and closes the floor that was open,
+// pressing it again closes it, and while one is open the other floors squeeze to a shorter head. The car stays in the head of its own floor, so it goes with its floor. Which floor is open is the only
+// thing this screen remembers (it is not in the database and is not kept when the screen is left). Still nothing else: no skip, no Move Up, no away sheet (Packets 13F to 13H).
 // The state comes from useFloors (the FLOORS.HOOK row of CODE_MAP.md); what is drawn is worked out in src/lib/floorsView.ts (the FLOORS.VIEW row). Nothing here judges a day.
 // Floors never starts by itself: the state "not_started" shows the start step, and only its button calls start() (Day 1 is the day it is pressed, floor 1).
 // Today's live score is asked of the day score of the Pro Timer (ports.dayScore) when the screen opens, every minute, and when the page comes back to the front. It is display only.
@@ -53,9 +55,17 @@ function colourOf(colour: string): CSSProperties {
   return { "--ab-floors-c": colour } as CSSProperties
 }
 
+// What a day of an opened floor shows under its number: today's live minutes (a dash while there is no reading), SKIP, the final minutes of a hit, and nothing for a day that has not come.
+function dayValue(cell: DayCell, minutes: number | null): string | number | null {
+  if (cell.kind === "today") return minutes === null ? "–" : shownMinutes(minutes)
+  if (cell.kind === "skip") return "SKIP"
+  return cell.minutes
+}
+
 export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPorts }) {
   const floors = useFloors(ports)
   const minutes = useLiveScore(ports, floors.state !== null ? floors.today : null)
+  const [open, setOpen] = useState<number | null>(null)
 
   if (floors.state !== null && floors.today !== null && floors.looks.length > 0) {
     const tower = buildTower(floors.state, floors.looks, floors.today)
@@ -89,32 +99,81 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
               </div>
             </div>
           </header>
-          <ol className="ab-floors-tower" aria-label="The floors">
-            {[...tower.rows].reverse().map((row) => (
-              <li
-                key={row.floor}
-                className="ab-floors-row"
-                data-state={row.state}
-                data-here={row.floor === head.floor ? "on" : undefined}
-                style={colourOf(row.colour)}
-                aria-label={rowLabel(row)}
-              >
-                <span className="ab-floors-shaft" data-lit={row.floor <= head.floor ? "on" : undefined}>
-                  {row.floor === head.floor ? <span className="ab-floors-car" /> : null}
-                </span>
-                <span className="ab-floors-no">{floorNumber(row.floor)}</span>
-                <span className="ab-floors-wins" aria-hidden="true">
-                  {row.windows.map((kind, i) => (
-                    <span
-                      key={i}
-                      className="ab-floors-win"
-                      data-kind={kind}
-                      style={kind === "today" ? ({ "--ab-floors-p": fraction } as CSSProperties) : undefined}
-                    />
-                  ))}
-                </span>
-              </li>
-            ))}
+          <ol className="ab-floors-tower" aria-label="The floors" data-open={open !== null ? "on" : undefined}>
+            {[...tower.rows].reverse().map((row) => {
+              const isOpen = open === row.floor
+              const shaftLit = row.floor <= head.floor ? "on" : undefined
+              return (
+                <li
+                  key={row.floor}
+                  className="ab-floors-row"
+                  data-state={row.state}
+                  data-here={row.floor === head.floor ? "on" : undefined}
+                  data-open={isOpen ? "on" : undefined}
+                  style={colourOf(row.colour)}
+                >
+                  <button
+                    type="button"
+                    className="ab-floors-tap"
+                    aria-label={rowLabel(row)}
+                    aria-expanded={isOpen}
+                    aria-controls={"ab-floors-panel-" + String(row.floor)}
+                    onClick={() => setOpen(isOpen ? null : row.floor)}
+                  >
+                    <span className="ab-floors-shaft" data-lit={shaftLit}>
+                      {row.floor === head.floor ? <span className="ab-floors-car" /> : null}
+                    </span>
+                    <span className="ab-floors-no">{floorNumber(row.floor)}</span>
+                    <span className="ab-floors-wins" aria-hidden="true">
+                      {row.windows.map((kind, i) => (
+                        <span
+                          key={i}
+                          className="ab-floors-win"
+                          data-kind={kind}
+                          style={kind === "today" ? ({ "--ab-floors-p": fraction } as CSSProperties) : undefined}
+                        />
+                      ))}
+                    </span>
+                  </button>
+                  {isOpen ? (
+                    <div className="ab-floors-panel" id={"ab-floors-panel-" + String(row.floor)}>
+                      <span className="ab-floors-shaft" data-lit={shaftLit} />
+                      <div className="ab-floors-info">
+                        <p className="ab-floors-pname">{row.name}</p>
+                        <dl className="ab-floors-facts">
+                          <div>
+                            <dt>Target</dt>
+                            <dd>{row.target}</dd>
+                          </div>
+                          <div>
+                            <dt>Days</dt>
+                            <dd>{row.days}</dd>
+                          </div>
+                          <div>
+                            <dt>Skips</dt>
+                            <dd>
+                              <span className="ab-floors-dots" role="img" aria-label={skipsLabel(row)}>
+                                {Array.from({ length: row.skips }, (_, i) => (
+                                  <span key={i} className="ab-floors-dot" data-on={i < row.skipsLeft ? "on" : undefined} />
+                                ))}
+                              </span>
+                            </dd>
+                          </div>
+                        </dl>
+                        <ol className="ab-floors-days" aria-label={"Days of floor " + String(row.floor)}>
+                          {row.cells.map((cell) => (
+                            <li key={cell.day} className="ab-floors-day" data-kind={cell.kind} aria-label={dayLabel(cell)}>
+                              <b>{cell.day}</b>
+                              <small>{dayValue(cell, minutes)}</small>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
+              )
+            })}
           </ol>
           {floors.waitingOn !== null ? <p className="ab-floors-line">A timer from {floors.waitingOn} is still running. That day stays open until it ends.</p> : null}
           {lost ? <p className="ab-floors-line">{floors.status === "offline" ? "No connection. This is the last reading." : "Floors could not be read. This is the last reading."}</p> : null}

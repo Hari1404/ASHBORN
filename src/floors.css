@@ -6,8 +6,10 @@
 /* AB:FLOORS.SCREEN:START */
 /* The look is the approved one (desktop/floors_v2_inplace.html of the planner): a lit building at night, a window for every day, a car on a shaft on the left. Phone first.
    --ab-floors-c is the colour of the floor (set on the element by the screen from the database), --ab-floors-p how full today's window is (0 to 1).
-   States are data attributes, not classes. Nothing opens or moves yet (Packets 13E to 13J). The only motion is two things, both on transform or opacity: the bar under the score slides when a new
-   reading arrives (once a minute at most), and the soft glow of today's window breathes. Both stop for reduced motion. */
+   States are data attributes, not classes. Nothing moves up yet (Packets 13F to 13J). Since Packet 13E the head of a floor is a button and a floor opens in place under it: the open floor is
+   data-open="on" on its row (and on the tower while any floor is open), the other heads squeeze, the car stays in its own head. The motion: the bar under the score slides when a new reading arrives
+   (once a minute at most), the soft glow of today's window breathes, an opened floor fades in and rises a few pixels (transform and opacity), and the heads change height by 20 px when a floor opens
+   or closes (the one thing here that is not transform or opacity: seven buttons, once per press). All of it stops for reduced motion: then a floor opens and the others squeeze at once. */
 .ab-floors {
   --ab-floors-c: #989898;
   --ab-floors-p: 0;
@@ -120,12 +122,52 @@
 
 .ab-floors-row {
   position: relative;
+  border-bottom: 1px solid var(--ab-floors-line);
+}
+
+/* The head of a floor: a button that looks like the row it was before it was one. */
+.ab-floors-tap {
   display: grid;
   grid-template-columns: 28px 58px 1fr;
   align-items: center;
+  box-sizing: border-box;
+  width: 100%;
   height: 64px;
-  padding-right: 6px;
-  border-bottom: 1px solid var(--ab-floors-line);
+  margin: 0;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: height 220ms var(--ab-floors-ease);
+}
+
+/* A touch screen keeps "hover" after a tap, so the tint of the pointer is only for a device that really hovers; a press has its own. */
+@media (hover: hover) {
+  .ab-floors-tap:hover {
+    background: rgba(255, 255, 255, 0.03);
+  }
+}
+
+.ab-floors-tap:active {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ab-floors-tap:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+/* While a floor is open the other heads squeeze; the open one keeps its full head. */
+.ab-floors-tower[data-open="on"] .ab-floors-tap {
+  height: 44px;
+}
+
+.ab-floors-tower[data-open="on"] .ab-floors-row[data-open="on"] .ab-floors-tap {
+  height: 64px;
 }
 
 .ab-floors-row[data-here="on"] {
@@ -302,11 +344,158 @@
   outline-offset: 3px;
 }
 
+/* The opened floor: the shaft goes on beside it, and under the head are the name, the three facts and the days in rows of 7. */
+.ab-floors-panel {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  padding-right: 6px;
+  animation: ab-floors-open 260ms var(--ab-floors-ease) both;
+}
+
+@keyframes ab-floors-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.ab-floors-info {
+  min-width: 0;
+  padding: 2px 0 16px;
+}
+
+.ab-floors-pname {
+  margin: 0 0 12px;
+  font: 700 15px "Syne Variable", system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  color: var(--ab-floors-c);
+}
+
+.ab-floors-facts {
+  display: flex;
+  gap: 28px;
+  margin: 0 0 14px;
+}
+
+.ab-floors-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ab-floors-facts dt {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ab-floors-ink3);
+}
+
+.ab-floors-facts dd {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-floors-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.ab-floors-dot {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--ab-floors-c);
+  border-radius: 50%;
+}
+
+.ab-floors-dot[data-on="on"] {
+  background: var(--ab-floors-c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ab-floors-c) 60%, transparent);
+}
+
+.ab-floors-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ab-floors-day {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 46px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-floors-day b {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ab-floors-ink2);
+}
+
+.ab-floors-day small {
+  min-height: 10px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--ab-floors-ink3);
+}
+
+.ab-floors-day[data-kind="hit"] {
+  background: var(--ab-floors-c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ab-floors-c) 40%, transparent);
+}
+
+.ab-floors-day[data-kind="hit"] b,
+.ab-floors-day[data-kind="hit"] small {
+  color: rgba(0, 0, 0, 0.82);
+}
+
+.ab-floors-day[data-kind="skip"] {
+  background: color-mix(in srgb, var(--ab-floors-c) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ab-floors-c);
+}
+
+.ab-floors-day[data-kind="skip"] b,
+.ab-floors-day[data-kind="skip"] small {
+  color: var(--ab-floors-c);
+}
+
+.ab-floors-day[data-kind="today"] {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px #fff;
+}
+
+.ab-floors-day[data-kind="today"] b,
+.ab-floors-day[data-kind="today"] small {
+  color: #fff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ab-floors-win[data-kind="today"]::after {
     animation: none;
   }
+  .ab-floors-panel {
+    animation: none;
+  }
   .ab-floors-meter u,
+  .ab-floors-tap,
   .ab-floors-button {
     transition: none;
   }

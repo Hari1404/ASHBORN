@@ -1,4 +1,4 @@
-import { addDays, currentAttempt, type FloorAttempt, type FloorsState } from "@/lib/floorsRules"
+import { addDays, currentAttempt, type DayResult, type FloorAttempt, type FloorsState } from "@/lib/floorsRules"
 import type { FloorLook } from "@/lib/floorsApi"
 
 // AB:FLOORS.VIEW:START
@@ -8,10 +8,21 @@ import type { FloorLook } from "@/lib/floorsApi"
 // The number of windows is the Days of that attempt (copied from the settings when it started), or the Days of the setting for a floor not reached yet. Never a fixed number.
 // No window is ever red: a miss ends an attempt, and the attempt that is drawn never holds one (DECISIONS_FLOORS: misses live in the away sheet and the attempt history).
 // Today's window is the first blank window of the current attempt, and only while the days are closed through yesterday and the attempt is still being climbed.
+// A floor that is opened (Packet 13E) shows the same days one by one (cells: the day number, how it ended, and the final score of a day the rules closed, in whole minutes) and its skips:
+// how many the attempt that is drawn has (copied from the settings when it started; the setting itself for a floor not reached) and how many of them are not used. Both come from the
+// rules' own counts (skipsUsed); a skip that was pressed today and has not closed yet is not counted as used (floorsRules.ts, F4 and P2).
 // See CONNECTIONS.md C106.
 
 export type WindowKind = "hit" | "skip" | "today" | "blank"
 export type RowState = "cleared" | "current" | "future"
+
+// One day of a floor as the opened floor shows it. day is its number in the attempt (1 to Days). minutes is the final score of a hit or skip day in whole minutes, else null
+// (today's live number is not here: the screen asks the Pro Timer for it, and it is display only).
+export type DayCell = {
+  day: number
+  kind: WindowKind
+  minutes: number | null
+}
 
 export type TowerRow = {
   floor: number
@@ -22,6 +33,11 @@ export type TowerRow = {
   days: number
   state: RowState
   windows: WindowKind[]
+  // the same days one by one, for the opened floor (cells[i].kind is windows[i])
+  cells: DayCell[]
+  // Skips per attempt of the attempt that is drawn, and how many of them are not used
+  skips: number
+  skipsLeft: number
   // the current floor with every day done: Move Up is waiting
   waiting: boolean
 }
@@ -48,18 +64,30 @@ export type TowerView = {
 
 const FALLBACK_COLOUR = "#989898"
 
+function litResults(state: FloorsState, attempt: FloorAttempt): DayResult[] {
+  return state.results.filter((r) => r.attemptId === attempt.id && (r.status === "hit" || r.status === "skip"))
+}
+
 function litDays(state: FloorsState, attempt: FloorAttempt): WindowKind[] {
-  const out: WindowKind[] = []
-  for (const r of state.results) {
-    if (r.attemptId !== attempt.id) continue
-    if (r.status === "hit") out.push("hit")
-    else if (r.status === "skip") out.push("skip")
-  }
-  return out
+  return litResults(state, attempt).map((r) => (r.status === "hit" ? "hit" : "skip"))
 }
 
 function fill(lit: WindowKind[], days: number): WindowKind[] {
   return Array.from({ length: days }, (_, i) => lit[i] ?? "blank")
+}
+
+// The days of a floor one by one: the kind of each window, and the final score of the days the rules closed as a hit or a skip.
+function cellsOf(windows: WindowKind[], lit: DayResult[]): DayCell[] {
+  return windows.map((kind, i) => ({
+    day: i + 1,
+    kind,
+    minutes: kind === "hit" || kind === "skip" ? shownMinutes(lit[i]?.score ?? 0) : null,
+  }))
+}
+
+function skipsOf(attempt: FloorAttempt | null, fallback: number): { skips: number; skipsLeft: number } {
+  if (attempt === null) return { skips: fallback, skipsLeft: fallback }
+  return { skips: attempt.skips, skipsLeft: Math.max(0, attempt.skips - attempt.skipsUsed) }
 }
 
 export function buildTower(state: FloorsState, looks: FloorLook[], today: string): TowerView {
@@ -75,12 +103,15 @@ export function buildTower(state: FloorsState, looks: FloorLook[], today: string
     if (setting.floor < cur.floor || (setting.floor === cur.floor && state.summit)) {
       const cleared = [...state.attempts].reverse().find((a) => a.floor === setting.floor && a.endReason === "cleared")
       const days = cleared ? cleared.days : setting.days
+      const windows = cleared ? fill(litDays(state, cleared), days) : fill([], days)
       return {
         ...base,
         target: cleared ? cleared.target : setting.target,
         days,
         state: "cleared" as const,
-        windows: cleared ? fill(litDays(state, cleared), days) : fill([], days),
+        windows,
+        cells: cellsOf(windows, cleared ? litResults(state, cleared) : []),
+        ...skipsOf(cleared ?? null, setting.skips),
         waiting: false,
       }
     }
@@ -89,9 +120,28 @@ export function buildTower(state: FloorsState, looks: FloorLook[], today: string
       const windows = fill(lit, cur.days)
       const climbing = !state.ready && state.lastClosed === addDays(today, -1)
       if (climbing && lit.length < cur.days) windows[lit.length] = "today"
-      return { ...base, target: cur.target, days: cur.days, state: "current" as const, windows, waiting: state.ready }
+      return {
+        ...base,
+        target: cur.target,
+        days: cur.days,
+        state: "current" as const,
+        windows,
+        cells: cellsOf(windows, litResults(state, cur)),
+        ...skipsOf(cur, setting.skips),
+        waiting: state.ready,
+      }
     }
-    return { ...base, target: setting.target, days: setting.days, state: "future" as const, windows: fill([], setting.days), waiting: false }
+    const blank = fill([], setting.days)
+    return {
+      ...base,
+      target: setting.target,
+      days: setting.days,
+      state: "future" as const,
+      windows: blank,
+      cells: cellsOf(blank, []),
+      ...skipsOf(null, setting.skips),
+      waiting: false,
+    }
   })
   const here = rows.find((r) => r.floor === cur.floor)
   const earlier = state.attempts.filter((a) => a.floor === cur.floor && a.id < cur.id && a.done > 0).length
@@ -132,10 +182,24 @@ export function todayFraction(minutes: number | null, target: number): number {
   return Math.min(1, Math.max(0, minutes / target))
 }
 
-// What a screen reader says for a floor.
+// What a screen reader says for a floor (the label of its head, which is the button that opens it).
 export function rowLabel(row: TowerRow): string {
   const lit = row.windows.filter((w) => w === "hit" || w === "skip").length
   const place = row.state === "current" ? ", you are here" : row.state === "cleared" ? ", cleared" : ""
   return "Floor " + String(row.floor) + ", " + row.name + place + ", " + String(lit) + " of " + String(row.days) + " days"
+}
+
+// What a screen reader says for one day of an opened floor.
+export function dayLabel(cell: DayCell): string {
+  const head = "Day " + String(cell.day)
+  if (cell.kind === "today") return head + ", today"
+  if (cell.kind === "skip") return head + ", skipped"
+  if (cell.kind === "hit") return head + ", hit, " + String(cell.minutes ?? 0) + (cell.minutes === 1 ? " minute" : " minutes")
+  return head + ", to come"
+}
+
+// What a screen reader says for the skip dots of an opened floor: "1 of 2 skips left".
+export function skipsLabel(row: TowerRow): string {
+  return String(row.skipsLeft) + " of " + String(row.skips) + (row.skips === 1 ? " skip" : " skips") + " left"
 }
 // AB:FLOORS.VIEW:END
