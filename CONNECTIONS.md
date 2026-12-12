@@ -1492,7 +1492,7 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Check by hand: nothing.
 
 ### C101: The names of a day's result and of the events are written in the rules and again in the database
-- Tags: `AB:FLOORS.RULES`
+- Tags: `AB:FLOORS.RULES`, `AB:FLOORS.API`
 - If you change: the status of a day (hit, skip, miss, not_judged), the type of an event (floor_cleared, attempt_reset, skip_used, day_corrected), the end reason of an attempt (miss, cleared), or the fields of a closed day (date, score, sessions, formulaVersion, status, floor, attemptId)
 - Then also: supabase/floors_schema.sql writes the same names in its checks (day_results.status, floor_events.type, floor_attempts.end_reason), and src/lib/floorsSql.test.ts compares them with the rules (C103). The app-calls packet (13C) writes them again where it reads the rows. Change all places in the same packet. A name that has been stored is never renamed: old rows keep it. The tests write the names again on purpose: change both and run npm test.
 - If you forget: the database refuses a row that the rules produce, or the app does not know a row that the database stores.
@@ -1501,6 +1501,8 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = endReason: "miss" | "cleared" | null`
 - Anchor: `src/lib/floorsRules.test.ts = expect(r.closed.slice(-3).map((x) => x.status)).toEqual(["miss", "miss", "miss"])`
 - Anchor: `src/lib/floorsRules.test.ts = expect(count(s, "floor_cleared")).toBe(1)`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = const STATUSES: readonly DayStatus[] = ["hit", "skip", "miss", "not_judged"]`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = const EVENT_TYPES: readonly FloorEventType[] = ["floor_cleared", "attempt_reset", "skip_used", "day_corrected"]`
 - Check by hand: after a change of a name, see C103 (the SQL is run again by hand).
 
 ### C102: The formula version of the day score is written here and stored on every closed day
@@ -1523,6 +1525,34 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorAttempt = {`
 - Anchor: `AB:FLOORS.RULES @ src/lib/floorsRules.ts = export type FloorsState = {`
 - Check by hand: after any change in supabase/floors_schema.sql run npm test, run the SQL in the Supabase SQL Editor, then supabase/floors_verify.sql: in all 22 rows result and expect are the same.
+
+### C104: The app calls the Floors functions by name and reads their answers by key, and the names are written in the SQL file and in floorsApi.ts
+- Tags: `AB:FLOORS.API`, `AB:FLOORS.RULES`
+- If you change: the name or the arguments of floors_load, floors_start, floors_set_setting or floors_apply, a key of their answers (started, version, last_closed, pending_skip, ready, summit, moved_up_on, settings, attempts, results, events; ok, reason, closed), an error name that a function raises (NOT_SIGNED_IN, NOT_STARTED, BAD_DAY, BAD_SETTING, BAD_FLOOR, BAD_CHANGE), a check of a table in supabase/floors_schema.sql, or what floorsChange sends (the attempts that moved on, the days that closed, the events that were written, the small state row)
+- Then also: change supabase/floors_schema.sql, supabase/floors_verify.sql, src/lib/floorsApi.ts (the calls, readFloorsLoad, readApplyReply, readSettingReply, floorsChange, FLOORS_DATABASE_ERRORS), src/lib/floorsFakeDb.ts (the stand-in of the tests: it must refuse what the SQL refuses) and the tests, in the same packet, and the owner runs the SQL again by hand (C103). readFloorsLoad checks every answer against what the tables promise (the floors 1 to N, the attempts 1 to n, one result for each day with no day missing, every result and event pointing to an attempt of its own floor, the done and the skips_used of an attempt equal what its days show): an answer that breaks one is BAD_REPLY and nothing is guessed. floorsChange refuses with BAD_CHANGE, before anything is sent, a state that does not go on from the first one.
+- If you forget: the app asks for a function that is not there, drops or misreads a field, shows a problem for a good answer, or sends a change that the database refuses.
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = export const FLOORS_DATABASE_ERRORS = ["NOT_SIGNED_IN", "NOT_STARTED", "BAD_DAY", "BAD_SETTING", "BAD_FLOOR", "BAD_CHANGE"] as const`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = return readFloorsLoad(await call("floors_load"))`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = const loaded = readFloorsLoad(await call("floors_start", { p_first_day: day }))`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = return readSettingReply(await call("floors_set_setting", { p_floor: floor, p_target: target, p_days: days, p_skips: skips }))`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = return readApplyReply(await call("floors_apply", { p_expected_version: version, p_change: change }))`
+- Anchor: `AB:FLOORS.API @ src/lib/floorsApi.ts = export function floorsChange(before: FloorsState, after: FloorsState): FloorsChange {`
+- Anchor: `src/lib/floorsApi.test.ts = describe("floorsChange with the database, over many lives (Packet 13C)", () => {`
+- Check by hand: after a change in supabase/floors_schema.sql run npm test, then run the SQL in the Supabase SQL Editor and supabase/floors_verify.sql (22 rows, result equal to expect), as in C103. Nothing in the app calls these functions before the Floors screen exists (Packet 13D): the first real call by a signed-in person is the first thing to look at then. Packet 13C tried the real floors_apply in a scratch PostgreSQL (14 random lives, a climb to the summit and 26 refusals); that script is not part of npm test.
+
+### C105: Floors judges a day with the day number of the Pro Timer, and does not close a day under a running session
+- Tags: `AB:FLOORS.SYNC`, `AB:TIMER.API`, `AB:TIMER.MATHS`
+- If you change: timerDayScore, the fields creditedMinutes and sessions of DayScore, or the SQL function timer_day_score behind them; the answer of timerState (the started_at and tz of the row); parseServerTimeMs or localDay
+- Then also: floorsSync.ts, readScores (what a day is given to the rules: creditedMinutes as the score and sessions) and openFloors (the day of the running session is localDay of its start in its own zone; it holds back that day and every day after it, never a day that is closed already, so a timer left running from before Floors began holds nothing back; the timer is asked once per open and only when there is a day to close). If timer_day_score gets a new formula version, FLOORS_FORMULA_VERSION must follow it (C102).
+- If you forget: a day is judged with a wrong number, a day closes while a session of it is still running, or a forgotten timer keeps every day open.
+- Anchor: `AB:FLOORS.SYNC @ src/lib/floorsSync.ts = out.set(day, { score: score.creditedMinutes, sessions: score.sessions, running: false, formulaVersion: FLOORS_FORMULA_VERSION })`
+- Anchor: `AB:FLOORS.SYNC @ src/lib/floorsSync.ts = dayScore: timerDayScore,`
+- Anchor: `AB:FLOORS.SYNC @ src/lib/floorsSync.ts = openSession: async () => (await timerState()).row,`
+- Anchor: `AB:FLOORS.SYNC @ src/lib/floorsSync.ts = runDay = row === null ? null : localDay(parseServerTimeMs(row.started_at), row.tz)`
+- Anchor: `AB:TIMER.API @ src/lib/timerApi.ts = export async function timerDayScore(day: string): Promise<DayScore> {`
+- Anchor: `AB:TIMER.MATHS @ src/lib/timerMaths.ts = export function parseServerTimeMs(text: string): number {`
+- Anchor: `src/lib/floorsSync.test.ts = it("is NOT held back by a timer left running from before Floors began (its day is closed already)", async () => {`
+- Check by hand: nothing.
 
 ## Things to know (no check is possible)
 - The Project URL and the publishable key are meant to be in the browser app: row-level security (not yet written, there are no tables) is what protects data. The secret key must never be in the project. .env is ignored by git (Packet 03A checks this before it creates the file).
