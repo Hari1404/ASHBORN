@@ -251,7 +251,7 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 ### C24: The menu items and the screens come from one list, and the page address (#timer) joins them
 - Tags: `AB:MENU.NAV`, `AB:MENU.PANEL`, `AB:AUTH.STUB`
 - If you change: the list SCREENS (an id or a name), the way the address is read (NAV), the item link in PANEL, or the title in STUB
-- Then also: PANEL builds its four items from SCREENS, and the link of each item is the sign # followed by the id (for example #timer). The library draws each item as a normal link, so a tap changes the address, and NAV (useScreen) reads it again through the hashchange event. STUB shows the name of the chosen screen as its title. A new screen needs a new id in SCREENS (the id is also the text in the page address) and later its own screen. A tap on an item also presses the menu button once so the panel closes (closeAfterItemTap in PANEL): that relies on the library class names sm-panel-item and sm-toggle (see C25).
+- Then also: PANEL builds its items from SCREENS, and the link of each item is the sign # followed by the id (for example #timer). The library draws each item as a normal link, so a tap changes the address, and NAV (useScreen) reads it again through the hashchange event. STUB shows the name of the chosen screen as its title. A new screen needs a new id in SCREENS (the id is also the text in the page address) and later its own screen. A tap on an item also presses the menu button once so the panel closes (closeAfterItemTap in PANEL): that relies on the library class names sm-panel-item and sm-toggle (see C25).
 - If you forget: an item that changes nothing, a title that does not follow the menu, or a panel that stays open after a tap.
 - Anchor: `AB:MENU.NAV @ src/lib/screens.ts = export const SCREENS`
 - Anchor: `AB:MENU.NAV @ src/lib/screens.ts = window.location.hash`
@@ -1553,6 +1553,22 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:TIMER.MATHS @ src/lib/timerMaths.ts = export function parseServerTimeMs(text: string): number {`
 - Anchor: `src/lib/floorsSync.test.ts = it("is NOT held back by a timer left running from before Floors began (its day is closed already)", async () => {`
 - Check by hand: nothing.
+
+### C106: The Floors screen is one more screen of the list, and draws what the hook and the rules give
+- Tags: `AB:FLOORS.SCREEN`, `AB:FLOORS.VIEW`, `AB:FLOORS.HOOK`, `AB:MENU.NAV`, `AB:AUTH.STUB`
+- If you change: the id or label of the Floors entry in SCREENS (screens.ts); the fields of FloorsView that the screen reads (status, state, looks, today, waitingOn, busy) or the buttons it presses (start, refresh) in useFloors.ts; the kinds of a window (hit, skip, today, blank) or the fields of TowerRow and TowerHead in floorsView.ts; the data attributes (data-kind, data-state, data-here, data-lit, data-status) or the variables --ab-floors-c and --ab-floors-p, which the markup and floors.css both write; DayScore.creditedMinutes, which is today's live number
+- Then also: the markup in FloorsScreen.tsx and the rules of floors.css together (a data attribute or a variable written in one and not in the other draws nothing), the stand-ins of SignedInStub.test.tsx, and the tests of floorsView and FloorsScreen. A new screen needs its own id in SCREENS and its own branch in SignedInStub.tsx, with AppMenu beside the main element (C24, C25)
+- If you forget: a window is drawn in the wrong state or not lit, the screen opens the Overview instead of the tower, or the menu has an entry that shows the placeholder
+- Anchor: `AB:FLOORS.VIEW @ src/lib/floorsView.ts = export function buildTower(state: FloorsState, looks: FloorLook[], today: string): TowerView {`
+- Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = const floors = useFloors(ports)`
+- Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = onClick={() => void floors.start()}`
+- Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = data-kind={kind}`
+- Anchor: `AB:FLOORS.SCREEN @ src/floors.css = .ab-floors-win[data-kind="today"] {`
+- Anchor: `AB:FLOORS.SCREEN @ src/floors.css = --ab-floors-p: 0;`
+- Anchor: `AB:MENU.NAV @ src/lib/screens.ts = { id: "floors", label: "Floors" },`
+- Anchor: `AB:AUTH.STUB @ src/components/SignedInStub.tsx = <FloorsScreen />`
+- Anchor: `src/components/FloorsScreen.test.tsx = it("shows the start step, and does not start Floors by itself", async () => {`
+- Check by hand: after any change open #floors on a phone and on a laptop: before Floors is started there is a START FLOORS button and nothing else; after it, seven floors with the highest on top, the car on floor 1, one pulsing window for today, and a score with a bar that follows the Pro Timer's day number. The checker does not see how it looks.
 
 ## Things to know (no check is possible)
 - The Project URL and the publishable key are meant to be in the browser app: row-level security (not yet written, there are no tables) is what protects data. The secret key must never be in the project. .env is ignored by git (Packet 03A checks this before it creates the file).

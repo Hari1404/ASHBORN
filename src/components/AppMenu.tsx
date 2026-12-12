@@ -4,7 +4,7 @@ import { SCREENS } from "@/lib/screens"
 import "../menu.css"
 
 // AB:MENU.PANEL:START
-// The menu: a button in the top right corner that opens a panel with the four screens.
+// The menu: a button in the top right corner that opens a panel with the five screens.
 // It is the library component Staggered Menu (src/components/StaggeredMenu.tsx, never edited). Only its settings are here.
 // The library always draws a logo and does not close the panel when an item is tapped. So: the logo is a 1 pixel see-through picture (hidden in menu.css), and a tap on an item also presses the menu button once, which closes the panel. See CONNECTIONS.md C24 and C25.
 const NO_LOGO = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="

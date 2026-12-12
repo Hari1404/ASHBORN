@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import AppMenu from "@/components/AppMenu"
 import DarkVeil from "@/components/DarkVeil"
+import FloorsScreen from "@/components/FloorsScreen"
 import GuideScreen from "@/components/GuideScreen"
 import OverviewBackground from "@/components/OverviewBackground"
 import OverviewHud from "@/components/OverviewHud"
@@ -18,6 +19,7 @@ import "../auth.css"
 // On the Overview two things sit on top of that background (OverviewHud, CODE_MAP.md OVERVIEW.HUD, CONNECTIONS.md C60): the countdown to April 14 in the top right corner and "Today in Pro Timer" along the bottom.
 // The title is the name of the screen chosen in the menu (the list is in src/lib/screens.ts). The Overview and the Calendar are placeholders for now. The menu (AppMenu) sits BESIDE the main element, not inside it, see CONNECTIONS.md C25.
 // The Guide (#guide, with its sub-addresses) is a real screen since Packet 12B: GuideScreen (CODE_MAP.md GUIDE.SCREEN) draws the Learn screen inside the TV screen and owns the Prove trip, and AppMenu sits beside it in the same way. It has no Dark Veil, no title line and no Sign out button. See CONNECTIONS.md C65.
+// The Floors screen (#floors, Packet 13D) is a real screen too: FloorsScreen (CODE_MAP.md FLOORS.SCREEN) is shown instead of this placeholder, with its own plain black background (no Dark Veil, no title line, no Sign out button), and AppMenu sits beside it in the same way. See CONNECTIONS.md C106.
 // The Pro Timer screen (#timer) is the one real screen: when it is chosen, TimerScreen is shown instead of this placeholder. It has its own plain black background (no Dark Veil), and AppMenu sits beside it in the same way. See CONNECTIONS.md C30.
 // Once, a moment after the first picture, whichever screen is shown, the warm-up of the Pro Timer runs (src/lib/timerWarmup.ts): the font of the digits, the connection to the database and the WebGL 2 check are done early, so the timer screen opens quickly. A page that was opened straight on the Pro Timer does not warm the database, because that screen reads it itself at once. When this temporary screen is thrown away, the call moves to the real app shell. See CONNECTIONS.md C44.
 export default function SignedInStub({ email }: { email: string }) {
@@ -39,6 +41,14 @@ export default function SignedInStub({ email }: { email: string }) {
     return (
       <>
         <GuideScreen />
+        <AppMenu />
+      </>
+    )
+  }
+  if (screen === "floors") {
+    return (
+      <>
+        <FloorsScreen />
         <AppMenu />
       </>
     )

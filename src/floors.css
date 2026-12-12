@@ -1,0 +1,314 @@
+/* Styles of the Floors screen. Tag: see CODE_MAP.md in the project root. */
+
+@import "@fontsource-variable/syne";
+@import "@fontsource-variable/geist-mono";
+
+/* AB:FLOORS.SCREEN:START */
+/* The look is the approved one (desktop/floors_v2_inplace.html of the planner): a lit building at night, a window for every day, a car on a shaft on the left. Phone first.
+   --ab-floors-c is the colour of the floor (set on the element by the screen from the database), --ab-floors-p how full today's window is (0 to 1).
+   States are data attributes, not classes. Nothing opens or moves yet (Packets 13E to 13J). The only motion is two things, both on transform or opacity: the bar under the score slides when a new
+   reading arrives (once a minute at most), and the soft glow of today's window breathes. Both stop for reduced motion. */
+.ab-floors {
+  --ab-floors-c: #989898;
+  --ab-floors-p: 0;
+  --ab-floors-line: rgba(255, 255, 255, 0.12);
+  --ab-floors-ink2: rgba(255, 255, 255, 0.64);
+  --ab-floors-ink3: rgba(255, 255, 255, 0.5);
+  --ab-floors-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: 72px 0 40px;
+  background: #000;
+  color: #f2f2f2;
+  font-family: "Geist Mono Variable", ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* One centered column: the phone look at any width. The desktop layout is Packet 13J. */
+.ab-floors-col {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.ab-floors-head {
+  padding: 0 20px;
+}
+
+.ab-floors-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ab-floors-ink2);
+}
+
+.ab-floors-now {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 12px 0 18px;
+}
+
+.ab-floors-num,
+.ab-floors-big {
+  margin: 0;
+  font: 800 52px/52px "Syne Variable", "Arial Black", system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  color: var(--ab-floors-c);
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ab-floors-c) 45%, transparent));
+}
+
+.ab-floors-name {
+  margin: 6px 0 0;
+  font: 700 15px "Syne Variable", system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.ab-floors-today {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 112px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ab-floors-ink2);
+}
+
+.ab-floors-score {
+  margin-top: 4px;
+  font-size: 26px;
+  letter-spacing: 0;
+  color: #f2f2f2;
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-floors-score small {
+  font-size: 0.58em;
+  color: var(--ab-floors-ink3);
+}
+
+/* The bar is as wide as its box all the time and is drawn shorter with scaleX, so that a new reading moves it without a layout pass. */
+.ab-floors-meter {
+  position: relative;
+  align-self: stretch;
+  height: 2px;
+  margin-top: 8px;
+  background: var(--ab-floors-line);
+}
+
+.ab-floors-meter u {
+  position: absolute;
+  inset: 0;
+  background: var(--ab-floors-c);
+  box-shadow: 0 0 10px var(--ab-floors-c);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 300ms var(--ab-floors-ease);
+}
+
+.ab-floors-tower {
+  position: relative;
+  margin: 0 16px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ab-floors-line);
+}
+
+.ab-floors-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 58px 1fr;
+  align-items: center;
+  height: 64px;
+  padding-right: 6px;
+  border-bottom: 1px solid var(--ab-floors-line);
+}
+
+.ab-floors-row[data-here="on"] {
+  background: linear-gradient(90deg, transparent 30%, color-mix(in srgb, var(--ab-floors-c) 8%, transparent));
+}
+
+.ab-floors-row[data-state="cleared"],
+.ab-floors-row[data-state="current"] {
+  box-shadow: inset 0 -24px 34px -30px color-mix(in srgb, var(--ab-floors-c) 16%, transparent);
+}
+
+.ab-floors-shaft {
+  position: relative;
+  align-self: stretch;
+}
+
+.ab-floors-shaft::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ab-floors-line);
+}
+
+.ab-floors-shaft[data-lit="on"]::before {
+  background: var(--ab-floors-c);
+  box-shadow: 0 0 8px var(--ab-floors-c);
+}
+
+.ab-floors-car {
+  position: absolute;
+  left: 7px;
+  top: calc(50% - 12px);
+  width: 15px;
+  height: 24px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: #000;
+  border: 1px solid var(--ab-floors-c);
+  box-shadow:
+    0 0 14px var(--ab-floors-c),
+    inset 0 0 8px color-mix(in srgb, var(--ab-floors-c) 60%, transparent);
+}
+
+.ab-floors-no {
+  font: 800 22px/1 "Syne Variable", system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  color: rgba(255, 255, 255, 0.2);
+}
+
+.ab-floors-row[data-state="cleared"] .ab-floors-no,
+.ab-floors-row[data-state="current"] .ab-floors-no {
+  color: var(--ab-floors-c);
+}
+
+.ab-floors-row[data-here="on"] .ab-floors-no {
+  text-shadow: 0 0 16px var(--ab-floors-c);
+}
+
+.ab-floors-wins {
+  display: flex;
+  gap: 1px;
+  height: 28px;
+}
+
+.ab-floors-win {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ab-floors-win:nth-child(7n):not(:last-child) {
+  margin-right: 3px;
+}
+
+.ab-floors-row[data-state="future"] .ab-floors-win {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.ab-floors-win[data-kind="hit"] {
+  background: var(--ab-floors-c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ab-floors-c) 50%, transparent);
+}
+
+.ab-floors-win[data-kind="skip"] {
+  background: color-mix(in srgb, var(--ab-floors-c) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ab-floors-c);
+}
+
+.ab-floors-win[data-kind="today"] {
+  background: linear-gradient(to top, var(--ab-floors-c) calc(var(--ab-floors-p) * 100%), rgba(255, 255, 255, 0.1) 0);
+  box-shadow: inset 0 0 0 1px #fff;
+}
+
+/* The glow of today's window is a still shadow on its own layer; only the opacity of that layer changes, so the loop costs no paint. */
+.ab-floors-win[data-kind="today"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ab-floors-c) 70%, transparent);
+  opacity: 0;
+  animation: ab-floors-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ab-floors-pulse {
+  50% {
+    opacity: 1;
+  }
+}
+
+.ab-floors-line {
+  margin: 16px 20px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  color: var(--ab-floors-ink2);
+}
+
+.ab-floors-small {
+  margin: 8px 20px 0;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--ab-floors-ink3);
+}
+
+.ab-floors-start {
+  box-sizing: border-box;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.ab-floors-start .ab-floors-bar {
+  margin-bottom: 18px;
+}
+
+.ab-floors-start .ab-floors-line {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.ab-floors-button {
+  display: block;
+  width: 100%;
+  max-width: 350px;
+  height: 56px;
+  margin-top: 24px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: #000;
+  font: 600 12px "Geist Mono Variable", ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: transform 160ms var(--ab-floors-ease);
+}
+
+.ab-floors-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ab-floors-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ab-floors-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-floors-win[data-kind="today"]::after {
+    animation: none;
+  }
+  .ab-floors-meter u,
+  .ab-floors-button {
+    transition: none;
+  }
+}
+/* AB:FLOORS.SCREEN:END */
