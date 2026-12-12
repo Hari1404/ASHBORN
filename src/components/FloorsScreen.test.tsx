@@ -576,6 +576,33 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
     expect(w.db.tables?.pendingSkip).toBe(DAY0)
     expect(skipButton().disabled).toBe(true)
   })
+
+  // Packet 13H
+  async function hold(ms: number): Promise<void> {
+    await startedAt(DAY0)
+    score(14, 100)
+    goTo("2026-03-15")
+    await mount()
+    const button = document.querySelector(".ab-floors-upbtn")!
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }))
+      await vi.advanceTimersByTimeAsync(ms)
+      button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+  }
+
+  it("does not move up on a short press", async () => {
+    await hold(500)
+    expect(all(".ab-floors-upbtn")).toHaveLength(1)
+    expect(text(".ab-floors-upline")).toBe("TODAY IS DAY 1 OF FLOOR 2")
+  })
+
+  it("moves up after a full hold and says so", async () => {
+    await hold(1000)
+    expect(all(".ab-floors-upbtn")).toHaveLength(0)
+    expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+  })
 })
 
 describe("FloorsScreen: the settings of a floor (Packet 13F)", () => {

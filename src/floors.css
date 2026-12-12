@@ -558,6 +558,65 @@
   color: var(--ab-floors-ink2);
 }
 
+/* HOLD TO MOVE UP (Packet 13H). The fill grows while the button is held. */
+.ab-floors-up {
+  padding: 0 0 18px;
+}
+
+.ab-floors-upbtn {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 56px;
+  border: 1px solid var(--ab-floors-c);
+  border-radius: 12px;
+  background: none;
+  color: #f2f2f2;
+  font: 600 12px "Geist Mono Variable", ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.ab-floors-upbtn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ab-floors-c) 40%, transparent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.15s;
+}
+
+.ab-floors-upbtn[data-holding="on"]::before {
+  transform: scaleX(1);
+  transition: transform 0.9s linear;
+}
+
+.ab-floors-upbtn span {
+  position: relative;
+}
+
+.ab-floors-upbtn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.ab-floors-upline,
+.ab-floors-toast {
+  margin: 10px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ab-floors-ink2);
+}
+
+.ab-floors-toast:empty {
+  margin: 0;
+}
+
 /* Words that only a screen reader hears. */
 .ab-floors-sr {
   position: absolute;

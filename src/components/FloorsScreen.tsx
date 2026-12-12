@@ -240,6 +240,80 @@ function AwaySheet({ open, rows, looks, onOk }: { open: boolean; rows: AwayRow[]
   )
 }
 
+// HOLD TO MOVE UP (Packet 13H). floor: the floor that waits for Move Up, else null. A short press does nothing.
+const HOLD_MS = 900
+
+function MoveUp({ floor, colour, busy, onMove }: { floor: number | null; colour: CSSProperties; busy: boolean; onMove: (from: number) => Promise<{ kind: string } | null> }) {
+  const [holding, setHolding] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [moved, setMoved] = useState<number | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const release = () => {
+    clearTimeout(timer.current)
+    setHolding(false)
+  }
+  const move = async () => {
+    release()
+    if (floor === null) return
+    setMoving(true)
+    const answer = await onMove(floor)
+    setMoving(false)
+    if (answer?.kind === "done") setMoved(floor + 1)
+  }
+  const hold = () => {
+    release()
+    setHolding(true)
+    timer.current = setTimeout(() => void move(), HOLD_MS)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (moved === null) return
+    const gone = setTimeout(() => setMoved(null), 4000)
+    return () => clearTimeout(gone)
+  }, [moved])
+  return (
+    <>
+      {floor !== null ? (
+        <div className="ab-floors-up" style={colour}>
+          <button
+            type="button"
+            className="ab-floors-upbtn"
+            data-holding={holding ? "on" : undefined}
+            disabled={busy}
+            onPointerDown={(e) => {
+              if (e.button === 0) hold()
+            }}
+            onPointerUp={release}
+            onPointerLeave={release}
+            onPointerCancel={release}
+            onBlur={release}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" && e.key !== " ") return
+              e.preventDefault()
+              if (!e.repeat) hold()
+            }}
+            onKeyUp={(e) => {
+              e.preventDefault()
+              release()
+            }}
+            // a click with no pointer and no key is a screen reader's press
+            onClick={(e) => {
+              if (e.detail === 0) void move()
+            }}
+          >
+            <span>{moving ? "MOVING UP" : "HOLD TO MOVE UP"}</span>
+          </button>
+          <p className="ab-floors-upline">TODAY IS DAY 1 OF FLOOR {floor + 1}</p>
+        </div>
+      ) : null}
+      <p className="ab-floors-toast" role="status">
+        {moved !== null ? "MOVED UP TO FLOOR " + String(moved) : ""}
+      </p>
+    </>
+  )
+}
+
 export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPorts }) {
   const floors = useFloors(ports)
   const minutes = useLiveScore(ports, floors.state !== null ? floors.today : null)
@@ -285,6 +359,7 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                 )}
               </div>
             </div>
+            <MoveUp floor={tower.rows.find((r) => r.waiting)?.floor ?? null} colour={colourOf(head.colour)} busy={floors.busy} onMove={floors.moveUp} />
             {skip.show ? (
               <div className="ab-floors-skip" data-pressed={skip.pressed ? "on" : undefined} style={colourOf(head.colour)}>
                 <button
