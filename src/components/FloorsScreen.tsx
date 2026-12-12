@@ -3,7 +3,7 @@ import SplitFlapText from "@/components/SplitFlapText"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import type { FloorLook } from "@/lib/floorsApi"
-import type { FloorSetting } from "@/lib/floorsRules"
+import type { FloorSetting, StartOn } from "@/lib/floorsRules"
 import {
   awayHeading,
   awayRows,
@@ -242,6 +242,26 @@ function AwaySheet({ open, rows, looks, onOk }: { open: boolean; rows: AwayRow[]
   )
 }
 
+// START TODAY or START TOMORROW (Packet 13H2): asked after the hold is complete and before anything is sent. Cancel, Escape and a touch beside it close it and nothing moves.
+function StartAsk({ floor, onPick, onCancel }: { floor: number | null; onPick: (startOn: StartOn) => void; onCancel: () => void }) {
+  return (
+    <Dialog open={floor !== null} onOpenChange={(next) => (next ? undefined : onCancel())}>
+      <DialogContent className="ab-floors-ask" showCloseButton={false}>
+        <DialogTitle className="ab-floors-ask-title">START FLOOR {floor === null ? "" : floor + 1}</DialogTitle>
+        <button type="button" className="ab-floors-button ab-floors-ask-today" onClick={() => onPick("today")}>
+          START TODAY
+        </button>
+        <button type="button" className="ab-floors-button ab-floors-ask-tomorrow" onClick={() => onPick("tomorrow")}>
+          START TOMORROW
+        </button>
+        <button type="button" className="ab-floors-ask-cancel" onClick={onCancel}>
+          CANCEL
+        </button>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // HOLD TO MOVE UP (Packets 13H and 13H1). floor: the floor that waits for Move Up, or the floor being left while the car is on its way, else null. A short press does nothing.
 export const HOLD_MS = 1400
 // After the database has said yes (Packet 13H1): the car rides for RIDE_MS (the same time as in floors.css), then the toast stays. With reduced motion there is no ride.
@@ -303,7 +323,7 @@ function MoveUp({ floor, colour, busy, moving, onMove }: { floor: number | null;
       >
         <span>{moving ? "MOVING UP" : "HOLD TO MOVE UP"}</span>
       </button>
-      <p className="ab-floors-upline">TODAY IS DAY 1 OF FLOOR {floor + 1}</p>
+      <p className="ab-floors-upline">CHOOSE WHEN FLOOR {floor + 1} STARTS</p>
     </div>
   )
 }
@@ -319,19 +339,22 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
   const kept = keepAway(away, floors.closed, floors.showAway)
   if (kept !== away) setAway(kept)
   const [ride, setRide] = useState<Ride | null>(null)
+  // the floor whose popup START TODAY / START TOMORROW is open (Packet 13H2), or null
+  const [asking, setAsking] = useState<number | null>(null)
   useEffect(() => {
     if (ride === null || ride.step === "sent") return
     const next: Ride | null = ride.step === "riding" ? { from: ride.from, step: "there" } : null
     const timer = setTimeout(() => setRide(next), ride.step === "riding" ? RIDE_MS : TOAST_MS)
     return () => clearTimeout(timer)
   }, [ride])
-  // The hold is complete. The floor moves only in the database; the ride starts when it has answered "done".
-  async function moveUp(from: number): Promise<void> {
+  // The choice is made (Packet 13H2). The floor moves only in the database; the ride starts when it has answered "done".
+  async function moveUp(from: number, startOn: StartOn): Promise<void> {
+    setAsking(null)
     setRide({ from, step: "sent" })
     // the open floor is closed, so that every floor has its full head and the ride is one floor high
     setOpen(null)
     setEditing(null)
-    const answer = await floors.moveUp(from)
+    const answer = await floors.moveUp(from, startOn)
     if (answer?.kind !== "done") {
       setRide(null)
       return
@@ -378,17 +401,24 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
               <div className="ab-floors-today">
                 <span>TODAY</span>
                 <span className="ab-floors-score">
-                  {minutes === null ? "–" : shownMinutes(minutes)}
-                  {head.done ? null : <small> / {head.target}</small>}
+                  {head.startsTomorrow ? (
+                    <small>STARTS TOMORROW</small>
+                  ) : (
+                    <>
+                      {minutes === null ? "–" : shownMinutes(minutes)}
+                      {head.done ? null : <small> / {head.target}</small>}
+                    </>
+                  )}
                 </span>
-                {head.done ? null : (
+                {head.done || head.startsTomorrow ? null : (
                   <span className="ab-floors-meter">
                     <u style={{ transform: "scaleX(" + String(fraction) + ")" }} />
                   </span>
                 )}
               </div>
             </div>
-            <MoveUp floor={moving ? ride.from : (tower.rows.find((r) => r.waiting)?.floor ?? null)} colour={colourOf(shown.colour)} busy={floors.busy} moving={moving} onMove={(from) => void moveUp(from)} />
+            <MoveUp floor={moving ? ride.from : (tower.rows.find((r) => r.waiting)?.floor ?? null)} colour={colourOf(shown.colour)} busy={floors.busy} moving={moving} onMove={(from) => setAsking(from)} />
+            <StartAsk floor={asking} onPick={(startOn) => (asking === null ? undefined : void moveUp(asking, startOn))} onCancel={() => setAsking(null)} />
             {skip.show && !moving ? (
               <div className="ab-floors-skip" data-pressed={skip.pressed ? "on" : undefined} style={colourOf(head.colour)}>
                 <button

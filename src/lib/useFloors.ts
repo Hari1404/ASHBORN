@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { FloorsError, type FloorLook } from "@/lib/floorsApi"
-import { floorsToday, skipBlock, type DayResult, type FloorsState, type SkipBlock } from "@/lib/floorsRules"
+import { floorsToday, skipBlock, type DayResult, type FloorsState, type SkipBlock, type StartOn } from "@/lib/floorsRules"
 import {
   changeSetting,
   openFloors,
@@ -49,7 +49,7 @@ export type FloorsActions = {
   refresh: () => Promise<void>
   start: () => Promise<boolean>
   skip: () => Promise<Acted<SkipBlock> | null>
-  moveUp: (fromFloor: number) => Promise<Acted<never> | null>
+  moveUp: (fromFloor: number, startOn: StartOn) => Promise<Acted<never> | null>
   setSetting: (floor: number, target: number, days: number, skips: number) => Promise<boolean>
 }
 
@@ -150,7 +150,7 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
 
   const skip = useCallback(() => run(() => pressSkipToday(ports), (answer) => showActed(answer, show)), [ports, run, show])
 
-  const moveUp = useCallback((fromFloor: number) => run(() => pressMoveUpFrom(ports, fromFloor), (answer) => showActed(answer, show)), [ports, run, show])
+  const moveUp = useCallback((fromFloor: number, startOn: StartOn) => run(() => pressMoveUpFrom(ports, fromFloor, startOn), (answer) => showActed(answer, show)), [ports, run, show])
 
   const setSetting = useCallback(
     async (floor: number, target: number, days: number, skips: number) => {

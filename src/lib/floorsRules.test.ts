@@ -599,3 +599,65 @@ describe("the cost of the climb (the model of sims_rules/strict_sim.py, run thro
     expect(daysBetween(first, s.lastClosed) + 1).toBe(245)
   })
 })
+
+describe("Packet 13H2: Move Up with START TOMORROW", () => {
+  function waitingOn18(): { s: FloorsState; b: Book } {
+    const b: Book = new Map()
+    fill(b, J + "04", J + "17", S(35))
+    return { s: open(start(), J + "18", b), b }
+  }
+
+  it("starts the next floor tomorrow: day 1 is the next date, and the press day is not one of its days", () => {
+    let { s } = waitingOn18()
+    s = pressMoveUp(s, J + "18", 1, "tomorrow")
+    const cur = currentAttempt(s)
+    expect([cur.floor, cur.startedOn, cur.target, attemptDayNumber(s)]).toEqual([2, J + "19", 40, 1])
+    expect(count(s, "floor_cleared")).toBe(1)
+    expect(s.movedUpOn).toBe(J + "18")
+    expect(s.ready).toBe(false)
+  })
+
+  it("is the same as before without a choice, and with START TODAY", () => {
+    const { s } = waitingOn18()
+    expect(pressMoveUp(s, J + "18", 1)).toEqual(pressMoveUp(s, J + "18", 1, "today"))
+    expect(currentAttempt(pressMoveUp(s, J + "18", 1, "today")).startedOn).toBe(J + "18")
+  })
+
+  it("closes the press day as not judged, even with a score that would be a hit, and judges the next day against the new floor", () => {
+    let { s, b } = waitingOn18()
+    s = pressMoveUp(s, J + "18", 1, "tomorrow")
+    b.set(J + "18", S(99))
+    b.set(J + "19", S(45))
+    s = open(s, J + "19", b)
+    expect(resultOf(s, J + "18")?.status).toBe("not_judged")
+    expect(currentAttempt(s).done).toBe(0)
+    s = open(s, J + "20", b)
+    expect(resultOf(s, J + "19")?.status).toBe("hit")
+    expect(resultOf(s, J + "19")?.floor).toBe(2)
+    expect(currentAttempt(s).done).toBe(1)
+  })
+
+  it("is not a miss when nothing was done on the press day", () => {
+    let { s, b } = waitingOn18()
+    s = pressMoveUp(s, J + "18", 1, "tomorrow")
+    s = open(s, J + "19", b)
+    expect(resultOf(s, J + "18")?.status).toBe("not_judged")
+    expect(count(s, "attempt_reset")).toBe(0)
+    expect(currentAttempt(s).id).toBe(2)
+  })
+
+  it("allows no skip on the press day (not_started), and a skip the day after", () => {
+    let { s, b } = waitingOn18()
+    s = pressMoveUp(s, J + "18", 1, "tomorrow")
+    expect(skipBlock(s, J + "18")).toBe("not_started")
+    s = open(s, J + "19", b)
+    expect(skipBlock(s, J + "19")).toBeNull()
+  })
+
+  it("moves one floor only when pressed twice", () => {
+    let { s } = waitingOn18()
+    s = pressMoveUp(s, J + "18", 1, "tomorrow")
+    expect(pressMoveUp(s, J + "18", 1, "tomorrow")).toBe(s)
+    expect(pressMoveUp(s, J + "18", 1, "today")).toBe(s)
+  })
+})

@@ -59,6 +59,8 @@ export type TowerHead = {
   // the floor is done: every day is a hit or a skip (waiting for Move Up) or the summit is reached
   done: boolean
   summit: boolean
+  // the attempt starts tomorrow (Move Up with START TOMORROW): today is not one of its days (Packet 13H2)
+  startsTomorrow: boolean
 }
 
 export type TowerView = {
@@ -123,7 +125,7 @@ export function buildTower(state: FloorsState, looks: FloorLook[], today: string
     if (setting.floor === cur.floor) {
       const lit = litDays(state, cur)
       const windows = fill(lit, cur.days)
-      const climbing = !state.ready && state.lastClosed === addDays(today, -1)
+      const climbing = !state.ready && state.lastClosed === addDays(today, -1) && cur.startedOn <= today
       if (climbing && lit.length < cur.days) windows[lit.length] = "today"
       return {
         ...base,
@@ -161,6 +163,7 @@ export function buildTower(state: FloorsState, looks: FloorLook[], today: string
     target: cur.target,
     done,
     summit: state.summit,
+    startsTomorrow: cur.startedOn > today,
   }
   return { rows, head }
 }
@@ -172,7 +175,7 @@ export function floorNumber(floor: number): string {
 
 // The line at the top right: "ATTEMPT 2 · DAY 11 OF 28", or "ATTEMPT 2 · CLEARED" when the floor is done.
 export function headLine(head: TowerHead): string {
-  const day = head.done ? "CLEARED" : "DAY " + String(head.dayNumber) + " OF " + String(head.days)
+  const day = head.done ? "CLEARED" : head.startsTomorrow ? "STARTS TOMORROW" : "DAY " + String(head.dayNumber) + " OF " + String(head.days)
   return "ATTEMPT " + String(head.attemptNumber) + " · " + day
 }
 
@@ -222,7 +225,7 @@ const SKIP_LINES: Partial<Record<SkipBlock, string>> = {
 
 export function skipButton(block: SkipBlock | null): SkipButton {
   if (block === null) return { show: true, enabled: true, pressed: false, line: null }
-  if (block === "not_climbing") return { show: false, enabled: false, pressed: false, line: null }
+  if (block === "not_climbing" || block === "not_started") return { show: false, enabled: false, pressed: false, line: null }
   return { show: true, enabled: false, pressed: block === "already", line: SKIP_LINES[block] ?? null }
 }
 

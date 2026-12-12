@@ -67,7 +67,10 @@ export type FloorsState = {
   // the state as it was just before the last day closed, so that yesterday can be corrected (P1)
   beforeLastClose: FloorsState | null
 }
-export type SkipBlock = "not_climbing" | "not_caught_up" | "already" | "last_day" | "no_skips" | "after_skip"
+export type SkipBlock = "not_climbing" | "not_started" | "not_caught_up" | "already" | "last_day" | "no_skips" | "after_skip"
+
+// Move Up: the new floor starts today (F6d) or tomorrow (Packet 13H2: today is then stored as not judged).
+export type StartOn = "today" | "tomorrow"
 export type CorrectBlock = "not_yesterday" | "not_judged" | "no_sessions" | "after_move_up" | "not_caught_up"
 
 // ---- Days (calendar days, written YYYY-MM-DD) ----
@@ -162,8 +165,8 @@ function closeOne(s: FloorsState, date: string, input: DayInput): FloorsState {
   const snapshot: FloorsState = { ...s, beforeLastClose: null }
   const cur = currentAttempt(s)
   const base = { date, score: input.score, sessions: input.sessions, formulaVersion: input.formulaVersion }
-  if (s.ready || s.summit) {
-    // F6c and F7: a day that waits for Move Up, or comes after the summit, is stored as not judged
+  if (s.ready || s.summit || date < cur.startedOn) {
+    // F6c and F7: a day that waits for Move Up, or comes after the summit, is stored as not judged; so is a day before the attempt starts (Move Up with START TOMORROW)
     const waiting: DayResult = { ...base, status: "not_judged", floor: cur.floor, attemptId: cur.id }
     return { ...s, results: [...s.results, waiting], lastClosed: date, pendingSkip: null, beforeLastClose: snapshot }
   }
@@ -256,6 +259,7 @@ export function showAwaySheet(closed: DayResult[]): boolean {
 export function skipBlock(s: FloorsState, today: string): SkipBlock | null {
   if (s.ready || s.summit) return "not_climbing"
   if (s.lastClosed !== addDays(today, -1)) return "not_caught_up"
+  if (today < currentAttempt(s).startedOn) return "not_started"
   if (s.pendingSkip === today) return "already"
   const cur = currentAttempt(s)
   if (cur.done + 1 === cur.days) return "last_day"
@@ -273,7 +277,7 @@ export function pressSkip(s: FloorsState, today: string): { state: FloorsState; 
 // ---- Move Up (F6) ----
 // fromFloor is the floor the screen showed. A second press, or a press from a second device with the same view, finds the
 // floor already changed and does nothing (F6e).
-export function pressMoveUp(s: FloorsState, today: string, fromFloor: number): FloorsState {
+export function pressMoveUp(s: FloorsState, today: string, fromFloor: number, startOn: StartOn = "today"): FloorsState {
   const cur = currentAttempt(s)
   if (!s.ready || cur.floor !== fromFloor || s.lastClosed !== addDays(today, -1)) return s
   const cleared: FloorEvent = {
@@ -283,7 +287,7 @@ export function pressMoveUp(s: FloorsState, today: string, fromFloor: number): F
     attemptId: cur.id,
     data: { lastDay: cur.endedOn },
   }
-  const next = newAttempt(s, cur.floor + 1, today) // F6d: the day Move Up is pressed is day 1
+  const next = newAttempt(s, cur.floor + 1, startOn === "tomorrow" ? addDays(today, 1) : today) // F6d: the day Move Up is pressed is day 1, unless the owner chose START TOMORROW
   return {
     ...s,
     attempts: [...s.attempts, next],

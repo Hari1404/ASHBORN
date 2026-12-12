@@ -594,6 +594,19 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
     })
   }
 
+  // Packet 13H2: after a full hold the popup asks START TODAY or START TOMORROW; nothing is sent before one is pressed
+  async function pick(label: string): Promise<void> {
+    await act(async () => {
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent === label)?.click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  async function holdAndPick(button: Element, label = "START TODAY"): Promise<void> {
+    await down(button, HOLD_MS)
+    await pick(label)
+  }
+
   async function up(button: Element, ms = 0): Promise<void> {
     await act(async () => {
       button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }))
@@ -613,7 +626,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
     await down(button, 500)
     await up(button, 3000)
     expect(all(".ab-floors-upbtn")).toHaveLength(1)
-    expect(text(".ab-floors-upline")).toBe("TODAY IS DAY 1 OF FLOOR 2")
+    expect(text(".ab-floors-upline")).toBe("CHOOSE WHEN FLOOR 2 STARTS")
     expect(text(".ab-floors-toast")).toBe("")
     expect(await floorOfDatabase()).toBe(1)
   })
@@ -629,7 +642,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
   it("moves up once, after a full hold, and only in the database when it has said yes", async () => {
     const button = await waiting()
     const applies = w.db.applies
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(0)
     expect(w.db.applies).toBe(applies + 1)
     expect(await floorOfDatabase()).toBe(2)
@@ -640,7 +653,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
 
   it("rides: the button says MOVING UP, the head still names the floor that is left, and the car rides on the new floor", async () => {
     const button = await waiting()
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(0)
     expect(text(".ab-floors-upbtn")).toBe("MOVING UP")
     expect(container?.querySelector<HTMLButtonElement>(".ab-floors-upbtn")?.disabled).toBe(true)
@@ -657,7 +670,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
 
   it("then the number rolls from the old floor to the new one, the toast comes and the column shakes; the toast goes after " + String(TOAST_MS) + " ms", async () => {
     const button = await waiting()
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(RIDE_MS)
     expect(all(".ab-floors-upbtn")).toHaveLength(0)
     expect(carRows()).toHaveLength(0)
@@ -684,7 +697,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
     window.matchMedia = ((query: string) => ({ matches: query === STILL_QUERY, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
     try {
       const button = await waiting()
-      await down(button, HOLD_MS)
+      await holdAndPick(button)
       await settle(0)
       expect(all(".ab-floors-upbtn")).toHaveLength(0)
       expect(carRows()).toHaveLength(0)
@@ -702,7 +715,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(all(".ab-floors-panel")).toHaveLength(1)
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(0)
     expect(all(".ab-floors-panel")).toHaveLength(0)
     expect(container?.querySelector(".ab-floors-tower")?.getAttribute("data-open")).toBeNull()
@@ -711,7 +724,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
   it("keeps the button and shows no ride and no toast when the press is lost; the hold works again when the connection is back", async () => {
     const button = await waiting()
     w.down = new FloorsError("NO_CONNECTION")
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(0)
     await up(button)
     expect(text(".ab-floors")).toContain("No connection. This is the last reading.")
@@ -721,7 +734,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
     w.down = null
     expect(await floorOfDatabase()).toBe(1)
     const again = document.querySelector(".ab-floors-upbtn")!
-    await down(again, HOLD_MS)
+    await holdAndPick(again)
     await settle(RIDE_MS)
     expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
     expect(await floorOfDatabase()).toBe(2)
@@ -730,7 +743,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
   it("does nothing, and keeps the ride, when the floor was moved up from another device first", async () => {
     const button = await waiting()
     expect((await pressMoveUpFrom(ports, 1)).kind).toBe("done")
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(RIDE_MS * 2)
     expect(text(".ab-floors-toast")).toBe("")
     expect(carRows()).toHaveLength(0)
@@ -739,7 +752,7 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
 
   it("starts nothing when it is pressed again while the car is on its way (its hold would have ended the toast early)", async () => {
     const button = await waiting()
-    await down(button, HOLD_MS)
+    await holdAndPick(button)
     await settle(0)
     const applies = w.db.applies
     await down(button, 0)
@@ -768,19 +781,73 @@ describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
       button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }))
       await vi.advanceTimersByTimeAsync(HOLD_MS - 1000)
     })
+    await pick("START TODAY")
     await settle(0)
     expect(await floorOfDatabase()).toBe(2)
   })
 
-  it("moves up at once for a screen reader's press (a click with no pointer and no key)", async () => {
+  it("a screen reader's press (a click with no pointer and no key) opens the popup at once", async () => {
     const button = await waiting()
     await act(async () => {
       ;(button as HTMLButtonElement).click()
       await vi.advanceTimersByTimeAsync(0)
     })
+    await pick("START TODAY")
     expect(await floorOfDatabase()).toBe(2)
     await settle(RIDE_MS)
     expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+  })
+
+  it("asks START TODAY or START TOMORROW after a full hold, and sends nothing before one is pressed (Packet 13H2)", async () => {
+    const button = await waiting()
+    const applies = w.db.applies
+    await down(button, HOLD_MS)
+    await settle(0)
+    const labels = Array.from(document.body.querySelectorAll("button")).map((b) => b.textContent)
+    expect(labels).toEqual(expect.arrayContaining(["START TODAY", "START TOMORROW", "CANCEL"]))
+    expect(document.body.textContent).toContain("START FLOOR 2")
+    await settle(5000)
+    expect(w.db.applies).toBe(applies)
+    expect(await floorOfDatabase()).toBe(1)
+    expect(text(".ab-floors-upbtn")).toBe("HOLD TO MOVE UP")
+  })
+
+  it("moves nothing when the popup is cancelled, and the hold works again", async () => {
+    const button = await waiting()
+    await down(button, HOLD_MS)
+    await pick("CANCEL")
+    await settle(0)
+    expect(await floorOfDatabase()).toBe(1)
+    expect(Array.from(document.body.querySelectorAll("button")).some((b) => b.textContent === "START TODAY")).toBe(false)
+    expect(all(".ab-floors-upbtn")).toHaveLength(1)
+    await holdAndPick(button)
+    await settle(RIDE_MS)
+    expect(await floorOfDatabase()).toBe(2)
+  })
+
+  it("START TODAY: day 1 is today, as in Packet 13H1", async () => {
+    const button = await waiting()
+    await holdAndPick(button)
+    await settle(RIDE_MS + 100)
+    expect(text(".ab-floors-bar")).toContain("ATTEMPT 1 · DAY 1 OF")
+    const loaded = await ports.load()
+    expect(loaded?.state.attempts[loaded.state.attempts.length - 1]?.startedOn).toBe("2026-03-15")
+  })
+
+  it("START TOMORROW: the floor rides up, but it says STARTS TOMORROW, today has no score and no skip, and day 1 is the next date", async () => {
+    const button = await waiting()
+    await holdAndPick(button, "START TOMORROW")
+    await settle(RIDE_MS)
+    expect(text(".ab-floors-toast")).toBe("MOVED UP TO FLOOR 2")
+    await settle(TOAST_MS)
+    expect(await floorOfDatabase()).toBe(2)
+    const loaded = await ports.load()
+    expect(loaded?.state.attempts[loaded.state.attempts.length - 1]?.startedOn).toBe("2026-03-16")
+    expect(text(".ab-floors-bar")).toContain("ATTEMPT 1 · STARTS TOMORROW")
+    expect(text(".ab-floors-today")).toContain("STARTS TOMORROW")
+    expect(all(".ab-floors-meter")).toHaveLength(0)
+    expect(skipButtonOrNull()).toBeNull()
+    expect(all('[data-here="on"] .ab-floors-win[data-kind="today"]')).toHaveLength(0)
   })
 
   it("keeps the times of floors.css and of the screen the same: the hold, the ride, and the reduced-motion rule", () => {

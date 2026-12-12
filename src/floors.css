@@ -964,3 +964,29 @@
   }
 }
 /* AB:FLOORS.SCREEN:END */
+
+/* Packet 13H2: the popup START TODAY / START TOMORROW */
+.ab-floors-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 360px;
+}
+.ab-floors-ask-title {
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+.ab-floors-ask-today,
+.ab-floors-ask-tomorrow {
+  width: 100%;
+}
+.ab-floors-ask-cancel {
+  background: none;
+  border: 0;
+  color: inherit;
+  opacity: 0.7;
+  padding: 8px;
+  cursor: pointer;
+  letter-spacing: 0.08em;
+}

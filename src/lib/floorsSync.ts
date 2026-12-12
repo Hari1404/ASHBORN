@@ -22,6 +22,7 @@ import {
   type DayResult,
   type FloorsState,
   type SkipBlock,
+  type StartOn,
 } from "@/lib/floorsRules"
 import { deviceTimeZone, timerDayScore, timerState, type DayScore } from "@/lib/timerApi"
 import { localDay, parseServerTimeMs, type TimerRow } from "@/lib/timerMaths"
@@ -180,8 +181,8 @@ export function pressSkipToday(ports: FloorsPorts): Promise<Acted<SkipBlock>> {
 }
 
 // Move Up (F6). fromFloor is the floor the screen showed.
-export function pressMoveUpFrom(ports: FloorsPorts, fromFloor: number): Promise<Acted<never>> {
-  return act<never>(ports, (state, today) => ({ after: pressMoveUp(state, today, fromFloor), blocked: null }))
+export function pressMoveUpFrom(ports: FloorsPorts, fromFloor: number, startOn: StartOn = "today"): Promise<Acted<never>> {
+  return act<never>(ports, (state, today) => ({ after: pressMoveUp(state, today, fromFloor, startOn), blocked: null }))
 }
 
 // Starts Floors with day 1 today (P4). Only a screen calls it.

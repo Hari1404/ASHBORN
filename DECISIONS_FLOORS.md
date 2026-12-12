@@ -63,7 +63,7 @@ The fastest possible climb, every day a hit, is 245 days. The expected time is a
 - (a) Appears once the floor's last day has closed as a hit or skip. The earliest is the next day.
 - (b) Manual: hold the button for 1.4 s. This is a code constant, retuned in the real-phone hold test (Packet F).
 - (c) Days between the last day closing and pressing Move Up are not judged. They are stored as not judged, never counted, and never shown as hit or miss.
-- (d) The day Move Up is pressed is day 1 of the next floor. When it closes it is judged against the next floor's target.
+- (d) The day Move Up is pressed is day 1 of the next floor. When it closes it is judged against the next floor's target. CHANGED by the owner 2026-12-12 (Packet 13H2): after the hold a popup asks START TODAY (this rule, as before) or START TOMORROW (day 1 is the next date; the press day is stored as not judged, like the days in (c), and is never a hit, a skip or a miss).
 - (e) It is one transaction: a floor_cleared event plus a new attempt. Pressing twice, or from two devices, moves up one floor only.
 
 **F7 Summit.** When floor 7's last day closes as a hit or skip, floor 7 is cleared.

@@ -1570,7 +1570,7 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = onClick={() => void floors.skip()}`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = export const HOLD_MS = 1400`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = timer.current = setTimeout(move, HOLD_MS)`
-- Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = const answer = await floors.moveUp(from)`
+- Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = const answer = await floors.moveUp(from, startOn)`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = data-ride={ride?.step === "riding" ? "on" : undefined}`
 - Anchor: `AB:FLOORS.SCREEN @ src/components/FloorsScreen.tsx = <p className="ab-floors-toast" role="status" style={colourOf(head.colour)}>`
 - Anchor: `AB:FLOORS.SCREEN @ src/floors.css = --ab-floors-hold: 1400ms;`
