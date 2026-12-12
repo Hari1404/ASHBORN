@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 // The real database client is never made: no test calls the network. The database is the stand-in of floorsFakeDb.ts.
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
 
-import FloorsScreen, { LIVE_SCORE_MS } from "./FloorsScreen"
+import FloorsScreen, { AWAY_DIALOG_QUERY, AWAY_FLIPPING, LIVE_SCORE_MS } from "./FloorsScreen"
 import { FloorsError } from "@/lib/floorsApi"
 import { fakePorts, newWorld, type FakeWorld } from "@/lib/floorsFakeDb"
 import { pressMoveUpFrom, pressSkipToday, startFloors, type FloorsPorts } from "@/lib/floorsSync"
 
-// The tests of src/components/FloorsScreen.tsx (Packet 13D, a floor that opens in place: Packet 13E, SKIP TODAY and the settings of a floor: Packet 13F). The state is made by the real rules behind a fake database.
+// The tests of src/components/FloorsScreen.tsx (Packet 13D, a floor that opens in place: Packet 13E, SKIP TODAY and the settings of a floor: Packet 13F, the away sheet: Packet 13G). The state is made by the real rules behind a fake database.
 const DAY0 = "2026-03-01"
 
 function noonOf(day: string): number {
@@ -770,5 +770,121 @@ describe("FloorsScreen: the settings of a floor (Packet 13F)", () => {
     const button = container?.querySelector<HTMLButtonElement>(".ab-floors-skipbtn")
     expect(button?.disabled).toBe(false)
     expect(w.db.tables?.attempts[0].skips).toBe(1)
+  })
+})
+
+describe("FloorsScreen: the away sheet (Packet 13G)", () => {
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia
+  })
+
+  const sheet = () => document.body.querySelector<HTMLElement>(".ab-floors-away")
+  const title = () => sheet()?.querySelector(".ab-floors-away-title")?.textContent ?? ""
+  const rows = () => Array.from(sheet()?.querySelectorAll(".ab-floors-away-row") ?? [])
+  // the date of a row and the word that a screen reader hears (the boards are hidden from it)
+  const words = () => rows().map((r) => [r.querySelector(".ab-floors-away-date")?.textContent, r.querySelector(".sr-only")?.textContent])
+
+  // Floors starts on DAY0, a hit there, and the app is opened again on the given day
+  async function awayUntil(day: string): Promise<void> {
+    goTo(DAY0)
+    await startFloors(ports)
+    w.scores[DAY0] = { minutes: 100, sessions: 1 }
+    goTo(day)
+    await mount()
+  }
+
+  async function pressOk(): Promise<void> {
+    const ok = sheet()?.querySelector<HTMLButtonElement>(".ab-floors-away-ok")
+    expect(ok?.textContent).toBe("OK")
+    await act(async () => {
+      ok?.click()
+      await vi.advanceTimersByTimeAsync(500)
+    })
+  }
+
+  function dialogDevice(matches: boolean): void {
+    window.matchMedia = ((query: string) => ({ matches: query === AWAY_DIALOG_QUERY && matches, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+  }
+
+  it("shows the dates and one row per closed day after a gap, as a sheet from the bottom", async () => {
+    await awayUntil("2026-03-04")
+    expect(title()).toBe("MAR 1 – MAR 3")
+    expect(words()).toEqual([["MAR 1", "HIT"], ["MAR 2", "MISS"], ["MAR 3", "MISS"]])
+    expect(rows().map((r) => r.getAttribute("data-status"))).toEqual(["hit", "miss", "miss"])
+    expect(sheet()?.getAttribute("data-slot")).toBe("sheet-content")
+    expect(sheet()?.getAttribute("data-side")).toBe("bottom")
+    expect(sheet()?.querySelectorAll("button")).toHaveLength(1)
+  })
+
+  it("is a dialog on a laptop", async () => {
+    dialogDevice(true)
+    await awayUntil("2026-03-04")
+    expect(sheet()?.getAttribute("data-slot")).toBe("dialog-content")
+    expect(title()).toBe("MAR 1 – MAR 3")
+  })
+
+  it("is not there after one ordinary day, or on the day Floors starts", async () => {
+    await awayUntil("2026-03-02")
+    expect(sheet()).toBeNull()
+  })
+
+  it("shows one date for one missed day", async () => {
+    goTo(DAY0)
+    await startFloors(ports)
+    goTo("2026-03-02")
+    await mount()
+    expect(title()).toBe("MAR 1")
+    expect(words()).toEqual([["MAR 1", "MISS"]])
+  })
+
+  it("closes with OK and does not come back when the page is looked at again", async () => {
+    await awayUntil("2026-03-04")
+    await pressOk()
+    expect(sheet()).toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(sheet()).toBeNull()
+    expect(all(".ab-floors-row")).toHaveLength(7)
+  })
+
+  it("closes with Escape, and not with a touch beside it", async () => {
+    await awayUntil("2026-03-04")
+    await act(async () => {
+      const overlay = document.body.querySelector<HTMLElement>('[data-slot="sheet-overlay"]')
+      overlay?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+      overlay?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+      overlay?.click()
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(sheet()).not.toBeNull()
+    await act(async () => {
+      sheet()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(sheet()).toBeNull()
+  })
+
+  it("keeps the unread days when midnight closes another day under it", async () => {
+    await awayUntil("2026-03-04")
+    w.scores["2026-03-04"] = { minutes: 100, sessions: 1 }
+    goTo("2026-03-05")
+    await settle(60000)
+    expect(words().map((r) => r[0])).toEqual(["MAR 1", "MAR 2", "MAR 3", "MAR 4"])
+    expect(title()).toBe("MAR 1 – MAR 4")
+  })
+
+  it("flips only the first rows of a long gap; the others stand at their word at once", async () => {
+    goTo(DAY0)
+    await startFloors(ports)
+    goTo("2026-03-21")
+    await mount()
+    expect(rows()).toHaveLength(20)
+    const shown = (row: Element) => Array.from(row.querySelectorAll(".split-flap-text__half--bottom")).map((e) => e.textContent?.trim()).join("")
+    expect(shown(rows()[AWAY_FLIPPING] as Element)).toBe("MISS")
+    expect(shown(rows()[0] as Element)).not.toBe("MISS")
+    await settle(3000)
+    expect(shown(rows()[0] as Element)).toBe("MISS")
   })
 })

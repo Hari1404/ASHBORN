@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react"
+import { StrictMode, act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -13,7 +13,7 @@ import { startFloors, type FloorsPorts } from "./floorsSync"
 import { TimerError } from "./timerApi"
 import { DAY_CHECK_MS, useFloors, type FloorsActions, type FloorsView } from "./useFloors"
 
-// The tests of src/lib/useFloors.ts. Time is the clock of the vitest fake timers for the intervals and the clock of the world for the day.
+// The tests of src/lib/useFloors.ts (Packet 13C; readings that join, Packet 13G). Time is the clock of the vitest fake timers for the intervals and the clock of the world for the day.
 const DAY0 = "2026-03-01"
 
 function noonOf(day: string): number {
@@ -420,5 +420,40 @@ describe("useFloors: when it reads again (Packet 13C)", () => {
     expect(loads).toBe(before)
     expect(view).toBe(shown)
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe("useFloors: the closed days are not lost to a second reading (Packet 13G)", () => {
+  it("keeps the days of a gap when StrictMode opens the screen twice", async () => {
+    await started()
+    goTo("2026-03-04")
+    container = document.createElement("div")
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(createElement(StrictMode, null, createElement(Harness)))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(view.closed.map((r) => r.status)).toEqual(["miss", "miss", "miss"])
+    expect(view.showAway).toBe(true)
+    expect(loads).toBe(1)
+  })
+
+  it("does not start a second reading when the page comes back while one is under way", async () => {
+    await started()
+    const gate = hold<FloorsLoaded | null>()
+    loadHooks.push(() => gate.promise)
+    await mount()
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(loads).toBe(1)
+    const real = await fakePorts(w).load()
+    await act(async () => {
+      gate.answer(real)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(view.status).toBe("ready")
   })
 })

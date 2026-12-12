@@ -11,7 +11,8 @@
    (once a minute at most), the soft glow of today's window breathes, an opened floor fades in and rises a few pixels (transform and opacity), and the heads change height by 20 px when a floor opens
    or closes (the one thing here that is not transform or opacity: seven buttons, once per press). All of it stops for reduced motion: then a floor opens and the others squeeze at once.
    Since Packet 13F: the button SKIP TODAY under today's score (a pressed skip is the floor colour in a frame, as a skipped day is, with no new word), a settings button in the head of an opened floor
-   and the three numbers of that floor under it. A press tints a button for a moment; nothing else moves. */
+   and the three numbers of that floor under it. A press tints a button for a moment; nothing else moves.
+   Since Packet 13G: the away sheet (.ab-floors-away). It is drawn at the end of the page, outside .ab-floors, so it has its own values of the variables it uses. Its boards flip once. */
 .ab-floors {
   --ab-floors-c: #989898;
   --ab-floors-p: 0;
@@ -726,7 +727,82 @@
   outline-offset: 3px;
 }
 
+.ab-floors-away {
+  --ab-floors-line: rgba(255, 255, 255, 0.12);
+  --ab-floors-ink2: rgba(255, 255, 255, 0.64);
+  --ab-floors-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 85dvh;
+  padding: 24px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--ab-floors-line);
+  background: #0a0a0a;
+  color: #f2f2f2;
+  font-family: "Geist Mono Variable", ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* On a phone it comes from the bottom, no wider than the column of the screen. */
+.ab-floors-away[data-side="bottom"] {
+  max-width: 520px;
+  margin: 0 auto;
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+}
+
+/* The colour is written here: the title of the Sheet brings the dark text colour of the light theme with it. */
+.ab-floors-away-title {
+  margin: 0 0 14px;
+  color: #f2f2f2;
+  font: 800 24px/1.2 "Syne Variable", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Only the list scrolls after a long gap: the dates and OK stay on the screen. */
+.ab-floors-away-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.ab-floors-away-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--ab-floors-line);
+}
+
+.ab-floors-away-date {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--ab-floors-ink2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* As wide as four boards, so that HIT starts where SKIP and MISS start. */
+.ab-floors-away-word {
+  flex: none;
+  width: 72px;
+}
+
+.ab-floors-away-ok {
+  flex: none;
+  align-self: center;
+  margin-top: 18px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ab-floors-away {
+    animation: none;
+    transition: none;
+  }
   .ab-floors-win[data-kind="today"]::after {
     animation: none;
   }

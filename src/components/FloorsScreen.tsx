@@ -1,12 +1,20 @@
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
+import SplitFlapText from "@/components/SplitFlapText"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import type { FloorLook } from "@/lib/floorsApi"
 import type { FloorSetting } from "@/lib/floorsRules"
 import {
+  awayHeading,
+  awayRows,
   buildTower,
   checkDraft,
   dayLabel,
   draftOf,
   floorNumber,
   headLine,
+  keepAway,
+  NO_AWAY,
   rowLabel,
   SETTING_FIELDS,
   SETTING_NOTE,
@@ -16,6 +24,8 @@ import {
   skipsLabel,
   skipStatus,
   todayFraction,
+  type AwayMemory,
+  type AwayRow,
   type DayCell,
   type SettingDraft,
   type SettingKey,
@@ -30,8 +40,10 @@ import "../floors.css"
 // pressing it again closes it, and while one is open the other floors squeeze to a shorter head. The car stays in the head of its own floor, so it goes with its floor. Which floor is open is the only
 // thing this screen remembers (it is not in the database and is not kept when the screen is left). Since Packet 13F the button SKIP TODAY is under today's score (it gives the one line that says why when it
 // is shut, and it is not drawn while a floor waits for Move Up or after the summit), and an opened floor has a settings button: it shows Target, Days and Skips of that floor as numbers to change, and the
-// note that a change starts with the next attempt. Which floor is being changed is the second thing this screen remembers (its numbers are kept only while it is open). Still nothing else: no Move Up,
-// no away sheet (Packets 13G and 13H). What a press does is the hook's (skip, setSetting); the rules decide whether a skip is allowed (skipBlocked) and the database guards the numbers.
+// note that a change starts with the next attempt. Which floor is being changed is the second thing this screen remembers (its numbers are kept only while it is open). Since Packet 13G the away sheet
+// comes up when a reading closed a miss or two days or more (P3): the dates, one row per judged day with a split-flap HIT, SKIP or MISS, and OK. It is a sheet from the bottom on a phone and a dialog on
+// a laptop. Its days are the third thing this screen remembers (until OK; they are not in the database, so a reload before OK loses the sheet). Still nothing else: no Move Up (Packet 13H).
+// What a press does is the hook's (skip, setSetting); the rules decide whether a skip is allowed (skipBlocked) and the database guards the numbers.
 // The state comes from useFloors (the FLOORS.HOOK row of CODE_MAP.md); what is drawn is worked out in src/lib/floorsView.ts (the FLOORS.VIEW row). Nothing here judges a day.
 // Floors never starts by itself: the state "not_started" shows the start step, and only its button calls start() (Day 1 is the day it is pressed, floor 1).
 // Today's live score is asked of the day score of the Pro Timer (ports.dayScore) when the screen opens, every minute, and when the page comes back to the front. It is display only.
@@ -157,12 +169,87 @@ function dayValue(cell: DayCell, minutes: number | null): string | number | null
   return cell.minutes
 }
 
+// The away sheet is a dialog in the middle only for a fine pointer with room for it (a laptop or a PC). Anything else, and a browser that cannot say, gets the sheet from the bottom.
+export const AWAY_DIALOG_QUERY = "(min-width: 640px) and (pointer: fine)"
+// Only the first rows flip; the others stand at their word at once, so that a long gap does not run hundreds of boards.
+export const AWAY_FLIPPING = 14
+
+// A hit is a board in the colour of its floor (a filled window in the tower); a skip is grey and a miss red on a dark board (DECISIONS_FLOORS.md section 2).
+function boardColours(row: AwayRow, looks: FloorLook[]): { tile: string; text: string } {
+  if (row.status === "hit") return { tile: looks.find((look) => look.floor === row.floor)?.colour ?? "#989898", text: "#000000" }
+  return { tile: "#1a1a1c", text: row.status === "skip" ? "#8a8a8a" : "#ff5a4d" }
+}
+
+// Only OK and the Escape key close it: a touch beside it does not, so that it is not lost unread.
+function AwaySheet({ open, rows, looks, onOk }: { open: boolean; rows: AwayRow[]; looks: FloorLook[]; onOk: () => void }) {
+  const [dialog] = useState(() => window.matchMedia?.(AWAY_DIALOG_QUERY).matches ?? false)
+  const ok = useRef<HTMLButtonElement>(null)
+  const change = (next: boolean) => {
+    if (!next) onOk()
+  }
+  const body = (
+    <>
+      <ol className="ab-floors-away-list">
+        {rows.map((row, i) => {
+          const colours = boardColours(row, looks)
+          return (
+            <li key={row.date} className="ab-floors-away-row" data-status={row.status}>
+              <span className="ab-floors-away-date">{row.label}</span>
+              <SplitFlapText
+                className="ab-floors-away-word"
+                text={row.word}
+                padTo={row.word.length}
+                loop={false}
+                intro={i < AWAY_FLIPPING}
+                charset="alpha"
+                flipsPerChar={5}
+                flipDuration={0.07}
+                stagger={0.05}
+                fontSize={20}
+                gap={3}
+                tileRadius={4}
+                tileColor={colours.tile}
+                textColor={colours.text}
+              />
+            </li>
+          )
+        })}
+      </ol>
+      <button ref={ok} type="button" className="ab-floors-button ab-floors-away-ok" onClick={onOk}>
+        OK
+      </button>
+    </>
+  )
+  if (dialog) {
+    return (
+      <Dialog open={open} onOpenChange={change} disablePointerDismissal>
+        <DialogContent className="ab-floors-away" showCloseButton={false} initialFocus={ok}>
+          <DialogTitle className="ab-floors-away-title">{awayHeading(rows)}</DialogTitle>
+          {body}
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  return (
+    <Sheet open={open} onOpenChange={change} disablePointerDismissal>
+      <SheetContent side="bottom" className="ab-floors-away" showCloseButton={false} initialFocus={ok}>
+        <SheetTitle className="ab-floors-away-title">{awayHeading(rows)}</SheetTitle>
+        {body}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPorts }) {
   const floors = useFloors(ports)
   const minutes = useLiveScore(ports, floors.state !== null ? floors.today : null)
   const [open, setOpen] = useState<number | null>(null)
   // the floor whose settings are being changed (it is always the open floor, or none)
   const [editing, setEditing] = useState<number | null>(null)
+  const [away, setAway] = useState<AwayMemory>(NO_AWAY)
+  // React's way to follow a value while drawing: keepAway gives the same object when there is nothing new, so this settles at once
+  const kept = keepAway(away, floors.closed, floors.showAway)
+  if (kept !== away) setAway(kept)
 
   if (floors.state !== null && floors.today !== null && floors.looks.length > 0) {
     const tower = buildTower(floors.state, floors.looks, floors.today)
@@ -171,6 +258,7 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
     const lost = floors.status === "offline" || floors.status === "problem"
     const skip = skipButton(floors.skipBlocked)
     const settings = floors.state.settings
+    const awayDays = awayRows(away.days)
     return (
       <main className="ab-floors" data-status={floors.status}>
         <div className="ab-floors-col">
@@ -326,6 +414,7 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
           {floors.waitingOn !== null ? <p className="ab-floors-line">A timer from {floors.waitingOn} is still running. That day stays open until it ends.</p> : null}
           {lost ? <p className="ab-floors-line">{floors.status === "offline" ? "No connection. This is the last reading." : "Floors could not be read. This is the last reading."}</p> : null}
         </div>
+        {awayDays.length > 0 ? <AwaySheet open={away.open} rows={awayDays} looks={floors.looks} onOk={() => setAway((old) => ({ ...old, open: false }))} /> : null}
       </main>
     )
   }

@@ -14,6 +14,8 @@ import type { FloorLook } from "@/lib/floorsApi"
 // Since Packet 13F it also says how the button SKIP TODAY looks for each answer of the rules (skipButton), with the locked words of DECISIONS_FLOORS.md section 7 for the three reasons that have words,
 // and it checks the three numbers of a floor that the owner types in the settings (checkDraft) against the same limits that the database guards (floors_set_setting). It decides no rule:
 // whether a skip is allowed is skipBlock in floorsRules.ts, and what a setting does to an attempt is F9 (it never touches an attempt that has started).
+// Since Packet 13G it also makes the away sheet from the days that a reading closed: one row for every judged day (awayRows), the dates of the heading (awayHeading), and what stays on the
+// sheet until OK is pressed (keepAway). Whether there is a sheet at all is showAwaySheet in floorsRules.ts (P3), as the hook gives it.
 // See CONNECTIONS.md C106.
 
 export type WindowKind = "hit" | "skip" | "today" | "blank"
@@ -274,5 +276,51 @@ export function checkDraft(draft: SettingDraft, saved: FloorSetting): SettingChe
   const values = targetOk && daysOk && skipsOk ? { target, days, skips } : null
   const changed = values !== null && (values.target !== saved.target || values.days !== saved.days || values.skips !== saved.skips)
   return { bad, values, changed }
+}
+
+// ---- The away sheet (Packet 13G) ----
+// A day that waited for Move Up, or came after the summit, is not judged: it has no row and no date in the heading.
+export type AwayStatus = "hit" | "skip" | "miss"
+export type AwayRow = { date: string; label: string; floor: number; status: AwayStatus; word: "HIT" | "SKIP" | "MISS" }
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+const AWAY_WORDS = { hit: "HIT", skip: "SKIP", miss: "MISS" } as const
+
+// "2026-12-07" is DEC 7. Only the text is read: no Date is made, so no time zone can move the day.
+export function shortDate(day: string): string {
+  return MONTHS[Number(day.slice(5, 7)) - 1] + " " + String(Number(day.slice(8, 10)))
+}
+
+// oldest first, as the days are given
+export function awayRows(days: DayResult[]): AwayRow[] {
+  return days.flatMap((r) =>
+    r.status === "not_judged" ? [] : [{ date: r.date, label: shortDate(r.date), floor: r.floor, status: r.status, word: AWAY_WORDS[r.status] }],
+  )
+}
+
+// DEC 7 – DEC 9, or DEC 7 for one day (DECISIONS_FLOORS.md section 7)
+export function awayHeading(rows: AwayRow[]): string {
+  const first = rows[0]
+  const last = rows[rows.length - 1]
+  if (first === undefined || last === undefined) return ""
+  return first === last ? first.label : first.label + " – " + last.label
+}
+
+// seen: the closed days of the hook that were looked at last. days: what is on the sheet. open: OK was not pressed yet.
+// The hook keeps only the newest reading that closed a day, so without this a midnight with the sheet still up would take the unread days away.
+export type AwayMemory = { seen: DayResult[] | null; days: DayResult[]; open: boolean }
+
+export const NO_AWAY: AwayMemory = { seen: null, days: [], open: false }
+
+// Gives the same object back when there is nothing new.
+export function keepAway(memory: AwayMemory, closed: DayResult[], showAway: boolean): AwayMemory {
+  if (closed === memory.seen) return memory
+  const judged = closed.filter((r) => r.status !== "not_judged")
+  if (memory.open) {
+    const have = new Set(memory.days.map((r) => r.date))
+    return { seen: closed, days: [...memory.days, ...judged.filter((r) => !have.has(r.date))], open: true }
+  }
+  if (showAway && judged.length > 0) return { seen: closed, days: judged, open: true }
+  return { ...memory, seen: closed }
 }
 // AB:FLOORS.VIEW:END

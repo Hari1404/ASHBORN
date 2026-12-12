@@ -20,6 +20,8 @@ import { TimerError } from "@/lib/timerApi"
 // one of those reads closes the unclosed days (floorsSync.ts openFloors). It never starts Floors by itself: status "not_started" waits for start().
 // The result of the last read that closed a day is kept (closed, showAway, for the away sheet) until a later read closes another day. Nothing here decides a rule:
 // skipBlocked is the answer of the rules for today, and the buttons give back what floorsSync.ts answered.
+// The readings that come by themselves (the screen opening, the page coming back, midnight) join a reading that is under way (Packet 13G). Two at once would both try to close the days: the second would find
+// nothing left, and the days of the first, dropped as the older answer, would never reach the away sheet (React StrictMode opens a screen twice). refresh() always starts a new reading.
 // Without a connection the status is "offline" and nothing is changed. Any other error is the status "problem" with its name in problem.
 // What is tied to the database and the screen: see CONNECTIONS.md C104 and C105. The tests are in src/lib/useFloors.hook.test.ts.
 
@@ -75,6 +77,8 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
   // Only the newest request may change the view: an older answer that arrives late is dropped.
   const latest = useRef(0)
   const todayRef = useRef<string | null>(null)
+  // the reading that is under way, or null
+  const reading = useRef<Promise<Opened> | null>(null)
 
   const show = useCallback((opened: Opened) => {
     if (opened.kind === "not_started") {
@@ -120,9 +124,24 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
     [],
   )
 
+  const read = useCallback(() => {
+    const answer = openFloors(ports)
+    reading.current = answer
+    const over = () => {
+      if (reading.current === answer) reading.current = null
+    }
+    void answer.then(over, over)
+    return answer
+  }, [ports])
+
   const refresh = useCallback(async () => {
-    await run(() => openFloors(ports), show)
-  }, [ports, run, show])
+    await run(read, show)
+  }, [read, run, show])
+
+  // a reading that comes by itself: it takes the answer of the one under way, when there is one
+  const readByItself = useCallback(async () => {
+    await run(() => reading.current ?? read(), show)
+  }, [read, run, show])
 
   const start = useCallback(async () => {
     const answer = await run(() => startFloors(ports), show)
@@ -143,15 +162,15 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
 
   useEffect(() => {
     alive.current = true
-    void refresh()
+    void readByItself()
     const onVisible = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") void refresh()
+      if (typeof document !== "undefined" && document.visibilityState === "visible") void readByItself()
     }
     document.addEventListener("visibilitychange", onVisible)
     // Midnight with the page open: when the local day is not the day of the last reading, read again (and close yesterday).
     const timer = setInterval(() => {
       try {
-        if (todayRef.current !== null && floorsToday(ports.nowMs(), ports.timeZone()) !== todayRef.current) void refresh()
+        if (todayRef.current !== null && floorsToday(ports.nowMs(), ports.timeZone()) !== todayRef.current) void readByItself()
       } catch {
         // a device that gives no time zone: the next reading says so
       }
@@ -161,7 +180,7 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
       document.removeEventListener("visibilitychange", onVisible)
       clearInterval(timer)
     }
-  }, [ports, refresh])
+  }, [ports, readByItself])
 
   return { ...view, refresh, start, skip, moveUp, setSetting }
 }

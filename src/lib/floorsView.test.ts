@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest"
+import type { DayResult } from "./floorsRules"
 import {
   DAYS_MAX,
   SETTING_FIELDS,
   SETTING_NOTE,
+  NO_AWAY,
   TARGET_MAX,
+  awayHeading,
+  awayRows,
   buildTower,
   checkDraft,
   dayLabel,
   draftOf,
   floorNumber,
   headLine,
+  keepAway,
   rowLabel,
+  shortDate,
   shownMinutes,
   skipButton,
   skipLabel,
@@ -469,6 +475,45 @@ describe("floorsView: SKIP TODAY and the settings of a floor (Packet 13F)", () =
       expect(check.changed).toBe(false)
     }
     expect(checkDraft({ target: "1440", days: "365", skips: "364" }, SAVED).values).toEqual({ target: 1440, days: 365, skips: 364 })
+  })
+})
+
+describe("the away sheet (Packet 13G)", () => {
+  const day = (date: string, status: DayResult["status"]): DayResult => ({ date, score: 0, sessions: 0, formulaVersion: 2, status, floor: 1, attemptId: 1 })
+
+  it("writes a date as month and day, without a zero", () => {
+    expect(shortDate("2026-12-07")).toBe("DEC 7")
+    expect(shortDate("2027-01-31")).toBe("JAN 31")
+  })
+
+  it("makes one row per judged day, oldest first, and none for a day that is not judged", () => {
+    const rows = awayRows([day("2026-12-07", "hit"), day("2026-12-08", "skip"), day("2026-12-09", "miss"), day("2026-12-10", "not_judged")])
+    expect(rows.map((r) => [r.label, r.word])).toEqual([["DEC 7", "HIT"], ["DEC 8", "SKIP"], ["DEC 9", "MISS"]])
+  })
+
+  it("puts the dates in the heading, or one date for one day", () => {
+    expect(awayHeading(awayRows([day("2026-12-07", "hit"), day("2026-12-09", "miss")]))).toBe("DEC 7 – DEC 9")
+    expect(awayHeading(awayRows([day("2026-12-07", "miss")]))).toBe("DEC 7")
+    expect(awayHeading([])).toBe("")
+  })
+
+  it("opens when the hook says so, and not for a single ordinary day", () => {
+    const miss = [day("2026-12-07", "miss")]
+    expect(keepAway(NO_AWAY, miss, true)).toEqual({ seen: miss, days: miss, open: true })
+    const hit = [day("2026-12-07", "hit")]
+    expect(keepAway(NO_AWAY, hit, false)).toEqual({ seen: hit, days: [], open: false })
+  })
+
+  it("keeps the unread days and adds the new ones while it is open, and does not come back after OK", () => {
+    const first = [day("2026-12-07", "miss"), day("2026-12-08", "miss")]
+    const open = keepAway(NO_AWAY, first, true)
+    expect(keepAway(open, first, true)).toBe(open)
+    const next = keepAway(open, [day("2026-12-09", "hit")], false)
+    expect(next.open).toBe(true)
+    expect(next.days.map((r) => r.date)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09"])
+    const ok = { ...next, open: false }
+    expect(keepAway(ok, next.seen as DayResult[], false)).toBe(ok)
+    expect(keepAway(ok, [day("2026-12-10", "hit")], false).open).toBe(false)
   })
 })
 
