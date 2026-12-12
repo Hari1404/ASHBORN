@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest"
-import { buildTower, dayLabel, floorNumber, headLine, rowLabel, shownMinutes, skipsLabel, todayFraction, type WindowKind } from "./floorsView"
+import {
+  DAYS_MAX,
+  SETTING_FIELDS,
+  SETTING_NOTE,
+  TARGET_MAX,
+  buildTower,
+  checkDraft,
+  dayLabel,
+  draftOf,
+  floorNumber,
+  headLine,
+  rowLabel,
+  shownMinutes,
+  skipButton,
+  skipLabel,
+  skipStatus,
+  skipsLabel,
+  todayFraction,
+  type SettingDraft,
+  type WindowKind,
+} from "./floorsView"
 import { FAKE_SEED } from "./floorsFakeDb"
+import schemaFile from "../../supabase/floors_schema.sql?raw"
+import decisionsFile from "../../DECISIONS_FLOORS.md?raw"
 import {
   FLOORS_FORMULA_VERSION,
   addDays,
@@ -10,12 +32,13 @@ import {
   pressMoveUp,
   pressSkip,
   setFloorSetting,
+  skipBlock,
   type DayInput,
   type FloorSetting,
   type FloorsState,
 } from "./floorsRules"
 
-// The tests of src/lib/floorsView.ts (Packet 13D, and the days and skips of an opened floor: Packet 13E). The states are made by the real rules, so the screen is tested against what the rules really produce.
+// The tests of src/lib/floorsView.ts (Packet 13D, the days and skips of an opened floor: Packet 13E, SKIP TODAY and the settings of a floor: Packet 13F). The states are made by the real rules, so the screen is tested against what the rules really produce.
 const SETTINGS: FloorSetting[] = FAKE_SEED.map((f) => ({ floor: f.floor, target: f.target, days: f.days, skips: f.skips }))
 const LOOKS = FAKE_SEED.map((f) => ({ floor: f.floor, name: f.name, colour: f.colour, glyph: f.glyph }))
 const DAY0 = "2026-03-01"
@@ -304,6 +327,148 @@ describe("buildTower: the days and the skips of a floor that is opened (Packet 1
     expect(skipsLabel(rows[2])).toBe("2 of 2 skips left")
     expect(skipsLabel(rows[0])).toBe("1 of 1 skip left")
     expect(skipsLabel({ ...rows[0], skipsLeft: 0 })).toBe("0 of 1 skip left")
+  })
+})
+
+describe("floorsView: SKIP TODAY and the settings of a floor (Packet 13F)", () => {
+  // the answer of the rules (skipBlock) for each state, made by the real rules
+  function blockAfter(make: () => { state: FloorsState; today: string }): ReturnType<typeof skipBlock> {
+    const { state, today } = make()
+    return skipBlock(state, today)
+  }
+
+  it("draws the button open when the rules allow a skip, and shut with no line and nothing pressed", () => {
+    const block = blockAfter(() => ({ state: createFloorsState(SETTINGS, DAY0), today: DAY0 }))
+    expect(block).toBeNull()
+    expect(skipButton(block)).toEqual({ show: true, enabled: true, pressed: false, line: null })
+  })
+
+  it("draws it pressed and shut, with no line, once today's skip is pressed (there is no undo)", () => {
+    const block = blockAfter(() => ({ state: pressSkip(createFloorsState(SETTINGS, DAY0), DAY0).state, today: DAY0 }))
+    expect(block).toBe("already")
+    expect(skipButton(block)).toEqual({ show: true, enabled: false, pressed: true, line: null })
+    expect(skipLabel(skipButton(block))).toBe("SKIP TODAY, pressed")
+    expect(skipStatus(skipButton(block))).toBe("Skip pressed for today.")
+    expect(skipLabel(skipButton(null))).toBe("SKIP TODAY")
+    expect(skipStatus(skipButton(null))).toBe("")
+  })
+
+  it("gives the locked line of DECISIONS_FLOORS.md section 7 for each of the three reasons that have words", () => {
+    const last = blockAfter(() => ({ state: closeThrough(createFloorsState(SETTINGS, DAY0), "2026-03-14", {}, 100), today: "2026-03-14" }))
+    expect(last).toBe("last_day")
+    expect(skipButton(last)).toEqual({ show: true, enabled: false, pressed: false, line: "No skip on a floor's last day." })
+
+    const afterSkip = blockAfter(() => {
+      const start = createFloorsState(SETTINGS, DAY0, 3)
+      const state = closeThrough(pressSkip(start, DAY0).state, "2026-03-02", {}, 10)
+      return { state, today: "2026-03-02" }
+    })
+    expect(afterSkip).toBe("after_skip")
+    expect(skipButton(afterSkip).line).toBe("No skip the day after a skip.")
+
+    const none = blockAfter(() => {
+      let state = closeThrough(createFloorsState(SETTINGS, DAY0), "2026-03-02", { "2026-03-01": 100 })
+      state = pressSkip(state, "2026-03-02").state
+      return { state: closeThrough(state, "2026-03-03", { "2026-03-02": 10 }), today: "2026-03-03" }
+    })
+    expect(none).toBe("no_skips")
+    expect(skipButton(none).line).toBe("No skips left in this attempt.")
+
+    for (const line of [skipButton(last).line, skipButton(afterSkip).line, skipButton(none).line]) expect(decisionsFile).toContain(line ?? "never")
+  })
+
+  it("draws it shut with no line while a day is not closed yet, and does not draw it while a floor waits for Move Up or after the summit", () => {
+    const open = blockAfter(() => ({ state: createFloorsState(SETTINGS, DAY0), today: "2026-03-05" }))
+    expect(open).toBe("not_caught_up")
+    expect(skipButton(open)).toEqual({ show: true, enabled: false, pressed: false, line: null })
+
+    const waiting = blockAfter(() => ({ state: closeThrough(createFloorsState(SETTINGS, DAY0), "2026-03-15", {}, 100), today: "2026-03-15" }))
+    expect(waiting).toBe("not_climbing")
+    expect(skipButton(waiting)).toEqual({ show: false, enabled: false, pressed: false, line: null })
+
+    const summit = blockAfter(() => ({ state: closeThrough(createFloorsState(SETTINGS, DAY0, 7), "2026-04-27", {}, 400), today: "2026-04-27" }))
+    expect(summit).toBe("not_climbing")
+    expect(skipButton(summit).show).toBe(false)
+  })
+
+  it("has for every answer of the rules a button that can be pressed only when the rules allow a skip", () => {
+    for (const block of ["not_climbing", "not_caught_up", "already", "last_day", "no_skips", "after_skip"] as const) expect(skipButton(block).enabled).toBe(false)
+    expect(skipButton(null).enabled).toBe(true)
+  })
+
+  it("writes the three settings with the labels, lines and note that the owner locked (DECISIONS_FLOORS.md section 5)", () => {
+    expect(SETTING_FIELDS.map((f) => f.label)).toEqual(["Target", "Days", "Skips"])
+    for (const field of SETTING_FIELDS) {
+      expect(decisionsFile).toContain("| " + field.key + " | " + field.label + " | " + field.line + " |")
+    }
+    expect(SETTING_NOTE).toBe("Changes start with your next attempt.")
+    expect(decisionsFile).toContain('"' + SETTING_NOTE + '"')
+  })
+
+  it("keeps the limits of the check the same as the limits that the database guards (floors_set_setting)", () => {
+    expect(schemaFile).toContain("p_target not between 1 and " + String(TARGET_MAX) + " or p_days not between 1 and " + String(DAYS_MAX) + " or p_skips < 0 or p_skips >= p_days")
+  })
+
+  const SAVED: FloorSetting = { floor: 3, target: 120, days: 28, skips: 2 }
+  const drafted = (patch: Partial<SettingDraft> = {}): SettingDraft => ({ ...draftOf(SAVED), ...patch })
+
+  it("starts a draft from the saved numbers, and finds nothing to save and nothing wrong in it", () => {
+    expect(draftOf(SAVED)).toEqual({ target: "120", days: "28", skips: "2" })
+    const check = checkDraft(drafted(), SAVED)
+    expect(check.bad).toEqual({ target: false, days: false, skips: false })
+    expect(check.values).toEqual({ target: 120, days: 28, skips: 2 })
+    expect(check.changed).toBe(false)
+  })
+
+  it("finds a change in any one of the three numbers, and gives the numbers as numbers", () => {
+    for (const patch of [{ target: "150" }, { days: "30" }, { skips: "3" }, { skips: "0" }]) {
+      const check = checkDraft(drafted(patch), SAVED)
+      expect(check.changed).toBe(true)
+      expect(check.values).toEqual({ ...{ target: 120, days: 28, skips: 2 }, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, Number(v)])) })
+    }
+    expect(checkDraft(drafted({ target: " 150 " }), SAVED).values?.target).toBe(150)
+  })
+
+  it("refuses a target outside 1 to 1440 and days outside 1 to 365, and says which one is wrong", () => {
+    for (const target of ["", "0", "1441", "99999", "100000", "1.5", "-5", "1e2", "ten"]) {
+      const check = checkDraft(drafted({ target }), SAVED)
+      expect(check.bad, "target " + target).toEqual({ target: true, days: false, skips: false })
+      expect(check.values).toBeNull()
+      expect(check.changed).toBe(false)
+    }
+    for (const days of ["", "0", "366", "1.5", "x"]) {
+      const check = checkDraft(drafted({ days, skips: "0" }), SAVED)
+      expect(check.bad.days, "days " + days).toBe(true)
+      expect(check.values).toBeNull()
+    }
+    expect(checkDraft(drafted({ target: "1440" }), SAVED).values?.target).toBe(1440)
+    expect(checkDraft(drafted({ target: "1" }), SAVED).values?.target).toBe(1)
+    expect(checkDraft(drafted({ days: "365" }), SAVED).values?.days).toBe(365)
+    expect(checkDraft(drafted({ days: "1", skips: "0" }), SAVED).values).toEqual({ target: 120, days: 1, skips: 0 })
+  })
+
+  it("refuses skips that are not a whole number from 0 up to days - 1, and does not judge the skips by days that are wrong", () => {
+    for (const skips of ["", "28", "29", "-1", "1.5", "two"]) {
+      const check = checkDraft(drafted({ skips }), SAVED)
+      expect(check.bad, "skips " + skips).toEqual({ target: false, days: false, skips: true })
+      expect(check.values).toBeNull()
+    }
+    expect(checkDraft(drafted({ skips: "27" }), SAVED).values?.skips).toBe(27)
+    expect(checkDraft(drafted({ skips: "0" }), SAVED).values?.skips).toBe(0)
+    // days lowered to the skips: 2 skips need at least 3 days
+    expect(checkDraft(drafted({ days: "2" }), SAVED).bad).toEqual({ target: false, days: false, skips: true })
+    expect(checkDraft(drafted({ days: "3" }), SAVED).bad.skips).toBe(false)
+    // days that are wrong: only the days are said to be wrong
+    expect(checkDraft(drafted({ days: "0", skips: "5" }), SAVED).bad).toEqual({ target: false, days: true, skips: false })
+  })
+
+  it("accepts for the seven floors of the seed every number that the seed has, and every number that the database accepts at its edges", () => {
+    for (const setting of SETTINGS) {
+      const check = checkDraft(draftOf(setting), setting)
+      expect(check.values).toEqual({ target: setting.target, days: setting.days, skips: setting.skips })
+      expect(check.changed).toBe(false)
+    }
+    expect(checkDraft({ target: "1440", days: "365", skips: "364" }, SAVED).values).toEqual({ target: 1440, days: 365, skips: 364 })
   })
 })
 

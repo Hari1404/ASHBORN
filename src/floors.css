@@ -6,10 +6,12 @@
 /* AB:FLOORS.SCREEN:START */
 /* The look is the approved one (desktop/floors_v2_inplace.html of the planner): a lit building at night, a window for every day, a car on a shaft on the left. Phone first.
    --ab-floors-c is the colour of the floor (set on the element by the screen from the database), --ab-floors-p how full today's window is (0 to 1).
-   States are data attributes, not classes. Nothing moves up yet (Packets 13F to 13J). Since Packet 13E the head of a floor is a button and a floor opens in place under it: the open floor is
+   States are data attributes, not classes. Nothing moves up yet (Packets 13H to 13J). Since Packet 13E the head of a floor is a button and a floor opens in place under it: the open floor is
    data-open="on" on its row (and on the tower while any floor is open), the other heads squeeze, the car stays in its own head. The motion: the bar under the score slides when a new reading arrives
    (once a minute at most), the soft glow of today's window breathes, an opened floor fades in and rises a few pixels (transform and opacity), and the heads change height by 20 px when a floor opens
-   or closes (the one thing here that is not transform or opacity: seven buttons, once per press). All of it stops for reduced motion: then a floor opens and the others squeeze at once. */
+   or closes (the one thing here that is not transform or opacity: seven buttons, once per press). All of it stops for reduced motion: then a floor opens and the others squeeze at once.
+   Since Packet 13F: the button SKIP TODAY under today's score (a pressed skip is the floor colour in a frame, as a skipped day is, with no new word), a settings button in the head of an opened floor
+   and the three numbers of that floor under it. A press tints a button for a moment; nothing else moves. */
 .ab-floors {
   --ab-floors-c: #989898;
   --ab-floors-p: 0;
@@ -364,8 +366,16 @@
   padding: 2px 0 16px;
 }
 
-.ab-floors-pname {
+.ab-floors-phead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0 0 12px;
+}
+
+.ab-floors-pname {
+  margin: 0;
   font: 700 15px "Syne Variable", system-ui, sans-serif;
   letter-spacing: -0.01em;
   color: var(--ab-floors-c);
@@ -487,6 +497,235 @@
   color: #fff;
 }
 
+/* SKIP TODAY: one button under today's score. Shut, it is dimmer; with a reason it has its one line under it; pressed it is framed in the colour of the floor. */
+.ab-floors-skip {
+  padding: 0 0 18px;
+}
+
+.ab-floors-skipbtn {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ab-floors-line);
+  border-radius: 12px;
+  background: none;
+  color: #f2f2f2;
+  font: 600 12px "Geist Mono Variable", ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 160ms var(--ab-floors-ease),
+    background-color 160ms var(--ab-floors-ease);
+}
+
+@media (hover: hover) {
+  .ab-floors-skipbtn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.ab-floors-skipbtn:active:not(:disabled) {
+  transform: scale(0.98);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ab-floors-skipbtn:disabled {
+  color: var(--ab-floors-ink3);
+  cursor: default;
+}
+
+.ab-floors-skipbtn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.ab-floors-skip[data-pressed="on"] .ab-floors-skipbtn {
+  border-color: var(--ab-floors-c);
+  background: color-mix(in srgb, var(--ab-floors-c) 16%, transparent);
+  color: var(--ab-floors-c);
+}
+
+.ab-floors-skipline {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  color: var(--ab-floors-ink2);
+}
+
+/* Words that only a screen reader hears. */
+.ab-floors-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The settings button in the head of an opened floor: 44 px to hit, drawn small, and it does not make the head taller. */
+.ab-floors-gear {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ab-floors-ink2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 160ms var(--ab-floors-ease),
+    background-color 160ms var(--ab-floors-ease);
+}
+
+@media (hover: hover) {
+  .ab-floors-gear:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.ab-floors-gear:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ab-floors-gear[aria-expanded="true"] {
+  color: var(--ab-floors-c);
+}
+
+.ab-floors-gear:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+/* The three numbers of a floor: a label and its line on the left, the number to type on the right. 16 px in the field, so that a phone does not zoom in when it is touched. */
+.ab-floors-set {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 14px 12px;
+  border: 1px solid var(--ab-floors-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ab-floors-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: center;
+}
+
+.ab-floors-flabel {
+  grid-column: 1;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ab-floors-ink3);
+}
+
+.ab-floors-fline {
+  grid-column: 1;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ab-floors-ink3);
+}
+
+.ab-floors-input {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--ab-floors-line);
+  border-radius: 8px;
+  background: #000;
+  color: #f2f2f2;
+  font: 500 16px "Geist Mono Variable", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ab-floors-input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.ab-floors-input[aria-invalid="true"] {
+  border-style: dashed;
+  border-color: #fff;
+}
+
+.ab-floors-setfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ab-floors-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ab-floors-ink2);
+}
+
+.ab-floors-save {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #000;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 160ms var(--ab-floors-ease),
+    opacity 160ms var(--ab-floors-ease);
+}
+
+.ab-floors-save:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.ab-floors-save:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Saved: with nothing left to save the tick stays lit in the colour of the floor (no new word) until the next number is typed. */
+.ab-floors-save[data-done="on"]:disabled {
+  background: var(--ab-floors-c);
+  opacity: 1;
+}
+
+.ab-floors-save:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ab-floors-win[data-kind="today"]::after {
     animation: none;
@@ -496,7 +735,10 @@
   }
   .ab-floors-meter u,
   .ab-floors-tap,
-  .ab-floors-button {
+  .ab-floors-button,
+  .ab-floors-skipbtn,
+  .ab-floors-gear,
+  .ab-floors-save {
     transition: none;
   }
 }

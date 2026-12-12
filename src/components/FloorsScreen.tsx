@@ -1,5 +1,25 @@
 import { useEffect, useState, type CSSProperties } from "react"
-import { buildTower, dayLabel, floorNumber, headLine, rowLabel, shownMinutes, skipsLabel, todayFraction, type DayCell } from "@/lib/floorsView"
+import type { FloorSetting } from "@/lib/floorsRules"
+import {
+  buildTower,
+  checkDraft,
+  dayLabel,
+  draftOf,
+  floorNumber,
+  headLine,
+  rowLabel,
+  SETTING_FIELDS,
+  SETTING_NOTE,
+  shownMinutes,
+  skipButton,
+  skipLabel,
+  skipsLabel,
+  skipStatus,
+  todayFraction,
+  type DayCell,
+  type SettingDraft,
+  type SettingKey,
+} from "@/lib/floorsView"
 import { realPorts, type FloorsPorts } from "@/lib/floorsSync"
 import { useFloors } from "@/lib/useFloors"
 import "../floors.css"
@@ -8,7 +28,10 @@ import "../floors.css"
 // The Floors screen (#floors, the fifth screen): the tower drawn from the real state, today's window with the live score, and the start step. Since Packet 13E a floor opens in place:
 // the head of every floor is a button; pressing it opens that floor (its Target, Days, the skip dots with the skips left, and its days one by one) under its head and closes the floor that was open,
 // pressing it again closes it, and while one is open the other floors squeeze to a shorter head. The car stays in the head of its own floor, so it goes with its floor. Which floor is open is the only
-// thing this screen remembers (it is not in the database and is not kept when the screen is left). Still nothing else: no skip, no Move Up, no away sheet (Packets 13F to 13H).
+// thing this screen remembers (it is not in the database and is not kept when the screen is left). Since Packet 13F the button SKIP TODAY is under today's score (it gives the one line that says why when it
+// is shut, and it is not drawn while a floor waits for Move Up or after the summit), and an opened floor has a settings button: it shows Target, Days and Skips of that floor as numbers to change, and the
+// note that a change starts with the next attempt. Which floor is being changed is the second thing this screen remembers (its numbers are kept only while it is open). Still nothing else: no Move Up,
+// no away sheet (Packets 13G and 13H). What a press does is the hook's (skip, setSetting); the rules decide whether a skip is allowed (skipBlocked) and the database guards the numbers.
 // The state comes from useFloors (the FLOORS.HOOK row of CODE_MAP.md); what is drawn is worked out in src/lib/floorsView.ts (the FLOORS.VIEW row). Nothing here judges a day.
 // Floors never starts by itself: the state "not_started" shows the start step, and only its button calls start() (Day 1 is the day it is pressed, floor 1).
 // Today's live score is asked of the day score of the Pro Timer (ports.dayScore) when the screen opens, every minute, and when the page comes back to the front. It is display only.
@@ -51,6 +74,78 @@ function useLiveScore(ports: FloorsPorts, today: string | null): number | null {
   return score !== null && score.day === today ? score.minutes : null
 }
 
+// The three numbers of one floor, as the owner types them. The numbers shown are the SETTINGS of the floor (what the next attempt will copy), not the numbers of the attempt that is being climbed (F9).
+// The state of the typing is kept here only while the editor is open: it starts again from the saved numbers every time it is opened.
+function SettingsEditor({
+  floor,
+  saved,
+  busy,
+  onSave,
+}: {
+  floor: number
+  saved: FloorSetting
+  busy: boolean
+  onSave: (target: number, days: number, skips: number) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState<SettingDraft>(() => draftOf(saved))
+  const [done, setDone] = useState(false)
+  const check = checkDraft(draft, saved)
+  function change(key: SettingKey, text: string): void {
+    setDraft((old) => ({ ...old, [key]: text.replace(/[^0-9]/g, "") }))
+    setDone(false)
+  }
+  async function save(): Promise<void> {
+    if (check.values === null || !check.changed) return
+    setDone(await onSave(check.values.target, check.values.days, check.values.skips))
+  }
+  return (
+    <div className="ab-floors-set" id={"ab-floors-set-" + String(floor)} role="group" aria-label={"Settings of floor " + String(floor)}>
+      {SETTING_FIELDS.map((field) => {
+        const id = "ab-floors-set-" + String(floor) + "-" + field.key
+        return (
+          <div key={field.key} className="ab-floors-field">
+            <label className="ab-floors-flabel" htmlFor={id}>
+              {field.label}
+            </label>
+            <input
+              id={id}
+              className="ab-floors-input"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={draft[field.key]}
+              aria-invalid={check.bad[field.key] ? true : undefined}
+              aria-describedby={id + "-line"}
+              onChange={(event) => change(field.key, event.target.value)}
+            />
+            <small className="ab-floors-fline" id={id + "-line"}>
+              {field.line}
+            </small>
+          </div>
+        )
+      })}
+      <div className="ab-floors-setfoot">
+        <p className="ab-floors-note">{SETTING_NOTE}</p>
+        <button
+          type="button"
+          className="ab-floors-save"
+          aria-label={"Save settings of floor " + String(floor)}
+          data-done={done ? "on" : undefined}
+          disabled={busy || check.values === null || !check.changed}
+          onClick={() => void save()}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+      <p className="ab-floors-sr" role="status">
+        {done ? "Saved. " + SETTING_NOTE : ""}
+      </p>
+    </div>
+  )
+}
+
 function colourOf(colour: string): CSSProperties {
   return { "--ab-floors-c": colour } as CSSProperties
 }
@@ -66,12 +161,16 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
   const floors = useFloors(ports)
   const minutes = useLiveScore(ports, floors.state !== null ? floors.today : null)
   const [open, setOpen] = useState<number | null>(null)
+  // the floor whose settings are being changed (it is always the open floor, or none)
+  const [editing, setEditing] = useState<number | null>(null)
 
   if (floors.state !== null && floors.today !== null && floors.looks.length > 0) {
     const tower = buildTower(floors.state, floors.looks, floors.today)
     const { head } = tower
     const fraction = todayFraction(minutes, head.target)
     const lost = floors.status === "offline" || floors.status === "problem"
+    const skip = skipButton(floors.skipBlocked)
+    const settings = floors.state.settings
     return (
       <main className="ab-floors" data-status={floors.status}>
         <div className="ab-floors-col">
@@ -98,6 +197,28 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                 )}
               </div>
             </div>
+            {skip.show ? (
+              <div className="ab-floors-skip" data-pressed={skip.pressed ? "on" : undefined} style={colourOf(head.colour)}>
+                <button
+                  type="button"
+                  className="ab-floors-skipbtn"
+                  aria-label={skipLabel(skip)}
+                  aria-describedby={skip.line !== null ? "ab-floors-skipline" : undefined}
+                  disabled={!skip.enabled || floors.busy}
+                  onClick={() => void floors.skip()}
+                >
+                  SKIP TODAY
+                </button>
+                {skip.line !== null ? (
+                  <p className="ab-floors-skipline" id="ab-floors-skipline">
+                    {skip.line}
+                  </p>
+                ) : null}
+                <p className="ab-floors-sr" role="status">
+                  {skipStatus(skip)}
+                </p>
+              </div>
+            ) : null}
           </header>
           <ol className="ab-floors-tower" aria-label="The floors" data-open={open !== null ? "on" : undefined}>
             {[...tower.rows].reverse().map((row) => {
@@ -118,7 +239,10 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                     aria-label={rowLabel(row)}
                     aria-expanded={isOpen}
                     aria-controls={"ab-floors-panel-" + String(row.floor)}
-                    onClick={() => setOpen(isOpen ? null : row.floor)}
+                    onClick={() => {
+                      setOpen(isOpen ? null : row.floor)
+                      setEditing(null)
+                    }}
                   >
                     <span className="ab-floors-shaft" data-lit={shaftLit}>
                       {row.floor === head.floor ? <span className="ab-floors-car" /> : null}
@@ -139,7 +263,23 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                     <div className="ab-floors-panel" id={"ab-floors-panel-" + String(row.floor)}>
                       <span className="ab-floors-shaft" data-lit={shaftLit} />
                       <div className="ab-floors-info">
-                        <p className="ab-floors-pname">{row.name}</p>
+                        <div className="ab-floors-phead">
+                          <p className="ab-floors-pname">{row.name}</p>
+                          <button
+                            type="button"
+                            className="ab-floors-gear"
+                            aria-label={"Settings of floor " + String(row.floor)}
+                            aria-expanded={editing === row.floor}
+                            aria-controls={"ab-floors-set-" + String(row.floor)}
+                            onClick={() => setEditing(editing === row.floor ? null : row.floor)}
+                          >
+                            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                              <path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                              <circle cx="10.5" cy="4.5" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                              <circle cx="5.5" cy="11.5" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                            </svg>
+                          </button>
+                        </div>
                         <dl className="ab-floors-facts">
                           <div>
                             <dt>Target</dt>
@@ -160,6 +300,14 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                             </dd>
                           </div>
                         </dl>
+                        {editing === row.floor ? (
+                          <SettingsEditor
+                            floor={row.floor}
+                            saved={settings.find((s) => s.floor === row.floor) ?? { floor: row.floor, target: row.target, days: row.days, skips: row.skips }}
+                            busy={floors.busy}
+                            onSave={(target, days, skips) => floors.setSetting(row.floor, target, days, skips)}
+                          />
+                        ) : null}
                         <ol className="ab-floors-days" aria-label={"Days of floor " + String(row.floor)}>
                           {row.cells.map((cell) => (
                             <li key={cell.day} className="ab-floors-day" data-kind={cell.kind} aria-label={dayLabel(cell)}>

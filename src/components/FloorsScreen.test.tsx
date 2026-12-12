@@ -11,7 +11,7 @@ import { FloorsError } from "@/lib/floorsApi"
 import { fakePorts, newWorld, type FakeWorld } from "@/lib/floorsFakeDb"
 import { pressMoveUpFrom, pressSkipToday, startFloors, type FloorsPorts } from "@/lib/floorsSync"
 
-// The tests of src/components/FloorsScreen.tsx (Packet 13D, and a floor that opens in place: Packet 13E). The state is made by the real rules behind a fake database.
+// The tests of src/components/FloorsScreen.tsx (Packet 13D, a floor that opens in place: Packet 13E, SKIP TODAY and the settings of a floor: Packet 13F). The state is made by the real rules behind a fake database.
 const DAY0 = "2026-03-01"
 
 function noonOf(day: string): number {
@@ -408,5 +408,367 @@ describe("FloorsScreen: a floor opens in place (Packet 13E)", () => {
     })
     expect(openFloorsNow()).toEqual([4])
     expect(text(".ab-floors")).toContain("No connection. This is the last reading.")
+  })
+})
+
+describe("FloorsScreen: SKIP TODAY (Packet 13F)", () => {
+  async function startedAt(day: string): Promise<void> {
+    goTo(day)
+    await startFloors(ports)
+  }
+
+  function skipButton(): HTMLButtonElement {
+    const b = container?.querySelector<HTMLButtonElement>(".ab-floors-skipbtn") ?? null
+    if (b === null) throw new Error("no SKIP TODAY button")
+    return b
+  }
+
+  async function readAgain(): Promise<void> {
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  // closes the days from DAY0 on with the minutes given (a day not in the list has one session of "fallback" minutes)
+  function score(days: number, minutes: number): void {
+    for (let i = 0; i < days; i++) w.scores[new Date(Date.parse(DAY0 + "T00:00:00Z") + i * 86400000).toISOString().slice(0, 10)] = { minutes, sessions: 1 }
+  }
+
+  it("draws SKIP TODAY under today's score, ready to press, with no line and nothing said", async () => {
+    await startedAt(DAY0)
+    await mount()
+    expect(skipButton().textContent).toBe("SKIP TODAY")
+    expect(skipButton().disabled).toBe(false)
+    expect(skipButton().getAttribute("aria-label")).toBe("SKIP TODAY")
+    expect(all(".ab-floors-skipline")).toHaveLength(0)
+    expect(text(".ab-floors-skip [role=status]")).toBe("")
+    const now = container?.querySelector(".ab-floors-now") ?? null
+    const box = container?.querySelector(".ab-floors-skip") ?? null
+    expect(now !== null && box !== null && (now.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+    expect(container?.querySelector(".ab-floors-head")?.contains(box)).toBe(true)
+  })
+
+  it("presses today's skip: the database holds it for today, and the button is drawn pressed and shut with no new visible word", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await click("SKIP TODAY")
+    expect(w.db.applies).toBe(1)
+    expect(w.db.tables?.pendingSkip).toBe(DAY0)
+    expect(skipButton().disabled).toBe(true)
+    expect(skipButton().textContent).toBe("SKIP TODAY")
+    expect(skipButton().getAttribute("aria-label")).toBe("SKIP TODAY, pressed")
+    expect(container?.querySelector(".ab-floors-skip")?.getAttribute("data-pressed")).toBe("on")
+    expect(text(".ab-floors-skip [role=status]")).toBe("Skip pressed for today.")
+    expect(all(".ab-floors-skipline")).toHaveLength(0)
+  })
+
+  it("does not send a second skip when the pressed button is pressed again", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await click("SKIP TODAY")
+    await act(async () => {
+      skipButton().click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(w.db.applies).toBe(1)
+  })
+
+  it("lights the day as a skip when it closes below the target, and then says that no skips are left", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await click("SKIP TODAY")
+    w.scores[DAY0] = { minutes: 5, sessions: 1 }
+    goTo("2026-03-02")
+    await readAgain()
+    expect(kindsOfHere().slice(0, 2)).toEqual(["skip", "today"])
+    expect(text(".ab-floors-skipline")).toBe("No skips left in this attempt.")
+    expect(skipButton().disabled).toBe(true)
+    expect(container?.querySelector(".ab-floors-skip")?.getAttribute("data-pressed")).toBeNull()
+  })
+
+  it("lights the day as a hit when a pressed skip still reaches the target, and the skip comes back (P2)", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await click("SKIP TODAY")
+    w.scores[DAY0] = { minutes: 100, sessions: 1 }
+    goTo("2026-03-02")
+    await readAgain()
+    expect(kindsOfHere().slice(0, 2)).toEqual(["hit", "today"])
+    expect(skipButton().disabled).toBe(false)
+    expect(all(".ab-floors-skipline")).toHaveLength(0)
+    await act(async () => {
+      ;(all(".ab-floors-tap")[6] as HTMLElement).click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(Array.from(container?.querySelectorAll(".ab-floors-row[data-here=\"on\"] .ab-floors-dot") ?? []).map((d) => d.getAttribute("data-on"))).toEqual(["on"])
+  })
+
+  it("says why in one line, with the words of the owner, when it is the last day of the floor", async () => {
+    await startedAt(DAY0)
+    score(13, 100)
+    goTo("2026-03-14")
+    await mount()
+    expect(skipButton().disabled).toBe(true)
+    expect(text(".ab-floors-skipline")).toBe("No skip on a floor's last day.")
+    expect(skipButton().getAttribute("aria-describedby")).toBe(container?.querySelector(".ab-floors-skipline")?.id)
+  })
+
+  it("says why in one line when the skip budget of the attempt is used", async () => {
+    await startedAt(DAY0)
+    await pressSkipToday(ports)
+    w.scores[DAY0] = { minutes: 5, sessions: 1 }
+    goTo("2026-03-02")
+    await mount()
+    expect(skipButton().disabled).toBe(true)
+    expect(text(".ab-floors-skipline")).toBe("No skips left in this attempt.")
+  })
+
+  it("says why in one line on the day after a skip when the budget still has a skip (a stand-in floor with two skips)", async () => {
+    await startedAt(DAY0)
+    // the stand-in database is changed by hand so that attempt 1 has two skips (the real floors with two skips are 3 and 4)
+    const tables = w.db.tables
+    if (tables === null) throw new Error("not started")
+    tables.settings[0].skips = 2
+    tables.attempts[0].skips = 2
+    await pressSkipToday(ports)
+    w.scores[DAY0] = { minutes: 5, sessions: 1 }
+    goTo("2026-03-02")
+    await mount()
+    expect(skipButton().disabled).toBe(true)
+    expect(text(".ab-floors-skipline")).toBe("No skip the day after a skip.")
+  })
+
+  it("draws it shut with no line while a running timer holds a day open", async () => {
+    await startedAt(DAY0)
+    goTo("2026-03-04")
+    w.open = { started_at: "2026-03-02T10:00:00+00:00", tz: "UTC", status: "running", paused_at: null, paused_seconds: 0, cap_at: "2099-01-01T00:00:00+00:00" }
+    await mount()
+    expect(skipButton().disabled).toBe(true)
+    expect(all(".ab-floors-skipline")).toHaveLength(0)
+    expect(container?.querySelector(".ab-floors-skip")?.getAttribute("data-pressed")).toBeNull()
+  })
+
+  it("is not drawn while the floor waits for Move Up, and is back on the floor above", async () => {
+    await startedAt(DAY0)
+    score(14, 100)
+    goTo("2026-03-15")
+    await mount()
+    expect(all(".ab-floors-skip")).toHaveLength(0)
+    expect(all(".ab-floors-skipbtn")).toHaveLength(0)
+    expect((await pressMoveUpFrom(ports, 1)).kind).toBe("done")
+    await readAgain()
+    expect(text(".ab-floors-num")).toBe("02")
+    expect(skipButton().disabled).toBe(false)
+  })
+
+  it("keeps the button open and says so in one line when the press is lost, and works when it is pressed again", async () => {
+    await startedAt(DAY0)
+    await mount()
+    w.down = new FloorsError("NO_CONNECTION")
+    await click("SKIP TODAY")
+    expect(text(".ab-floors")).toContain("No connection. This is the last reading.")
+    expect(w.db.tables?.pendingSkip).toBeNull()
+    expect(skipButton().disabled).toBe(false)
+    expect(container?.querySelector(".ab-floors-skip")?.getAttribute("data-pressed")).toBeNull()
+    w.down = null
+    await click("SKIP TODAY")
+    expect(w.db.tables?.pendingSkip).toBe(DAY0)
+    expect(skipButton().disabled).toBe(true)
+  })
+})
+
+describe("FloorsScreen: the settings of a floor (Packet 13F)", () => {
+  async function startedAt(day: string): Promise<void> {
+    goTo(day)
+    await startFloors(ports)
+  }
+
+  function rowOf(floor: number): Element {
+    return all(".ab-floors-row")[7 - floor]
+  }
+
+  async function press(selector: string, floor: number): Promise<void> {
+    await act(async () => {
+      ;(rowOf(floor).querySelector(selector) as HTMLElement).click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  const openFloor = (floor: number) => press(".ab-floors-tap", floor)
+  const pressGear = (floor: number) => press(".ab-floors-gear", floor)
+  const pressSave = (floor: number) => press(".ab-floors-save", floor)
+
+  function field(floor: number, key: "target" | "days" | "skips"): HTMLInputElement {
+    const input = rowOf(floor).querySelector<HTMLInputElement>("#ab-floors-set-" + String(floor) + "-" + key)
+    if (input === null) throw new Error("no field " + key)
+    return input
+  }
+
+  async function type(floor: number, key: "target" | "days" | "skips", value: string): Promise<void> {
+    const input = field(floor, key)
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    await act(async () => {
+      setter?.call(input, value)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  function saveShut(floor: number): boolean {
+    return (rowOf(floor).querySelector(".ab-floors-save") as HTMLButtonElement).disabled
+  }
+
+  function facts(floor: number): string[] {
+    return Array.from(rowOf(floor).querySelectorAll(".ab-floors-facts dd")).map((d) => d.textContent ?? "")
+  }
+
+  it("has a settings button only in the head of an opened floor, and no numbers to change until it is pressed", async () => {
+    await startedAt(DAY0)
+    await mount()
+    expect(all(".ab-floors-gear")).toHaveLength(0)
+    await openFloor(3)
+    expect(all(".ab-floors-gear")).toHaveLength(1)
+    const gear = rowOf(3).querySelector(".ab-floors-gear")
+    expect(gear?.getAttribute("aria-label")).toBe("Settings of floor 3")
+    expect(gear?.getAttribute("aria-expanded")).toBe("false")
+    expect(all(".ab-floors-set")).toHaveLength(0)
+    await pressGear(3)
+    expect(gear?.getAttribute("aria-expanded")).toBe("true")
+    expect(all(".ab-floors-set")).toHaveLength(1)
+    await pressGear(3)
+    expect(all(".ab-floors-set")).toHaveLength(0)
+  })
+
+  it("shows Target, Days and Skips with the saved numbers, the line under each and the note of the owner", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    const set = rowOf(3)
+    expect(Array.from(set.querySelectorAll(".ab-floors-flabel")).map((l) => l.textContent)).toEqual(["Target", "Days", "Skips"])
+    expect(["target", "days", "skips"].map((k) => field(3, k as "target").value)).toEqual(["120", "28", "2"])
+    expect(Array.from(set.querySelectorAll(".ab-floors-fline")).map((l) => l.textContent)).toEqual([
+      "Score a day needs to be a hit.",
+      "Days to clear this floor.",
+      "Skips per attempt. Not on the last day, not two in a row.",
+    ])
+    expect(set.querySelector(".ab-floors-note")?.textContent).toBe("Changes start with your next attempt.")
+    for (const label of Array.from(set.querySelectorAll<HTMLLabelElement>(".ab-floors-flabel"))) expect(set.querySelector("#" + label.htmlFor)).not.toBeNull()
+    expect(field(3, "days").getAttribute("aria-describedby")).toBe("ab-floors-set-3-days-line")
+    expect(field(3, "days").inputMode).toBe("numeric")
+  })
+
+  it("closes the numbers when the floor is closed or another is opened, and starts again from the saved numbers", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    await type(3, "target", "150")
+    expect(field(3, "target").value).toBe("150")
+    await openFloor(3)
+    expect(all(".ab-floors-set")).toHaveLength(0)
+    await openFloor(3)
+    expect(all(".ab-floors-set")).toHaveLength(0)
+    await pressGear(3)
+    expect(field(3, "target").value).toBe("120")
+    await openFloor(5)
+    expect(all(".ab-floors-set")).toHaveLength(0)
+    expect(all(".ab-floors-gear")).toHaveLength(1)
+  })
+
+  it("keeps Save shut until a number really changes, drops what is not a digit, and marks a number that is not allowed", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    expect(saveShut(3)).toBe(true)
+    await type(3, "target", "150")
+    expect(saveShut(3)).toBe(false)
+    await type(3, "target", "120")
+    expect(saveShut(3)).toBe(true)
+    await type(3, "target", "12a.5")
+    expect(field(3, "target").value).toBe("125")
+    for (const bad of ["0", "1441", ""]) {
+      await type(3, "target", bad)
+      expect(field(3, "target").getAttribute("aria-invalid"), "target " + bad).toBe("true")
+      expect(field(3, "days").getAttribute("aria-invalid")).toBeNull()
+      expect(saveShut(3)).toBe(true)
+    }
+    await type(3, "target", "120")
+    await type(3, "skips", "28")
+    expect(field(3, "skips").getAttribute("aria-invalid")).toBe("true")
+    expect(field(3, "target").getAttribute("aria-invalid")).toBeNull()
+    expect(saveShut(3)).toBe(true)
+    await type(3, "skips", "27")
+    expect(field(3, "skips").getAttribute("aria-invalid")).toBeNull()
+    expect(saveShut(3)).toBe(false)
+  })
+
+  it("saves the three numbers for the next attempt: the attempt being climbed keeps its own, and the screen says it was saved", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(1)
+    await pressGear(1)
+    await type(1, "target", "80")
+    await type(1, "days", "21")
+    await type(1, "skips", "2")
+    await pressSave(1)
+    const tables = w.db.tables
+    expect([tables?.settings[0].target, tables?.settings[0].days, tables?.settings[0].skips]).toEqual([80, 21, 2])
+    expect([tables?.attempts[0].target, tables?.attempts[0].days, tables?.attempts[0].skips]).toEqual([60, 14, 1])
+    expect(facts(1).slice(0, 2)).toEqual(["60", "14"])
+    expect(rowOf(1).querySelectorAll(".ab-floors-day")).toHaveLength(14)
+    expect(text(".ab-floors-set [role=status]")).toBe("Saved. Changes start with your next attempt.")
+    expect(saveShut(1)).toBe(true)
+    expect(rowOf(1).querySelector(".ab-floors-save")?.getAttribute("data-done")).toBe("on")
+    expect(field(1, "target").value).toBe("80")
+    await type(1, "target", "81")
+    expect(text(".ab-floors-set [role=status]")).toBe("")
+    expect(rowOf(1).querySelector(".ab-floors-save")?.getAttribute("data-done")).toBeNull()
+  })
+
+  it("gives a floor that is not reached its new numbers at once", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    await type(3, "days", "30")
+    await type(3, "skips", "4")
+    await pressSave(3)
+    expect(facts(3).slice(0, 2)).toEqual(["120", "30"])
+    expect(rowOf(3).querySelectorAll(".ab-floors-day")).toHaveLength(30)
+    expect(Array.from(rowOf(3).querySelectorAll(".ab-floors-dot")).map((d) => d.getAttribute("data-on"))).toEqual(["on", "on", "on", "on"])
+  })
+
+  it("says in one line that it could not save, keeps the numbers that were typed, and saves nothing", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    await type(3, "target", "150")
+    w.down = new FloorsError("NO_CONNECTION")
+    await pressSave(3)
+    expect(text(".ab-floors")).toContain("No connection. This is the last reading.")
+    expect(field(3, "target").value).toBe("150")
+    expect(text(".ab-floors-set [role=status]")).toBe("")
+    expect(rowOf(3).querySelector(".ab-floors-save")?.getAttribute("data-done")).toBeNull()
+    expect(w.db.tables?.settings[2].target).toBe(120)
+    w.down = null
+    expect(saveShut(3)).toBe(false)
+    await pressSave(3)
+    expect(w.db.tables?.settings[2].target).toBe(150)
+  })
+
+  it("leaves SKIP TODAY as it was when a setting is saved", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(1)
+    await pressGear(1)
+    await type(1, "skips", "0")
+    await pressSave(1)
+    const button = container?.querySelector<HTMLButtonElement>(".ab-floors-skipbtn")
+    expect(button?.disabled).toBe(false)
+    expect(w.db.tables?.attempts[0].skips).toBe(1)
   })
 })

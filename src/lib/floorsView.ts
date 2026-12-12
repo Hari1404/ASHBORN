@@ -1,4 +1,4 @@
-import { addDays, currentAttempt, type DayResult, type FloorAttempt, type FloorsState } from "@/lib/floorsRules"
+import { addDays, currentAttempt, type DayResult, type FloorAttempt, type FloorSetting, type FloorsState, type SkipBlock } from "@/lib/floorsRules"
 import type { FloorLook } from "@/lib/floorsApi"
 
 // AB:FLOORS.VIEW:START
@@ -11,6 +11,9 @@ import type { FloorLook } from "@/lib/floorsApi"
 // A floor that is opened (Packet 13E) shows the same days one by one (cells: the day number, how it ended, and the final score of a day the rules closed, in whole minutes) and its skips:
 // how many the attempt that is drawn has (copied from the settings when it started; the setting itself for a floor not reached) and how many of them are not used. Both come from the
 // rules' own counts (skipsUsed); a skip that was pressed today and has not closed yet is not counted as used (floorsRules.ts, F4 and P2).
+// Since Packet 13F it also says how the button SKIP TODAY looks for each answer of the rules (skipButton), with the locked words of DECISIONS_FLOORS.md section 7 for the three reasons that have words,
+// and it checks the three numbers of a floor that the owner types in the settings (checkDraft) against the same limits that the database guards (floors_set_setting). It decides no rule:
+// whether a skip is allowed is skipBlock in floorsRules.ts, and what a setting does to an attempt is F9 (it never touches an attempt that has started).
 // See CONNECTIONS.md C106.
 
 export type WindowKind = "hit" | "skip" | "today" | "blank"
@@ -201,5 +204,75 @@ export function dayLabel(cell: DayCell): string {
 // What a screen reader says for the skip dots of an opened floor: "1 of 2 skips left".
 export function skipsLabel(row: TowerRow): string {
   return String(row.skipsLeft) + " of " + String(row.skips) + (row.skips === 1 ? " skip" : " skips") + " left"
+}
+
+// ---- SKIP TODAY (Packet 13F) ----
+// block is the answer of skipBlock (floorsRules.ts): null when a skip is allowed, else the reason.
+// show: the button is drawn at all (not while a floor waits for Move Up, and not after the summit). enabled: it can be pressed. pressed: today's skip was pressed already (there is no Undo, P2).
+// line: the one line that says why it is shut. Only three reasons have words (DECISIONS_FLOORS.md section 7); a skip that is pressed, and a day that is not closed yet, have none.
+export type SkipButton = { show: boolean; enabled: boolean; pressed: boolean; line: string | null }
+
+const SKIP_LINES: Partial<Record<SkipBlock, string>> = {
+  last_day: "No skip on a floor's last day.",
+  after_skip: "No skip the day after a skip.",
+  no_skips: "No skips left in this attempt.",
+}
+
+export function skipButton(block: SkipBlock | null): SkipButton {
+  if (block === null) return { show: true, enabled: true, pressed: false, line: null }
+  if (block === "not_climbing") return { show: false, enabled: false, pressed: false, line: null }
+  return { show: true, enabled: false, pressed: block === "already", line: SKIP_LINES[block] ?? null }
+}
+
+// What a screen reader says for the button, and the line it hears (in a status) when the skip has been pressed.
+export function skipLabel(button: SkipButton): string {
+  return button.pressed ? "SKIP TODAY, pressed" : "SKIP TODAY"
+}
+
+export function skipStatus(button: SkipButton): string {
+  return button.pressed ? "Skip pressed for today." : ""
+}
+
+// ---- The settings of a floor (Packet 13F) ----
+// Target, Days and Skips, with the labels and the line under each and the note of DECISIONS_FLOORS.md section 5. They are written as the owner locked them; a test reads that file and finds each.
+export type SettingKey = "target" | "days" | "skips"
+export type SettingDraft = Record<SettingKey, string>
+
+export const SETTING_FIELDS: ReadonlyArray<{ key: SettingKey; label: string; line: string }> = [
+  { key: "target", label: "Target", line: "Score a day needs to be a hit." },
+  { key: "days", label: "Days", line: "Days to clear this floor." },
+  { key: "skips", label: "Skips", line: "Skips per attempt. Not on the last day, not two in a row." },
+]
+
+export const SETTING_NOTE = "Changes start with your next attempt."
+
+// The limits of floors_set_setting in supabase/floors_schema.sql (a target of 1 to 1440 minutes, 1 to 365 days, skips from 0 up to days - 1). A test reads that file and finds them.
+export const TARGET_MAX = 1440
+export const DAYS_MAX = 365
+
+export function draftOf(saved: FloorSetting): SettingDraft {
+  return { target: String(saved.target), days: String(saved.days), skips: String(saved.skips) }
+}
+
+// bad: which numbers are not allowed (a number that is empty or not whole counts as bad). values: the three numbers, only when all are allowed. changed: the three differ from what is saved.
+export type SettingCheck = { bad: Record<SettingKey, boolean>; values: { target: number; days: number; skips: number } | null; changed: boolean }
+
+function whole(text: string): number | null {
+  const t = text.trim()
+  return /^[0-9]{1,5}$/.test(t) ? Number(t) : null
+}
+
+export function checkDraft(draft: SettingDraft, saved: FloorSetting): SettingCheck {
+  const target = whole(draft.target)
+  const days = whole(draft.days)
+  const skips = whole(draft.skips)
+  const targetOk = target !== null && target >= 1 && target <= TARGET_MAX
+  const daysOk = days !== null && days >= 1 && days <= DAYS_MAX
+  // the skips are checked against the days only while the days are allowed
+  const skipsOk = skips !== null && (days === null || !daysOk || skips < days)
+  const bad = { target: !targetOk, days: !daysOk, skips: !skipsOk }
+  const values = targetOk && daysOk && skipsOk ? { target, days, skips } : null
+  const changed = values !== null && (values.target !== saved.target || values.days !== saved.days || values.skips !== saved.skips)
+  return { bad, values, changed }
 }
 // AB:FLOORS.VIEW:END
