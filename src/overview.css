@@ -213,3 +213,249 @@ main.ab-stub > .ab-hud-day {
   }
 }
 /* AB:OVERVIEW.HUD:END */
+
+/* AB:OVERVIEW.HOME:START */
+/* The glass panel of the Overview (CONNECTIONS.md C108): the name of the screen, the email, Sign out, "Today by task" and, on a laptop, "Sessions today". The rules start with main.ab-stub for the same reason as the HUD above (the rule of auth.css makes every child of the screen a normal box with a layer). The panel is NOT fixed: the screen box (on the Overview only, data-screen) keeps clear of the countdown at the top. A screen too short for all of it scrolls. */
+main.ab-stub[data-screen="overview"] {
+  justify-content: flex-start;
+  padding: 112px 20px 0;
+}
+
+/* The band of the day is NOT fixed while the panel is here: it follows the panel, and sits at the bottom of the screen when there is room, so neither can cover the other on a short window. */
+main.ab-stub[data-screen="overview"] > .ab-hud-day {
+  position: relative;
+  order: 1;
+  align-self: stretch;
+  margin: auto -20px 0;
+  padding-top: 24px;
+}
+
+/* The glass of the glass button above, bigger, with a dark tint so the words are read on all four looks and the bright colour of the condition in the top left corner (--ab-home-accent, written by OverviewHome.tsx). The first background line is for a browser that does not know color-mix. --ab-home-c is the colour of one task; every pill and dot sets its own. */
+main.ab-stub > .ab-home {
+  --ab-home-accent: #a5d8ff;
+  --ab-home-c: #8a8f98;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 22px 22px 26px;
+  border-radius: 28px;
+  text-align: left;
+  color: #f4f0ff;
+  font-family: "Space Grotesk Variable", system-ui, sans-serif;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)), rgba(8, 8, 12, 0.34);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ab-home-accent) 26%, transparent), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04)),
+    rgba(8, 8, 12, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 24px 70px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+
+/* A phone (data-lite="on"): no blur over a moving picture (the same rule as the glass button, C22). */
+main.ab-stub > .ab-home[data-lite="on"] {
+  background: linear-gradient(180deg, rgba(34, 30, 40, 0.94), rgba(20, 18, 26, 0.94));
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ab-home-accent) 22%, transparent), transparent 62%),
+    rgba(18, 16, 24, 0.9);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.ab-home-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ab-home-who {
+  min-width: 0;
+}
+
+.ab-home-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.ab-home-email {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: rgba(244, 240, 255, 0.7);
+  overflow-wrap: anywhere;
+}
+
+.ab-home-out {
+  flex: none;
+  padding: 10px 18px;
+  border-radius: 999px;
+}
+
+.ab-home-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.ab-home-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ab-home-h {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(244, 240, 255, 0.72);
+}
+
+.ab-home-quiet {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(244, 240, 255, 0.7);
+}
+
+/* One pill for each task, as wide as its time (flex-grow is its seconds). A pill never gets thinner than a dot. */
+.ab-home-bar {
+  display: flex;
+  gap: 4px;
+  height: 16px;
+  flex: none;
+}
+
+.ab-home-bar i {
+  display: block;
+  min-width: 8px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ab-home-c);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.ab-home-bar[data-empty="true"] i {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+.ab-home-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ab-home-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 3.4em;
+  align-items: center;
+  column-gap: 12px;
+  font-size: 16px;
+}
+
+.ab-home-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ab-home-c);
+}
+
+.ab-home-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ab-home-min {
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 240, 255, 0.78);
+}
+
+.ab-home-share {
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 240, 255, 0.6);
+}
+
+/* "Sessions today" is for a laptop only. */
+.ab-home-sessions {
+  display: none;
+}
+
+.ab-home-srow {
+  display: grid;
+  grid-template-columns: 10px auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  font-size: 16px;
+}
+
+.ab-home-clock {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 240, 255, 0.6);
+}
+
+/* A laptop: the panel takes the whole width and the room between the countdown and the band of the day, two columns. A long list of sessions scrolls inside its column. */
+@media (min-width: 900px) {
+  main.ab-stub[data-screen="overview"] {
+    padding: 112px 40px 0;
+  }
+
+  main.ab-stub[data-screen="overview"] > .ab-hud-day {
+    margin: auto -40px 0;
+  }
+
+  main.ab-stub > .ab-home {
+    width: 100%;
+    flex: 1 0 auto;
+    gap: 28px;
+    padding: 30px 36px 34px;
+    border-radius: 32px;
+  }
+
+  .ab-home-title {
+    font-size: 38px;
+  }
+
+  .ab-home-body {
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 48px;
+  }
+
+  .ab-home-bar {
+    height: 22px;
+  }
+
+  .ab-home-sessions {
+    display: flex;
+    padding-left: 48px;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .ab-home-slist {
+    max-height: max(220px, calc(100dvh - 570px));
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  }
+}
+/* AB:OVERVIEW.HOME:END */

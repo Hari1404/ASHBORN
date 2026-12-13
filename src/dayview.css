@@ -666,6 +666,11 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   background: linear-gradient(#000 50%, #fff 50%);
 }
 
+/* The sample of the pause mark in the Key (OverviewDayView.tsx): the same round mark, centred in the 34 px slot of the other samples. */
+.ab-day-pause-sample {
+  margin: 0 12px;
+}
+
 .ab-day-pause {
   position: absolute;
   top: 50px;

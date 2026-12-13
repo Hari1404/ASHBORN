@@ -4,7 +4,17 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The menu, the Pro Timer screen, the Guide screen, the two backgrounds and the database client are replaced by small stand-ins: this file only tests which screen the stub chooses, which background it has and where the menu sits. The Guide screen has its own tests (GuideScreen.test.tsx).
-vi.mock("@/lib/supabase", () => ({ supabase: null }))
+const db = vi.hoisted(() => ({ signOuts: 0 }))
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    auth: {
+      signOut: () => {
+        db.signOuts += 1
+        return Promise.resolve({ error: null })
+      },
+    },
+  },
+}))
 vi.mock("@/lib/lite", () => ({ LITE_LEVEL: 1 }))
 vi.mock("@/components/DarkVeil", async () => {
   const { createElement: h } = await import("react")
@@ -17,6 +27,13 @@ vi.mock("@/components/OverviewBackground", async () => {
 vi.mock("@/components/OverviewHud", async () => {
   const { createElement: h } = await import("react")
   return { default: () => h("div", { id: "hud-stub" }) }
+})
+vi.mock("@/components/OverviewHome", async () => {
+  const { createElement: h } = await import("react")
+  return {
+    default: (props: { title: string; email: string; onSignOut: () => void }) =>
+      h("section", { id: "home-stub", "data-title": props.title, "data-email": props.email }, h("button", { id: "home-out", type: "button", onClick: props.onSignOut })),
+  }
 })
 vi.mock("@/components/AppMenu", async () => {
   const { createElement: h } = await import("react")
@@ -63,6 +80,7 @@ function has(selector: string): boolean {
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   warm.calls = []
+  db.signOuts = 0
 })
 
 afterEach(() => {
@@ -149,7 +167,7 @@ describe("SignedInStub: which screen is shown", () => {
     expect(has("#veil-stub")).toBe(false)
     expect(container?.querySelector("#ascii-stub")?.closest("main.ab-stub")).not.toBeNull()
     expect(has(".ab-bg")).toBe(false)
-    expect(container?.querySelector(".ab-stub-title")?.textContent).toBe("Overview")
+    expect(container?.querySelector("#home-stub")?.getAttribute("data-title")).toBe("Overview")
   })
 
   it.each(["#overview", "", "#nonsense"])("shows the countdown and the day of the Pro Timer on the Overview, inside the screen, at %j", (hash) => {
@@ -170,11 +188,24 @@ describe("SignedInStub: which screen is shown", () => {
     expect(container?.querySelector(".ab-stub-title")?.textContent).toBe("Calendar")
   })
 
-  it("keeps the title, the line with the email, the note and the Sign out button on the Overview", () => {
-    open("#overview")
-    expect(container?.querySelector(".ab-stub-line")?.textContent).toBe("owner@example.com")
-    expect(has(".ab-stub-note")).toBe(true)
-    expect(container?.querySelector(".ab-stub-button")?.textContent).toBe("Sign out")
+  it.each(["#overview", "", "#nonsense"])("shows the glass panel instead of the placeholder block on the Overview at %j, and its Sign out signs out", (hash) => {
+    open(hash)
+    const home = container?.querySelector("#home-stub") ?? null
+    expect(home?.closest('main.ab-stub[data-screen="overview"]')).not.toBeNull()
+    expect(home?.getAttribute("data-email")).toBe("owner@example.com")
+    expect(has(".ab-stub-title")).toBe(false)
+    expect(has(".ab-stub-note")).toBe(false)
+    expect(has(".ab-stub-button")).toBe(false)
+    act(() => container?.querySelector<HTMLElement>("#home-out")?.click())
+    expect(db.signOuts).toBe(1)
+  })
+
+  it("keeps the placeholder and its Sign out on the Calendar, with no panel", () => {
+    open("#calendar")
+    expect(has("#home-stub")).toBe(false)
+    expect(container?.querySelector("main.ab-stub")?.hasAttribute("data-screen")).toBe(false)
+    act(() => container?.querySelector<HTMLElement>(".ab-stub-button")?.click())
+    expect(db.signOuts).toBe(1)
   })
 
   it("follows the page address when the menu changes it", () => {
