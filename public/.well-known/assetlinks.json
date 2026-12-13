@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.vercel.ashborn_puce.twa",
+    "sha256_cert_fingerprints": ["84:09:8C:DC:68:35:5F:6E:95:C2:D6:31:DD:60:AF:3A:C7:AD:69:D8:30:34:C5:93:10:30:48:9A:5D:ED:EB:33"]
+  }
+}]
