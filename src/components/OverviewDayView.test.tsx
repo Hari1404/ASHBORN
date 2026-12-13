@@ -1809,9 +1809,9 @@ describe("the breaks between the pills (Day screen idea 6)", () => {
 
   it("is written in the css: nothing of the breaks moves at lite level 2 or with reduced motion, and the idea 4 lists are as they were", () => {
     // The bracket and the Key (19ad) are in the same two lists as the breaks.
-    expect(block('.ab-day[data-lite-level="2"] .ab-day-gap,\n.ab-day[data-lite-level="2"] .ab-day-gaplab,\n.ab-day[data-lite-level="2"] .ab-day-bracket,\n.ab-day[data-lite-level="2"] .ab-day-key')).toContain("animation: none !important;")
+    expect(block('.ab-day[data-lite-level="2"] .ab-day-gap,\n.ab-day[data-lite-level="2"] .ab-day-gaplab,\n.ab-day[data-lite-level="2"] .ab-day-pause,\n.ab-day[data-lite-level="2"] .ab-day-bracket,\n.ab-day[data-lite-level="2"] .ab-day-key')).toContain("animation: none !important;")
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
-    expect(reduced).toMatch(/\.ab-day-gap,\s*\.ab-day-gaplab,\s*\.ab-day-bracket,\s*\.ab-day-key \{\s*animation: none !important;/)
+    expect(reduced).toMatch(/\.ab-day-gap,\s*\.ab-day-gaplab,\s*\.ab-day-pause,\s*\.ab-day-bracket,\s*\.ab-day-key \{\s*animation: none !important;/)
     expect(reduced).toMatch(/\.ab-day-bar,\s*\.ab-day-tags \{\s*animation: none !important;/)
   })
 })
@@ -2052,24 +2052,61 @@ describe("the four looks of 7 Dec: card, cuts, bracket and Key (DECISIONS_LEARN.
     })
   })
 
-  describe("the pauses as cuts", () => {
-    it("draws one cut for a pause of 2 minutes or more, in the place and with the width the model gives, and none for the short one", async () => {
+  describe("the pauses as half black, half white marks under the pills (13 Dec, the owner; they replace the cuts)", () => {
+    it("draws one mark for a pause of 2 minutes or more, in the place the model gives, and none for the short one", async () => {
       await answerDay()
-      const [first, second] = all(".ab-day-bar")
-      const cuts = [...first.querySelectorAll<HTMLElement>(".ab-day-cut")]
-      const expected = model().bars[0].cuts
+      const marks = all(".ab-day-pause")
+      const expected = model().pauses
+      // The first session has a pause of 4 minutes and one of 1 minute: only the first one is a mark.
       expect(expected).toHaveLength(1)
-      expect(cuts).toHaveLength(1)
-      expect(cuts[0].style.left).toBe(expected[0].leftPercent + "%")
-      expect(cuts[0].style.getPropertyValue("--ab-day-cut")).toBe(expected[0].widthPercent + "%")
-      expect(second.querySelector(".ab-day-cuts")).toBeNull()
+      expect(marks).toHaveLength(1)
+      expect(marks[0].style.left).toBe(expected[0].leftPercent + "%")
+      expect(marks[0].getAttribute("data-minutes")).toBe("4")
+      expect(marks[0].style.getPropertyValue("--i")).toBe(String(expected[0].place))
     })
 
-    it("keeps the cuts out of a screen reader and out of the way of the touch", async () => {
+    it("draws no cut inside any pill any more", async () => {
       await answerDay()
-      const box = all(".ab-day-bar")[0].querySelector(".ab-day-cuts")
-      expect(box?.getAttribute("aria-hidden")).toBe("true")
-      expect(css()).toMatch(/\.ab-day-cuts \{[^}]*pointer-events: none;/)
+      expect(all(".ab-day-cut")).toHaveLength(0)
+      expect(all(".ab-day-bar .ab-day-pause")).toHaveLength(0)
+    })
+
+    it("puts the mark on the track beside the pills and not inside one, so the grow of a pill never stretches it", async () => {
+      await answerDay()
+      expect(all(".ab-day-pause")[0].parentElement).toBe(track())
+    })
+
+    it("keeps the marks out of a screen reader (the name of the pill already says Paused N min) and out of the way of the touch", async () => {
+      await answerDay()
+      expect(all(".ab-day-pause")[0].getAttribute("aria-hidden")).toBe("true")
+      expect(css()).toMatch(/\.ab-day-pause \{[^}]*pointer-events: none;/)
+    })
+
+    it("draws the mark on a plain timer pill too, and not on a pill that had no pause", async () => {
+      await show()
+      const sessions = [session("07:00", 40, "STUDY", { pauses: [pause("07:15", "07:20")] }), session("09:00", 30, "STUDY")]
+      await answer({ sessions, score: score({ sessions: 2, shortSessions: 0, longestStretchMinutes: 40 }) })
+      expect(all(".ab-day-pause")).toHaveLength(1)
+      expect(all(".ab-day-bar")[0].hasAttribute("data-learn")).toBe(false)
+      expect(all(".ab-day-pause")[0].getAttribute("data-minutes")).toBe("5")
+    })
+
+    it("is in the Key of a day that has one, also a day with only plain pills, and the Key then has only that line", async () => {
+      await show()
+      const sessions = [session("07:00", 40, "STUDY", { pauses: [pause("07:15", "07:20")] }), session("09:00", 30, "STUDY")]
+      await answer({ sessions, score: score({ sessions: 2, shortSessions: 0, longestStretchMinutes: 40 }) })
+      expect(keyButton()).not.toBeNull()
+      expect(all("#ab-day-key > span").map((item) => item.textContent)).toEqual(["Half black, half white is a pause"])
+      expect(all("#ab-day-key .ab-day-sample")).toHaveLength(0)
+      expect(all("#ab-day-key .ab-day-pause-sample")).toHaveLength(1)
+    })
+
+    it("is not in the Key of a day with learn pills and no pause", async () => {
+      await show()
+      const sessions = [session("07:00", 40, null, { learn: learn("item:PY-2", "own") }), session("09:00", 30, "STUDY")]
+      await answer({ sessions, score: score({ sessions: 2, shortSessions: 0, longestStretchMinutes: 40 }) })
+      expect(all("#ab-day-key > span").map((item) => item.textContent)).not.toContain("Half black, half white is a pause")
+      expect(all("#ab-day-key .ab-day-pause-sample")).toHaveLength(0)
     })
   })
 
@@ -2085,16 +2122,18 @@ describe("the four looks of 7 Dec: card, cuts, bracket and Key (DECISIONS_LEARN.
     }
     const tailModel = () => buildDayView({ day: DAY, sessions: TAIL_SESSIONS, score: score({ sessions: 3, shortSessions: 0, longestStretchMinutes: 40 }), deviceZone: KOLKATA, axisMode: "zoom" })
 
-    it("draws the tail with the width the model gives and no cut for it, and a cut where the pause is in the middle", async () => {
+    it("draws the tail with the width the model gives and no mark for it, and a mark where the pause is in the middle", async () => {
       await tailDay()
       const [first, second, third] = all(".ab-day-bar")
       const expected = tailModel().bars
       expect(expected[0].tail).not.toBeNull()
-      expect(first.querySelectorAll(".ab-day-cut")).toHaveLength(0)
+      // Only the pause in the middle of the second session has a mark; the pauses that run to the end are tails.
+      expect(tailModel().pauses.map((mark) => mark.place)).toEqual([1])
+      expect(all(".ab-day-pause")).toHaveLength(1)
+      expect(all(".ab-day-cut")).toHaveLength(0)
       const tails = [...first.querySelectorAll<HTMLElement>(".ab-day-tail")]
       expect(tails).toHaveLength(1)
       expect(tails[0].style.getPropertyValue("--ab-day-tail")).toBe((expected[0].tail?.widthPercent ?? 0) + "%")
-      expect(second.querySelectorAll(".ab-day-cut")).toHaveLength(1)
       expect(second.querySelectorAll(".ab-day-tail")).toHaveLength(1)
       expect(third.querySelector(".ab-day-cuts")).toBeNull()
     })
@@ -2158,7 +2197,7 @@ describe("the four looks of 7 Dec: card, cuts, bracket and Key (DECISIONS_LEARN.
   })
 
   describe("the Key", () => {
-    const WORDS = ["A notch is an item", "A double edge is a gate", "An open ring is a source with no item", "Hollow is a review or a redo", "Blue is Coursera"]
+    const WORDS = ["A notch is an item", "A double edge is a gate", "An open ring is a source with no item", "Hollow is a review or a redo", "Blue is Coursera", "Half black, half white is a pause"]
 
     it("has a button next to Full day on a day with a learn pill, closed at first, with its words ready under it", async () => {
       await answerDay()
@@ -2427,10 +2466,40 @@ describe("the four looks of 7 Dec: card, cuts, bracket and Key (DECISIONS_LEARN.
       expect(text.indexOf('.ab-day-bar[data-narrow="true"] {')).toBeGreaterThan(text.indexOf(".ab-day-bar[data-learn],\n.ab-day-sample[data-learn] {"))
     })
 
-    it("has the cuts between 2 px and 4 px wide, clipped to the round ends of the pill, and none on a pill that is too narrow", () => {
-      expect(block(".ab-day-cut")).toContain("width: clamp(2px, var(--ab-day-cut, 0%), 4px);")
+    it("has the box of the tail clipped to the round ends of the pill and gone on a pill that is too narrow, and no rule left for the old cuts", () => {
       expect(block(".ab-day-cuts")).toMatch(/overflow: hidden;/)
       expect(block('.ab-day-bar[data-cuts="off"] .ab-day-cuts')).toContain("display: none;")
+      expect(css()).not.toContain(".ab-day-cut {")
+    })
+
+    it("has the pause mark round, black above and white below, with a thin light ring, and the Key sample drawn by the same rule", () => {
+      const look = block(".ab-day-pausemark")
+      expect(look).toContain("border-radius: 50%;")
+      expect(look).toContain("background: linear-gradient(#000 50%, #fff 50%);")
+      expect(look).toContain("border: 1px solid var(--ab-day-ink);")
+      const place = block(".ab-day-pause")
+      expect(place).toContain("position: absolute;")
+      expect(place).toContain("top: 50px;")
+      expect(place).toContain("pointer-events: none;")
+      // The Key draws its sample with the class of the look, and the mark under a pill has it too.
+      expect(readFileSync("src/components/OverviewDayView.tsx", "utf8")).toContain("ab-day-pause ab-day-pausemark")
+      expect(readFileSync("src/components/OverviewDayView.tsx", "utf8")).toContain("ab-day-pausemark ab-day-pause-sample")
+    })
+
+    it("brings the mark in after its pill has grown, and shorter for a day chosen in the week row", () => {
+      expect(css()).toMatch(/\.ab-day-sheet\[data-reveal="true"\] \.ab-day-pause \{[^}]*animation-delay: calc\(1100ms \+ var\(--i, 0\) \* 220ms\);/)
+      expect(css()).toMatch(/\.ab-day-track\[data-again="true"\] \.ab-day-pause \{[^}]*animation-delay: calc\(450ms \+ var\(--i, 0\) \* 70ms\);/)
+    })
+
+    it("has the marks of a learn pill thicker than the first ones (13 Dec: 3 px lines, a 6 px step for the double edge, an 8 px ring)", () => {
+      const notch = block('.ab-day-bar[data-learn]::after,\n.ab-day-sample[data-learn]::after')
+      expect(notch).toContain("width: 3px;")
+      expect(notch).toContain("top: 2px;")
+      expect(notch).toContain("bottom: 2px;")
+      expect(block('.ab-day-bar[data-mark="gate"]::after,\n.ab-day-sample[data-mark="gate"]::after')).toContain("box-shadow: 6px 0 0 #000;")
+      const ring = block('.ab-day-bar[data-mark="source"]::after,\n.ab-day-sample[data-mark="source"]::after')
+      expect(ring).toContain("width: 8px;")
+      expect(ring).toContain("height: 8px;")
     })
 
     it("has the tail dimmed, as long as its pause but never under 3 px, ending at the end of the pill, with no hard edge of its own", () => {

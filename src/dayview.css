@@ -429,43 +429,43 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   content: "";
   position: absolute;
   left: 4px;
-  top: 3px;
-  bottom: 3px;
-  width: 2px;
-  border-radius: 1px;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 1.5px;
   background: #000;
   pointer-events: none;
 }
 
 .ab-day-bar[data-mark="gate"]::after,
 .ab-day-sample[data-mark="gate"]::after {
-  box-shadow: 4px 0 0 #000;
+  box-shadow: 6px 0 0 #000;
 }
 
 .ab-day-bar[data-mark="source"]::after,
 .ab-day-sample[data-mark="source"]::after {
   top: 50%;
   bottom: auto;
-  width: 6px;
-  height: 6px;
-  margin-top: -3px;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
   border-radius: 50%;
   background: transparent;
-  border: 1.5px solid #000;
+  border: 2px solid #000;
   box-sizing: border-box;
 }
 
 .ab-day-bar[data-again="true"]:not([data-mark="source"])::after,
 .ab-day-sample[data-again="true"]:not([data-mark="source"])::after {
-  width: 4px;
+  width: 5px;
   background: transparent;
-  border: 1px solid #000;
+  border: 1.5px solid #000;
   box-sizing: border-box;
 }
 
 .ab-day-bar[data-again="true"][data-mark="gate"]::after,
 .ab-day-sample[data-again="true"][data-mark="gate"]::after {
-  box-shadow: 6px 0 0 -1px #000;
+  box-shadow: 8px 0 0 -1px #000;
 }
 
 .ab-day-bar[data-sliver="true"]::after {
@@ -498,7 +498,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   inset: -15px 0;
 }
 
-/* The pauses of the timer (19ad): thin dark cuts inside the pill, where the timer stopped. The box clips them to the round ends of the pill. A cut is as long as the pause, but never thinner than 2 px or thicker than 4 px (a pause of 4 minutes in a 45 minute pill would be a 9 px hole, more like two pills than a cut; the length of every pause is in its card). Too narrow a pill shows none (OverviewDayView.tsx sets data-cuts). */
+/* The box of the dim tail of a pill (19ad). The thin dark cuts that used to stand in it, one for each pause in the middle of the session, are no longer drawn (13 Dec, the owner): a pause is now the half black, half white mark under the pill (.ab-day-pause, further down). The box clips the tail to the round end of the pill. Too narrow a pill shows no tail (OverviewDayView.tsx sets data-cuts). */
 .ab-day-cuts {
   position: absolute;
   inset: 0;
@@ -507,16 +507,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
   pointer-events: none;
 }
 
-.ab-day-cut {
-  --ab-day-cut: 0%;
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: clamp(2px, var(--ab-day-cut, 0%), 4px);
-  background: #000;
-}
-
-/* A pause that runs to the very end of the session (the stop alert, or ended while paused) is not a cut: nothing follows it, and a cut with a stub after it would read like more work after the stop. It is the tail of the pill, dimmed with no hard edge, as long as the pause (never under 3 px) and ending where the pill ends. It sits in the same box as the cuts, so it is clipped to the round end of the pill and goes off with them on a pill that is too narrow. */
+/* A pause that runs to the very end of the session (the stop alert, or ended while paused) has no mark: nothing follows it, and a mark in the middle of the pill would read like more work after the stop. It is the tail of the pill, dimmed with no hard edge, as long as the pause (never under 3 px) and ending where the pill ends. It sits in the box above, so it is clipped to the round end of the pill and goes off on a pill that is too narrow. */
 .ab-day-tail {
   --ab-day-tail: 0%;
   position: absolute;
@@ -649,6 +640,37 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 .ab-day[data-lite-level="2"] .ab-day-tip {
   transform: none;
   transition: none;
+}
+
+/* THE PAUSE MARK (13 Dec, the owner: "make the mark half black and half white, showing that I was not sitting there the whole time"). One for each pause in the middle of a session (DayView.pauses of the day model), a small round mark under its pill, in the middle of the pause: the top half black, the bottom half white, with a thin light ring so the black half is seen on the black screen and the white half on a white pill. It is NOT inside the pill, so it never meets the notch, the double edge or the ring of a learn pill, it is there on a short pill too, and it is the same on a plain timer pill. The top half is black and the bottom half white, so it is never taken for the hollow mark of a review (an empty outline). .ab-day-pausemark is the look, shared with the sample in the Key (so the two can never drift); .ab-day-pause is the place on the track. It sits below the thin quality line of a learn pill (19 px under the top of the pill) and above the hour marks. Like a break it takes no tap, is hidden before the reveal and comes in after its pill has grown (a keyframe animation). */
+.ab-day-pausemark {
+  display: block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--ab-day-ink);
+  background: linear-gradient(#000 50%, #fff 50%);
+}
+
+.ab-day-pause {
+  position: absolute;
+  top: 50px;
+  margin-left: -5px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ab-day-sheet[data-reveal="true"] .ab-day-pause {
+  opacity: 1;
+  animation: ab-day-gapin 0.5s ease-out both;
+  animation-delay: calc(1100ms + var(--i, 0) * 220ms);
+}
+
+.ab-day-sheet[data-reveal="true"] .ab-day-track[data-again="true"] .ab-day-pause {
+  animation-duration: 0.3s;
+  animation-delay: calc(450ms + var(--i, 0) * 70ms);
 }
 
 /* THE BRACKET (19ad): a hairline over the pill that has the longest stretch of the sentence, with its number in small caps. It is a sibling of the pill (a pill grows from its left end, which would stretch the number), so it comes in like a break does, after the pill. The inner box carries the fade that hides it while a card is open (the track has data-open, which it keeps 300 ms after the pointer has left) or the keyboard is on a pill, so it never runs into a card or flickers between two pills. OverviewDayView.tsx sets data-fits to false over a pill too narrow for it. */
@@ -946,6 +968,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 /* Nothing of the breaks moves at lite level 2 or with reduced motion (the pills, tag bar and figures have their own lists above). */
 .ab-day[data-lite-level="2"] .ab-day-gap,
 .ab-day[data-lite-level="2"] .ab-day-gaplab,
+.ab-day[data-lite-level="2"] .ab-day-pause,
 .ab-day[data-lite-level="2"] .ab-day-bracket,
 .ab-day[data-lite-level="2"] .ab-day-key {
   animation: none !important;
@@ -954,6 +977,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 @media (prefers-reduced-motion: reduce) {
   .ab-day-gap,
   .ab-day-gaplab,
+  .ab-day-pause,
   .ab-day-bracket,
   .ab-day-key {
     animation: none !important;

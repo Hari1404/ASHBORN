@@ -100,6 +100,8 @@ export type DayBar = {
 }
 // The break between a session and the one after it, as a connector between the two pills: where it runs on the axis, how long it is in whole minutes, and its words (\"5 min\", \"1 h\", \"1 h 20 min\"). id is the id of the session before the break, afterIndex the place (in the order of the pills) of the session after it, which the screen uses to bring the break in after that pill has grown.
 export type DayGap = { id: string; afterIndex: number; leftPercent: number; widthPercent: number; centerPercent: number; minutes: number; label: string }
+// A pause in the middle of a session, as the small half black, half white mark under its pill (the owner, 13 Dec: "I was not sitting there the whole time"). It is one for each cut of a pill (a pause of DAY_CUT_MIN_MINUTES or more with work after it; a pause that runs to the end of the session is the tail and has no mark). leftPercent is where the middle of the pause is on the axis that is drawn, place the place of its pill in bars (the screen brings the mark in after that pill), minutes the length of the pause in whole minutes.
+export type DayPauseMark = { id: string; place: number; leftPercent: number; minutes: number }
 export type DayTagSegment = { label: string; seconds: number; minutes: number }
 export type DayWoke = { label: string; leftPercent: number }
 export type DayView = {
@@ -111,6 +113,8 @@ export type DayView = {
   woke: DayWoke | null
   bars: DayBar[]
   gaps: DayGap[]
+  // The half black, half white marks of the pauses in the middle of the sessions (DayPauseMark), in the order of the pills; [] when no session had such a pause.
+  pauses: DayPauseMark[]
   // The pill or the two pills that have the longest stretch of the sentence, for the bracket over them (19ad); [] when none can be told.
   longest: DayLongest[]
   tagBar: DayTagSegment[]
@@ -598,6 +602,16 @@ export function buildDayView(input: {
     })
   }
 
+  // One mark for each cut of each pill, in the middle of the pause. A pill's cuts are in percent of the pill, so the place on the axis is the pill's start plus that share of its width.
+  const pauses = bars.flatMap((bar, place) =>
+    bar.cuts.map((cut, k): DayPauseMark => ({
+      id: bar.id + ":" + k,
+      place,
+      leftPercent: round3(bar.leftPercent + (bar.widthPercent * (cut.leftPercent + cut.widthPercent / 2)) / 100),
+      minutes: cut.minutes,
+    })),
+  )
+
   const tagBar = tagBarOf(placed, learns)
 
   return {
@@ -608,6 +622,7 @@ export function buildDayView(input: {
     woke: woke === null ? null : { label: "Woke " + clockText(woke), leftPercent: axisPercent(woke, axis) },
     bars,
     gaps,
+    pauses,
     longest: longestOf(bars, placed.map(({ session }) => Math.round(sessionStretchSeconds(session) / 60)), input.score.longestStretchMinutes),
     tagBar,
   }

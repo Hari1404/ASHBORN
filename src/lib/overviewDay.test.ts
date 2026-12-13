@@ -1016,6 +1016,46 @@ describe("the hover card of a pill (look 1, DECISIONS_LEARN.md 19ad)", () => {
   })
 })
 
+describe("the pause marks under the pills (13 Dec, the owner)", () => {
+  const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+  const score40 = { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }
+
+  it("has one mark for a pause in the middle of a session, in the middle of the pause on the axis that is drawn", () => {
+    // The pause 07:10 to 07:14 starts at 25 percent of the pill and is 10 percent long, so its middle is at 30 percent.
+    const v = view([session("07:00", 40, "A", { pauses: [p("07:10", "07:14")] })], score40)
+    const bar = v.bars[0]
+    expect(v.pauses).toHaveLength(1)
+    expect(v.pauses[0].id).toBe(bar.id + ":0")
+    expect(v.pauses[0].place).toBe(0)
+    expect(v.pauses[0].minutes).toBe(4)
+    expect(v.pauses[0].leftPercent).toBeCloseTo(bar.leftPercent + bar.widthPercent * 0.3, 2)
+  })
+
+  it("has no mark for a pause under two minutes, for a pause that runs to the end of the session (the tail) or for a session with no pause", () => {
+    expect(view([session("07:00", 40, "A", { pauses: [p("07:10", "07:11")] })], score40).pauses).toEqual([])
+    expect(view([session("07:00", 40, "A", { pauses: [p("07:30", "07:40")] })], score40).pauses).toEqual([])
+    expect(view([session("07:00", 40, "A")], score40).pauses).toEqual([])
+    expect(view([], { sessions: 0, shortSessions: 0, longestStretchMinutes: 0 }).pauses).toEqual([])
+  })
+
+  it("has one mark for each pause, in the order of the pills, each with the place of its own pill", () => {
+    const v = view(
+      [session("07:00", 40, "A", { pauses: [p("07:05", "07:09"), p("07:20", "07:26")] }), session("09:00", 40, "B"), session("11:00", 40, "C", { pauses: [p("11:10", "11:14")] })],
+      { sessions: 3, shortSessions: 0, longestStretchMinutes: 40 },
+    )
+    expect(v.pauses.map((mark) => mark.place)).toEqual([0, 0, 2])
+    expect(v.pauses.map((mark) => mark.minutes)).toEqual([4, 6, 4])
+    expect(v.pauses[0].leftPercent).toBeLessThan(v.pauses[1].leftPercent)
+    expect(v.pauses[1].leftPercent).toBeLessThan(v.pauses[2].leftPercent)
+    // Each mark lies inside its own pill.
+    for (const mark of v.pauses) {
+      const bar = v.bars[mark.place]
+      expect(mark.leftPercent).toBeGreaterThanOrEqual(bar.leftPercent)
+      expect(mark.leftPercent).toBeLessThanOrEqual(bar.leftPercent + bar.widthPercent)
+    }
+  })
+})
+
 describe("the pauses as cuts inside a pill (look 2, DECISIONS_LEARN.md 19ad)", () => {
   const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
   const cutsOf = (...pauses: { from: string; to: string }[]) => view([session("07:00", 40, "A", { pauses })], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0].cuts
