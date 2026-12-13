@@ -415,9 +415,21 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
     0 0 14px 1px color-mix(in srgb, var(--ab-day-sub) 45%, transparent);
 }
 
+/* THE BLEND (13 Dec, the owner: the blend should be visible, a little bit better). It was a straight fade only 14 percent of the pill wide (7 percent each side of the Coursera share), about 7 px on a 47 px pill, so it read as a hard stop. Now the zone is 40 percent wide (20 percent each side, kept inside the pill), and it goes through mixed colours (oklab) in four steps, so it reads as blue turning into the subject colour. The middle of the zone is still the share. The outline in the subject colour is as it was (every pill that has Coursera has the same edge). */
 .ab-day-bar[data-learn="mix"] .ab-day-fill,
 .ab-day-sample[data-learn="mix"] .ab-day-fill {
-  background: linear-gradient(90deg, var(--ab-day-blue) 0, var(--ab-day-blue) calc(var(--ab-day-co) * 1% - 7%), var(--ab-day-sub) calc(var(--ab-day-co) * 1% + 7%));
+  --ab-day-from: max(0%, calc(var(--ab-day-co) * 1% - 20%));
+  --ab-day-to: min(100%, calc(var(--ab-day-co) * 1% + 20%));
+  --ab-day-span: calc(var(--ab-day-to) - var(--ab-day-from));
+  background: linear-gradient(
+    90deg,
+    var(--ab-day-blue) 0,
+    var(--ab-day-blue) var(--ab-day-from),
+    color-mix(in oklab, var(--ab-day-blue) 75%, var(--ab-day-sub)) calc(var(--ab-day-from) + var(--ab-day-span) * 0.25),
+    color-mix(in oklab, var(--ab-day-blue) 50%, var(--ab-day-sub)) calc(var(--ab-day-from) + var(--ab-day-span) * 0.5),
+    color-mix(in oklab, var(--ab-day-blue) 25%, var(--ab-day-sub)) calc(var(--ab-day-from) + var(--ab-day-span) * 0.75),
+    var(--ab-day-sub) var(--ab-day-to)
+  );
   box-shadow:
     inset 0 0 0 1.5px var(--ab-day-sub),
     0 0 14px 1px color-mix(in srgb, var(--ab-day-sub) 45%, transparent);
