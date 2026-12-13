@@ -103,6 +103,9 @@ export type DayScore = {
 
 // One saved session of a day, as the day view draws it (CONNECTIONS.md C61). The times are the texts the database sent. tz is the zone the session started in (null for a session saved before Packet 09A). pauses is the pause log ([] for no pause, and for a session saved before Packet 09A). tag is the name the tag has now (also when it was archived since), null for Freestyle.
 export type DayPause = { from: string; to: string }
+// The learn label of a saved session as the table holds it (DECISIONS_LEARN.md 19ac): what is "item:PY-13", "gate:PYG-4" or null, via is the source the session STARTED with ("own", "coursera/ibm-python/m1/1.3") or null, kind is first, review, redo or null, and sides is the switch log (one entry per change of source while the session ran: the active seconds at that moment and the new source), or null for a session saved before Packet C2. A session with no label at all has learn null.
+export type DaySide = { secs: number; via: string }
+export type DayLearn = { what: string | null; via: string | null; kind: "first" | "review" | "redo" | null; sides: DaySide[] | null }
 export type DaySession = {
   id: string
   startedAt: string
@@ -111,6 +114,7 @@ export type DaySession = {
   tz: string | null
   pauses: DayPause[]
   tag: string | null
+  learn?: DayLearn | null // not given (older callers, tests) is the same as null: a plain timer session
 }
 
 function bad(detail: string): never {
@@ -333,7 +337,7 @@ export function orderTagsByUse(tags: TimerTag[], use: TagUse[]): TimerTag[] {
 }
 
 // The columns of timer_sessions that the day view reads: one list, tied to the SQL file (CONNECTIONS.md C61).
-export const DAY_SESSION_COLUMNS = "id, started_at, ended_at, active_seconds, pauses, tz, tag_id"
+export const DAY_SESSION_COLUMNS = "id, started_at, ended_at, active_seconds, pauses, tz, tag_id, learn_what, learn_via, learn_kind, sides"
 
 // A session as the table sends it, with the tag still only an id (joinDayTags puts the name in).
 export type DaySessionRow = Omit<DaySession, "tag"> & { tagId: string | null }
@@ -344,6 +348,35 @@ function readPause(value: unknown): DayPause {
   const to = readTimeText(value.to, "pause to")
   if (readTimeMs(to, "pause to") < readTimeMs(from, "pause from")) return bad("a pause ends before it begins")
   return { from, to }
+}
+
+const LEARN_KINDS: readonly string[] = ["first", "review", "redo"]
+
+function readLearnText(value: unknown, field: string): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== "string") return bad(field + " is not text")
+  return value
+}
+
+// The learn label of one row (columns learn_what, learn_via, learn_kind, sides). A row with no what and no via is a plain timer session: null. A kind that is not first, review or redo, a switch log that is not a list, or an entry that has no whole seconds of 0 or more and no source, refuses the day, like every other row that is not what the table promises.
+function readDayLearn(item: Record<string, unknown>): DayLearn | null {
+  const what = readLearnText(item.learn_what, "learn_what")
+  const via = readLearnText(item.learn_via, "learn_via")
+  const kind = item.learn_kind
+  if (kind !== null && kind !== undefined && (typeof kind !== "string" || !LEARN_KINDS.includes(kind))) return bad("learn_kind is not first, review or redo")
+  let sides: DaySide[] | null = null
+  if (item.sides !== null && item.sides !== undefined) {
+    if (!Array.isArray(item.sides)) return bad("sides is not a list")
+    sides = item.sides.map((entry): DaySide => {
+      if (!isRecord(entry)) return bad("a switch is not an object")
+      const secs = entry.secs
+      if (typeof secs !== "number" || !Number.isInteger(secs) || secs < 0) return bad("a switch has no whole seconds of 0 or more")
+      if (typeof entry.via !== "string" || entry.via === "") return bad("a switch has no source")
+      return { secs, via: entry.via }
+    })
+  }
+  if (what === null && via === null) return null
+  return { what, via, kind: (kind ?? null) as DayLearn["kind"], sides }
 }
 
 // The rows of timer_sessions for one day. An empty list is fine. A row that is not what the table promises is refused: the whole day is refused, nothing is guessed. A missing pause log (a session saved before Packet 09A) is [] and a missing zone is null.
@@ -370,7 +403,7 @@ export function readDaySessionRows(json: unknown): DaySessionRow[] {
     }
     const tagId = item.tag_id
     if (tagId !== null && tagId !== undefined && (typeof tagId !== "string" || !UUID_SHAPE.test(tagId))) return bad("tag_id is not an id")
-    return { id, startedAt, endedAt, activeSeconds: active, tz: zone ?? null, pauses, tagId: tagId ?? null }
+    return { id, startedAt, endedAt, activeSeconds: active, tz: zone ?? null, pauses, tagId: tagId ?? null, learn: readDayLearn(item) }
   })
 }
 

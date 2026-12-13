@@ -1,9 +1,11 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import LaserFlow from "@/components/LaserFlow"
+import { SUBJECT_COLOURS } from "@/data/learn/subjectColours"
+import { DAY_LEARN_NEUTRAL, DAY_LEARN_SLIVER_MINUTES } from "@/lib/dayLearn"
 import { LITE_LEVEL } from "@/lib/lite"
 import { conditionFromMinutes, dayPaletteOf, type OverviewCondition } from "@/lib/overviewCondition"
-import { buildDayView, dayLegendFor, dayObservation, weekDaysUpTo, type DayLegendItem, type DayView, type WeekDay } from "@/lib/overviewDay"
+import { buildDayView, cardNudge, dayLegendFor, dayObservation, DAY_CUT_MIN_PILL_PX, DAY_PILL_MIN_PX, pillName, weekDaysUpTo, type DayLegendItem, type DayView, type WeekDay } from "@/lib/overviewDay"
 import { timerDayScore, timerDaySessions } from "@/lib/timerApi"
 import "../dayview.css"
 
@@ -16,7 +18,9 @@ import "../dayview.css"
 // THE NOTE (Day screen idea 3): under the sentence there can be ONE more line, in a smaller and dimmer voice, that says how far the day is from the next level (\"About 70 minutes to Corona.\"; for a day that is over \"About 70 minutes short of Corona.\"). It comes from dayNote of the day model (C62) and never replaces the sentence; it is there only on the levels that have a next one (Rose and Corona) and only while the minutes are short of it. Day screen idea 7 adds three more kinds of line behind the distance, still ONE line at a time: the first of distance, time of day (\"Both started before 06:00.\"), rhythm (\"A 40 min gap between the second and third.\", \"No break longer than 10 minutes.\") and tag mix (\"All of it was Study.\", \"Study 70%, NPTEL 30%.\") that has something to say, in the order DAY_NOTE_ORDER of the day model; the screen gives dayObservation the sessions of the day and the zone of the device, and the note is read once with the day, so the line never changes while the day is shown.
 // THE MOTION OF THE DATA (Day screen idea 4): after the light has landed the pills grow out of their left end one after another, the tag bar wipes in from the left and the minutes of the tags count up from 0 (all in dayview.css; the numbers in the text are always the final ones, the counting is drawn over them by the css). When another day of the week is chosen the beam, the sheet and the sentence are NOT played again; only the pills of the new day grow in again, shorter and quicker (the track says data-again), and the tag bar and the minutes stay as they are. With reduced motion, and at lite level 2 (data-lite-level on the screen), nothing moves: the final picture is there at once. A phone (lite level 1) keeps the motion, it is only css.
 // THE TIMES OF A PILL (Day screen idea 5): every pill is a button (a tap or the keyboard). It shows one line under the hour marks with the clock times, the tag and the quality of that session (\"04:35 to 04:57 \u00b7 Study \u00b7 solid\", from DayBar.detail of the day model, C62); a tap on the same pill again, or on another day of the week, takes the line away (switching Full day keeps it), a tap on another pill moves it. The line has its own place (it keeps its height), so nothing below it moves. Escape still closes the whole screen.
-// THE BREAKS (Day screen idea 6): between two pills there is a thin connector over the line, and above it the length of the break (\"5 min\", \"1 h 20 min\"), from DayView.gaps of the day model (C62). The connectors are drawn before the pills, so a pill covers the ends. The words are shown only where they fit between the two pills (data-fits, worked out together with the rows of the labels, with the width of the track); a break too narrow for its words keeps its connector and loses the words. The connectors come in after the pills have grown (a keyframe animation, none with reduced motion and at lite level 2).
+// THE BREAKS (Day screen idea 6): between two pills there is a thin connector over the line, and above it the length of the break (\"5 min\", \"1 h 20 min\"), from DayView.gaps of the day model (C62). The connectors are drawn before the pills, so a pill covers the ends. The words are shown only where they fit between the two pills (data-fits, worked out with the width of the track); a break too narrow for its words keeps its connector and loses the words. The connectors come in after the pills have grown (a keyframe animation, none with reduced motion and at lite level 2).
+// NO WORDS UNDER THE PILLS (7 Dec, the owner): the small words under each pill (like 45 \u00b7 NPTEL) made the line busy, so they are gone, and so is the code that put them in rows and made the track taller. What a pill is shows when the pointer is over it or the keyboard is on it (the card ab-day-tip), and with a tap on a phone (the line under the hour marks, DayBar.detail). DayBar.label of the day model is still built (its tests stay) but the screen does not draw it.
+// THE FOUR LOOKS OF 7 Dec (DECISIONS_LEARN.md 19ad, the owner chose all four from ASHBORN_day_creative_preview.html). 1 THE CARD: the hover card has three voices (DayBar.card of the day model: the code and the subject in small caps, the title of the item in italic serif, the details dim, each on its own line); it fades in over 150 ms and, once one card is open, the next one appears at once (data-open and data-warm on the track, set by the pointer handlers of DayBody); it is kept 8 px inside the screen (fitPills sets --ab-day-nx). 2 THE CUTS: a pause of 2 minutes or more is a thin dark cut inside its pill (DayBar.cuts), shown only on a pill 24 px wide or more. 3 THE BRACKET: a hairline over the pill with the longest stretch of the sentence, with its number (DayView.longest); it is hidden while a card is open or the keyboard is on a pill. 4 THE KEY: a button next to "Full day" opens one line that says what the notch, the double edge, the open ring, the hollow mark and the blue mean (only on a day that has a learn pill). A SLIVER (a pill whose own width is below its 14 px minimum, so it was hidden by its neighbours at 390 wide) is centred on the middle of its time, lifted above its neighbours and has a thin black edge (data-narrow and --ab-day-shift, set by fitPills).
 // While it is open: the page behind it does not scroll and takes no tap or focus (the element root is inert), Escape and the Close button close it, Tab stays inside it, the moving background of the Overview is hidden (so it stops drawing, see dayview.css) and the focus goes back to the button that opened it.
 type Props = { day: string; zone: string; condition?: OverviewCondition; onClose: () => void }
 // A day that has been read: its text, the condition whose colours it is drawn in, and everything the screen draws for it.
@@ -31,12 +35,10 @@ const FADE_MS = 350
 const BLACK_MS = 300
 const LAND_MS = 1250
 const REVEAL_DELAY_MS = 40
-// The labels of the pills: the space kept between two labels in a row, the most rows there can be, and the space kept between a label and the edge of the screen.
-const LABEL_GAP_PX = 8
-const LABEL_ROWS = 4
-const LABEL_EDGE_PX = 8
 // The words of a break between two pills ("5 min") are shown only when they fit between the pills with this much room on each side (Day screen idea 6).
 const GAP_LABEL_PAD_PX = 6
+// A card stays "open" this long after the pointer has left its pill (DECISIONS_LEARN.md 19ad): the next card then shows at once, and the bracket does not come back between two pills.
+const CARD_HOLD_MS = 300
 
 function motionIsReduced(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
@@ -47,34 +49,42 @@ function step(i: number): CSSProperties {
   return { "--i": i } as CSSProperties
 }
 
-// The labels of the pills sit in the first row under the line. Two pills that are close together would have their labels on top of each other (day-view.html shows a day where they are far apart), so a label that would touch the one before it goes to the next row, a little lower, up to four rows (a very full day on a phone). Only the height changes, never the place along the line, except that a label is pushed inwards when it would be cut by the edge of the screen. The row is written as data-lane (0 to 3) on the label, and the number of rows as data-lanes on the track (dayview.css makes the track taller for three or four rows). A label that has no size (a screen that is not laid out) stays in row 0.
-function placeLabels(track: HTMLElement): void {
-  const edges: number[] = []
-  const room = window.innerWidth - LABEL_EDGE_PX
-  for (const label of track.querySelectorAll<HTMLElement>(".ab-day-blab")) {
-    label.style.translate = ""
-    const rect = label.getBoundingClientRect()
-    if (rect.width === 0) {
-      label.dataset.lane = "0"
-      continue
-    }
-    let shift = 0
-    if (rect.left < LABEL_EDGE_PX) shift = LABEL_EDGE_PX - rect.left
-    else if (rect.right > room) shift = room - rect.right
-    let lane = edges.findIndex((edge) => rect.left + shift >= edge + LABEL_GAP_PX)
-    if (lane === -1) lane = edges.length < LABEL_ROWS ? edges.length : edges.indexOf(Math.min(...edges))
-    edges[lane] = rect.right + shift
-    label.dataset.lane = String(lane)
-    if (shift !== 0) label.style.translate = shift + "px"
-  }
-  // The words of the breaks: shown only where they fit between the two pills (data-fits). A track or a label that has no size (a screen that is not laid out) keeps them shown.
+// The words of the breaks: shown only where they fit between the two pills (data-fits). A track or a word that has no size (a screen that is not laid out) keeps them shown. The pills have no words under them since 7 Dec, so there is nothing else on the track to place.
+function fitBreakWords(track: HTMLElement): void {
   const trackWidth = track.getBoundingClientRect().width
   for (const gap of track.querySelectorAll<HTMLElement>(".ab-day-gaplab")) {
     const room = (trackWidth * Number(gap.dataset.width)) / 100
     const width = gap.getBoundingClientRect().width
     gap.dataset.fits = trackWidth === 0 || width === 0 || width + 2 * GAP_LABEL_PAD_PX <= room ? "true" : "false"
   }
-  track.dataset.lanes = String(Math.max(2, edges.length))
+}
+
+// The pills measured on the screen (DECISIONS_LEARN.md 19ad; the model cannot know pixels). For every pill: data-narrow is "true" when its own width is below the minimum width of the pill (a sliver: it is centred on its time with --ab-day-shift, lifted above its neighbours and has a black edge), data-cuts is "off" when it is too narrow for its pause cuts, and its hover card gets --ab-day-nx, the sideways move that keeps the card inside the screen (cardNudge; the card is placed from the layout numbers of the pill and not from a rectangle, because a pill that is still growing in is scaled). A bracket is hidden (data-fits "false") over a pill too narrow for it (its number would be wider than the hairline). The screen draws no "Woke" words today (the wake time is an open item, packets/PACKET_11B_DAY_VIEW.md); if they come, the number of the bracket must be kept clear of them. A track or a card that has no size (a screen that is not laid out) keeps everything as drawn.
+function fitPills(track: HTMLElement): void {
+  const box = track.getBoundingClientRect()
+  const viewport = document.documentElement.clientWidth
+  for (const bar of track.querySelectorAll<HTMLElement>(".ab-day-bar")) {
+    const percent = Number(bar.dataset.width)
+    if (box.width > 0 && Number.isFinite(percent)) {
+      const own = (box.width * percent) / 100
+      const narrow = own < DAY_PILL_MIN_PX
+      bar.dataset.narrow = narrow ? "true" : "false"
+      // A sliver is centred on the middle of its time (its minimum width would otherwise push all of the extra width to the right, over the pill after it).
+      bar.style.setProperty("--ab-day-shift", narrow ? -(DAY_PILL_MIN_PX - own) / 2 + "px" : "0px")
+      bar.dataset.cuts = own >= DAY_CUT_MIN_PILL_PX ? "on" : "off"
+    }
+    const tip = bar.querySelector<HTMLElement>(".ab-day-tip")
+    if (tip === null) continue
+    const width = tip.offsetWidth
+    const left = box.left + bar.offsetLeft
+    const side = bar.dataset.tip
+    const edge = side === "start" ? left : side === "end" ? left + bar.offsetWidth - width : left + bar.offsetWidth / 2 - width / 2
+    tip.style.setProperty("--ab-day-nx", cardNudge(edge, width, viewport) + "px")
+  }
+  for (const bracket of track.querySelectorAll<HTMLElement>(".ab-day-bracket")) {
+    const fits = box.width === 0 || (box.width * Number(bracket.dataset.width)) / 100 >= DAY_CUT_MIN_PILL_PX
+    bracket.dataset.fits = fits ? "true" : "false"
+  }
 }
 
 // The days of this week for the row. A day text that is not a day gives no row (the reading then gives the error, as before).
@@ -101,6 +111,8 @@ export default function OverviewDayView({ day, zone, condition = "unknown", onCl
   const [fullDay, setFullDay] = useState(false)
   // The pill whose times are shown under the hour marks (Day screen idea 5), by the id of its session, or none. Choosing another day takes it away (pick); switching the axis keeps it, because the times do not depend on the axis.
   const [openBar, setOpenBar] = useState<string | null>(null)
+  // The Key (the words of the marks) is open or closed. Like the axis it belongs to the screen, so it stays when another day is chosen.
+  const [keyOpen, setKeyOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const beamRef = useRef<HTMLDivElement>(null)
   const landingRef = useRef<HTMLDivElement>(null)
@@ -236,15 +248,30 @@ export default function OverviewDayView({ day, zone, condition = "unknown", onCl
     box.dataset.gl = canvas.getContext("webgl2") === null ? "no" : "yes"
   }, [beam])
 
-  // The labels find their row when the day is drawn and when the width of the track changes.
+  // The words of the breaks and the pills (cards, cuts, slivers, bracket) are fitted when the day is drawn, when the fonts arrive and when the width of the track changes.
   useLayoutEffect(() => {
     const track = trackRef.current
     if (track === null) return
-    placeLabels(track)
-    if (typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(() => placeLabels(track))
+    const fit = () => {
+      fitBreakWords(track)
+      fitPills(track)
+    }
+    fit()
+    // The words of the cards change their size when the fonts arrive.
+    let alive = true
+    void document.fonts?.ready.then(() => {
+      if (alive) fit()
+    })
+    if (typeof ResizeObserver === "undefined")
+      return () => {
+        alive = false
+      }
+    const watch = new ResizeObserver(fit)
     watch.observe(track)
-    return () => watch.disconnect()
+    return () => {
+      alive = false
+      watch.disconnect()
+    }
   }, [loaded, failed, fullDay])
 
   return createPortal(
@@ -325,6 +352,8 @@ export default function OverviewDayView({ day, zone, condition = "unknown", onCl
                 openBar={openBar}
                 onToggleBar={(id) => setOpenBar((current) => (current === id ? null : id))}
                 legend={dayLegendFor(palette.qualities)}
+                keyOpen={keyOpen}
+                onToggleKey={() => setKeyOpen((value) => !value)}
                 trackRef={trackRef}
               />
             </div>
@@ -336,6 +365,15 @@ export default function OverviewDayView({ day, zone, condition = "unknown", onCl
   )
 }
 
+// The Key (19ad): one small sample pill (drawn by the same css as a learn pill, so it can never drift from the real ones) and the words for each mark. Colour never carries a meaning alone (19b), so the Key names the marks and the blue.
+const KEY_ITEMS: { mark: "item" | "gate" | "source" | null; again: boolean; blend: "own" | "coursera"; colour: string; words: string }[] = [
+  { mark: "item", again: false, blend: "own", colour: SUBJECT_COLOURS.python, words: "A notch is an item" },
+  { mark: "gate", again: false, blend: "own", colour: SUBJECT_COLOURS.python, words: "A double edge is a gate" },
+  { mark: "source", again: false, blend: "own", colour: DAY_LEARN_NEUTRAL, words: "An open ring is a source with no item" },
+  { mark: "item", again: true, blend: "own", colour: SUBJECT_COLOURS.python, words: "Hollow is a review or a redo" },
+  { mark: null, again: false, blend: "coursera", colour: SUBJECT_COLOURS.python, words: "Blue is Coursera" },
+]
+
 type DayBodyProps = {
   view: DayView
   note: string | null
@@ -346,13 +384,35 @@ type DayBodyProps = {
   openBar: string | null
   onToggleBar: (id: string) => void
   legend: DayLegendItem[]
+  keyOpen: boolean
+  onToggleKey: () => void
   trackRef: RefObject<HTMLDivElement | null>
 }
 
-function DayBody({ view, note, again, zoomable, fullDay, onToggleFullDay, openBar, onToggleBar, legend, trackRef }: DayBodyProps) {
+function DayBody({ view, note, again, zoomable, fullDay, onToggleFullDay, openBar, onToggleBar, legend, keyOpen, onToggleKey, trackRef }: DayBodyProps) {
   // The tag bar and its figures wait for the pills (dayview.css reads --pills, at most the first few count), so the data comes in as one movement.
   const afterPills = { ...step(3), "--pills": view.bars.length } as CSSProperties
   const opened = view.bars.find((bar) => bar.id === openBar) ?? null
+  const hasLearn = view.bars.some((bar) => bar.learn !== null)
+  // The cards (19ad): while the pointer is over a pill the track has data-open, and it keeps it for CARD_HOLD_MS after the pointer has left, so a move from one pill to the next is one visit. A pill entered while the track is open gets data-warm: its card then shows with no motion at all (and the one before it goes at once). The attributes are set on the element and not in state, so a move of the pointer draws nothing again. A finger is not a pointer that hovers.
+  const hold = useRef(0)
+  useEffect(() => () => window.clearTimeout(hold.current), [])
+  function cardEnter(event: ReactPointerEvent): void {
+    const track = trackRef.current
+    if (track === null || event.pointerType === "touch") return
+    window.clearTimeout(hold.current)
+    if (track.hasAttribute("data-open")) track.setAttribute("data-warm", "")
+    track.setAttribute("data-open", "")
+  }
+  function cardLeave(event: ReactPointerEvent): void {
+    const track = trackRef.current
+    if (track === null || event.pointerType === "touch") return
+    window.clearTimeout(hold.current)
+    hold.current = window.setTimeout(() => {
+      track.removeAttribute("data-open")
+      track.removeAttribute("data-warm")
+    }, CARD_HOLD_MS)
+  }
   return (
     <>
       <h1 className="ab-day-title ab-day-r" style={step(0)}>
@@ -386,28 +446,62 @@ function DayBody({ view, note, again, zoomable, fullDay, onToggleFullDay, openBa
                 </span>
               </Fragment>
             ))}
-            {view.bars.map((bar, i) => (
-              <Fragment key={bar.id}>
+            {view.longest.map((item) => (
+              <span key={item.id} className="ab-day-bracket" data-width={item.widthPercent} data-fits="true" style={{ ...step(item.place), left: item.leftPercent + "%", width: item.widthPercent + "%" }} aria-hidden="true">
+                <span className="ab-day-bracket-in">
+                  <b className="ab-day-caps">{item.minutes}</b>
+                </span>
+              </span>
+            ))}
+            {view.bars.map((bar, i) => {
+              const learn = bar.learn
+              // A plain timer pill is filled with the quality colour and has no glow (only a learn pill has the soft light of the owner's picture, dayview.css). A learn pill is filled by dayview.css from the two variables: its subject colour and the Coursera share (DECISIONS_LEARN.md 19q, 19ac); the quality colour is then the thin line under it.
+              const place = { ...step(i), left: bar.leftPercent + "%", width: bar.widthPercent + "%" }
+              const style =
+                learn === null
+                  ? { ...place, background: bar.color }
+                  : ({ ...place, "--ab-day-sub": learn.colour, "--ab-day-co": learn.coursera } as CSSProperties)
+              return (
                 <button
+                  key={bar.id}
                   type="button"
                   className="ab-day-bar"
                   data-quality={bar.quality}
+                  data-learn={learn === null ? undefined : learn.blend}
+                  data-mark={learn === null ? undefined : learn.mark}
+                  data-again={learn !== null && learn.again ? "true" : undefined}
+                  data-sliver={learn !== null && bar.minutes < DAY_LEARN_SLIVER_MINUTES ? "true" : undefined}
+                  data-tip={bar.centerPercent < 22 ? "start" : bar.centerPercent > 78 ? "end" : "mid"}
+                  data-width={bar.widthPercent}
                   aria-pressed={bar.id === opened?.id}
-                  aria-label={bar.minutes + " minutes, " + bar.detail}
+                  aria-label={pillName(bar)}
                   onClick={() => onToggleBar(bar.id)}
-                  style={{
-                    ...step(i),
-                    left: bar.leftPercent + "%",
-                    width: bar.widthPercent + "%",
-                    background: bar.color,
-                    boxShadow: "0 0 18px 2px color-mix(in srgb, " + bar.color + " 55%, transparent)",
-                  }}
-                />
-                <span className="ab-day-caps ab-day-blab" style={{ left: bar.centerPercent + "%" }}>
-                  {bar.label}
-                </span>
-              </Fragment>
-            ))}
+                  onPointerEnter={cardEnter}
+                  onPointerLeave={cardLeave}
+                  style={style}
+                >
+                  {learn !== null ? <i className="ab-day-fill" aria-hidden="true" /> : null}
+                  {learn !== null ? <i className="ab-day-q" style={{ background: bar.color }} aria-hidden="true" /> : null}
+                  {bar.cuts.length > 0 || bar.tail !== null ? (
+                    <i className="ab-day-cuts" aria-hidden="true">
+                      {bar.cuts.map((cut) => (
+                        <i key={cut.leftPercent} className="ab-day-cut" style={{ left: cut.leftPercent + "%", "--ab-day-cut": cut.widthPercent + "%" } as CSSProperties} />
+                      ))}
+                      {bar.tail !== null ? <i className="ab-day-tail" style={{ "--ab-day-tail": bar.tail.widthPercent + "%" } as CSSProperties} /> : null}
+                    </i>
+                  ) : null}
+                  <span className="ab-day-tip" aria-hidden="true">
+                    <span className="ab-day-tip-k">{bar.card.kicker}</span>
+                    {bar.card.title !== "" ? <span className="ab-day-tip-t">{bar.card.title}</span> : null}
+                    {bar.card.lines.map((line, k) => (
+                      <span key={k} className="ab-day-tip-d">
+                        {line}
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
           </div>
           <div className="ab-day-ticks ab-day-caps ab-day-r" style={step(2)} aria-hidden="true">
             {view.axis.ticks.map((tick) => (
@@ -419,12 +513,38 @@ function DayBody({ view, note, again, zoomable, fullDay, onToggleFullDay, openBa
           <p className="ab-day-detail ab-day-caps ab-day-r" style={step(2)} role="status">
             {opened?.detail ?? ""}
           </p>
-          {zoomable ? (
+          {zoomable || hasLearn ? (
             <div className="ab-day-axisrow ab-day-r" style={step(2)}>
-              <button className="ab-day-full ab-day-caps" type="button" aria-pressed={fullDay} onClick={onToggleFullDay}>
-                Full day
-              </button>
+              {hasLearn ? (
+                <button className="ab-day-keybtn ab-day-caps" type="button" aria-expanded={keyOpen} aria-controls="ab-day-key" onClick={onToggleKey}>
+                  Key
+                </button>
+              ) : null}
+              {zoomable ? (
+                <button className="ab-day-full ab-day-caps" type="button" aria-pressed={fullDay} onClick={onToggleFullDay}>
+                  Full day
+                </button>
+              ) : null}
             </div>
+          ) : null}
+          {hasLearn ? (
+            <p id="ab-day-key" className="ab-day-key" hidden={!keyOpen}>
+              {KEY_ITEMS.map((item) => (
+                <span key={item.words}>
+                  <i
+                    className="ab-day-sample"
+                    data-learn={item.blend}
+                    data-mark={item.mark ?? undefined}
+                    data-again={item.again ? "true" : undefined}
+                    style={{ "--ab-day-sub": item.colour, "--ab-day-co": 0 } as CSSProperties}
+                    aria-hidden="true"
+                  >
+                    <i className="ab-day-fill" />
+                  </i>
+                  {item.words}
+                </span>
+              ))}
+            </p>
           ) : null}
           <div className="ab-day-tags ab-day-r" style={afterPills} aria-hidden="true">
             {view.tagBar.map((part) => (

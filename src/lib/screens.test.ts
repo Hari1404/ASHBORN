@@ -14,6 +14,7 @@ describe("parseAddress: the screens", () => {
     ["#timer", "timer"],
     ["#calendar", "calendar"],
     ["#guide", "guide"],
+    ["#floors", "floors"],
   ] as const)("reads %j as the %s screen with nothing after it", (hash, screen) => {
     expect(parseAddress(hash)).toEqual({ screen, guide: NONE })
   })
@@ -22,7 +23,7 @@ describe("parseAddress: the screens", () => {
     expect(SCREENS.map((s) => parseAddress(`#${s.id}`).screen)).toEqual(SCREENS.map((s) => s.id))
   })
 
-  it.each(["", "#", "#nonsense", "#Guide", "#guide-me", "#GUIDE/python", "#nonsense/python/PY-1"])("opens the Overview for %j", (hash) => {
+  it.each(["", "#", "#nonsense", "#Guide", "#guide-me", "#GUIDE/python", "#nonsense/python/PY-1", "#floors/1"])("opens the Overview for %j", (hash) => {
     expect(parseAddress(hash)).toEqual({ screen: "overview", guide: NONE })
   })
 

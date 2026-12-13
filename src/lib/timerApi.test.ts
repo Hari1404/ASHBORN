@@ -1096,6 +1096,7 @@ describe("the sessions of a day", () => {
         tz: "Asia/Kolkata",
         pauses: [],
         tagId: null,
+        learn: null,
       },
     ])
   })
@@ -1113,6 +1114,31 @@ describe("the sessions of a day", () => {
   it("keeps the pause log as it is", () => {
     const pauses = [{ from: "2026-10-21T01:50:00+00:00", to: "2026-10-21T01:55:00+00:00" }]
     expect(readDaySessionRows([row({ pauses })])[0].pauses).toEqual(pauses)
+  })
+
+  it("reads the learn label of a row: what, via, kind and the switch log", () => {
+    const sides = [{ secs: 1200, via: "own" }]
+    const [one] = readDaySessionRows([row({ learn_what: "item:PY-2", learn_via: "coursera/ibm-python/m1/1.3", learn_kind: "review", sides })])
+    expect(one.learn).toEqual({ what: "item:PY-2", via: "coursera/ibm-python/m1/1.3", kind: "review", sides })
+  })
+
+  it("a row with a source but no item still has a learn label; a row with neither is a plain timer session (learn null)", () => {
+    expect(readDaySessionRows([row({ learn_via: "own" })])[0].learn).toEqual({ what: null, via: "own", kind: null, sides: null })
+    expect(readDaySessionRows([row({ learn_what: null, learn_via: null, learn_kind: null, sides: [] })])[0].learn).toBeNull()
+    expect(readDaySessionRows([row()])[0].learn).toBeNull()
+  })
+
+  it.each([
+    ["learn_what is not text", { learn_what: 5 }],
+    ["learn_via is not text", { learn_via: {} }],
+    ["learn_kind is not first, review or redo", { learn_what: "item:PY-2", learn_kind: "second" }],
+    ["sides is not a list", { learn_via: "own", sides: {} }],
+    ["a switch is not an object", { learn_via: "own", sides: [3] }],
+    ["a switch has a fraction of a second", { learn_via: "own", sides: [{ secs: 1.5, via: "own" }] }],
+    ["a switch has negative seconds", { learn_via: "own", sides: [{ secs: -1, via: "own" }] }],
+    ["a switch has no source", { learn_via: "own", sides: [{ secs: 10, via: "" }] }],
+  ])("refuses the day when the learn label is wrong: %s", (_why, over) => {
+    expect(kindOf(() => readDaySessionRows([row(over)]))).toBe("BAD_REPLY")
   })
 
   it.each([
@@ -1209,7 +1235,9 @@ describe("the sessions of a day", () => {
     expect(schemaSql).toContain("alter table public.timer_sessions add column if not exists pauses jsonb;")
     expect(schemaSql).toContain("alter table public.timer_sessions add column if not exists tz text;")
     expect(schemaSql).toContain("alter table public.timer_sessions add column if not exists tag_id uuid references public.timer_tags (id);")
-    expect(DAY_SESSION_COLUMNS.split(", ")).toEqual(["id", "started_at", "ended_at", "active_seconds", "pauses", "tz", "tag_id"])
+    for (const column of ["learn_what text", "learn_via text", "learn_kind text"]) expect(schemaSql).toContain("alter table public.timer_sessions add column if not exists " + column + ";")
+    expect(schemaSql).toContain("alter table public.timer_sessions add column if not exists sides jsonb;")
+    expect(DAY_SESSION_COLUMNS.split(", ")).toEqual(["id", "started_at", "ended_at", "active_seconds", "pauses", "tz", "tag_id", "learn_what", "learn_via", "learn_kind", "sides"])
     expect(schemaSql).toContain("create policy timer_sessions_select_own on public.timer_sessions")
     expect(schemaSql).toContain("create policy timer_tags_select_own on public.timer_tags")
     expect(schemaSql).toContain("grant select, delete on public.timer_sessions to authenticated;")

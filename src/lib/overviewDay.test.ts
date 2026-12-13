@@ -3,6 +3,8 @@ import dayScoreSql from "../../supabase/day_score.sql?raw"
 import {
   axisPercent,
   buildDayView,
+  pillName,
+  cardNudge,
   clockMinutes,
   clockText,
   DAY_AXIS_END_HOUR,
@@ -17,6 +19,13 @@ import {
   gapText,
   DAY_AXIS_ZOOM_MARGIN_MINUTES,
   DAY_AXIS_ZOOM_MIN_HOURS,
+  DAY_CARD_MARGIN_PX,
+  DAY_CUT_MIN_MINUTES,
+  DAY_CUT_MIN_PILL_PX,
+  DAY_LONGEST_MAX_PILLS,
+  DAY_LONGEST_TOLERANCE_MINUTES,
+  DAY_PILL_MIN_PX,
+  DAY_STRETCH_CAP_SECONDS,
   DAY_NOTE_EARLY_BEFORE_HOUR,
   DAY_NOTE_GAP_FROM_MINUTES,
   DAY_NOTE_LATE_AFTER_HOUR,
@@ -32,12 +41,16 @@ import {
   dayTimeNote,
   ordinalText,
   NO_TAG_LABEL,
+  sessionStretchSeconds,
   shiftDay,
   weekDaysUpTo,
   zoomedDayAxis,
 } from "./overviewDay"
+import { TIER1_SUBJECTS } from "../data/learn/tier1"
+import { dayLearnOf } from "./dayLearn"
+import { buildLearnIndex, LEARN_INDEX } from "./learnRules"
 import { CONDITION_MINUTES, OVERVIEW_CONDITIONS, presetOfCondition } from "./overviewCondition"
-import type { DaySession } from "./timerApi"
+import type { DayLearn, DaySession } from "./timerApi"
 import type { DayTagSegment } from "./overviewDay"
 import { DEEP_FROM_SECONDS, FLOW_FROM_SECONDS, SOLID_FROM_SECONDS, qualityOf } from "./timerMaths"
 
@@ -822,6 +835,546 @@ describe("the days of this week up to today", () => {
   it("refuses text that is not a day", () => {
     expect(() => weekDaysUpTo("21-10-2026")).toThrow(/^BAD_LOCAL_DAY/)
     expect(() => weekDaysUpTo("2026-02-30")).toThrow(/^BAD_LOCAL_DAY/)
+  })
+})
+describe("the learn sessions (dayLearn.ts, DECISIONS_LEARN.md 19ac)", () => {
+  const IBM = "coursera/ibm-python/m1/1.3"
+  const L = (what: string | null, via: string | null, kind: DayLearn["kind"] = "first", sides: DayLearn["sides"] = null): DayLearn => ({ what, via, kind, sides })
+  const titleOf = (id: string): string => LEARN_INDEX.items.get(id)?.item.t ?? "NOT IN THE CONTENT"
+  const noteOf = (sessions: readonly DaySession[], learnIndex?: Parameters<typeof dayLearnOf>[2]) =>
+    dayObservation({ condition: "good", creditedMinutes: 300, isToday: true, deviceZone: KOLKATA, sessions, learnIndex })
+
+  it("gives a learn pill its learn picture, the code in its label and the words of its source in the tap line; color stays the colour of the quality", () => {
+    const own = session("04:35", 22, null, { learn: L("item:PY-2", "own") })
+    const mix = session("09:45", 55, null, { learn: L("item:PD-5", IBM, "first", [{ secs: 1800, via: "own" }]) })
+    const v = view([own, mix])
+    expect(v.bars[0].learn).toEqual(dayLearnOf(own.learn, own.activeSeconds))
+    expect(v.bars[1].learn).toEqual(dayLearnOf(mix.learn, mix.activeSeconds))
+    expect(v.bars.map((bar) => [bar.tagLabel, bar.label])).toEqual([
+      ["PY-2", "22 \u00b7 PY-2"],
+      ["PD-5", "55 \u00b7 PD-5"],
+    ])
+    expect(v.bars.map((bar) => bar.detail)).toEqual([
+      "04:35 to 04:57 \u00b7 PY-2 " + titleOf("PY-2") + " \u00b7 own practice \u00b7 solid",
+      "09:45 to 10:40 \u00b7 PD-5 " + titleOf("PD-5") + " \u00b7 Coursera 30 min \u00b7 own 25 min \u00b7 deep",
+    ])
+    expect(v.bars.map((bar) => bar.color)).toEqual([DAY_QUALITY_COLORS.solid, DAY_QUALITY_COLORS.deep])
+  })
+
+  it("draws a plain timer session exactly as before: no learn field, learn null and an empty label give the same day, with learn null on every pill", () => {
+    const before = view(HTML_SESSIONS)
+    expect(view(HTML_SESSIONS.map((item) => ({ ...item, learn: null })))).toEqual(before)
+    expect(view(HTML_SESSIONS.map((item) => ({ ...item, learn: L(null, null, null) })))).toEqual(before)
+    expect(before.bars.map((bar) => bar.learn)).toEqual([null, null, null, null])
+    expect(before.bars.map((bar) => bar.detail)[0]).toBe("07:00 to 07:52 \u00b7 NPTEL \u00b7 deep")
+  })
+
+  it("groups learn time in the tag bar by subject (a source with no item, or an item the content does not know, is Learning) and keeps a timer tag named like a subject as a group of its own", () => {
+    const day = [
+      session("07:00", 30, null, { learn: L("item:PY-2", "own") }),
+      session("08:00", 20, null, { learn: L("item:PY-3", IBM) }),
+      session("09:00", 40, "Python"),
+      session("10:00", 25, null, { learn: L("item:NP-4", "own") }),
+      session("11:00", 15, null, { learn: L(null, "nptel", null) }),
+      session("12:00", 10, null, { learn: L("item:PY-999", "own") }),
+    ]
+    expect(view(day).tagBar).toEqual([
+      { label: "Python", seconds: 3000, minutes: 50 },
+      { label: "Python", seconds: 2400, minutes: 40 },
+      { label: "NumPy", seconds: 1500, minutes: 25 },
+      { label: "Learning", seconds: 1500, minutes: 25 },
+    ])
+  })
+
+  it("names the subject in the note under the sentence", () => {
+    const day = [session("08:00", 30, null, { learn: L("item:PY-2", "own") }), session("08:50", 40, "NPTEL"), session("09:50", 30, null, { learn: L("item:PY-3", IBM) })]
+    expect(noteOf(day)).toBe("Python 60%, NPTEL 40%.")
+    // Two Python sessions 20 minutes apart (a longer break would give the rhythm line first, DAY_NOTE_ORDER).
+    expect(noteOf([day[0], session("08:50", 30, null, { learn: L("item:PY-3", IBM) })])).toBe("All of it was Python.")
+  })
+
+  it("reads the subject from the content it is given (learnIndex) in the pills, the tag bar and the note", () => {
+    const noPython = buildLearnIndex(
+      TIER1_SUBJECTS.filter((subject) => subject.id !== "python"),
+      {},
+      {},
+    )
+    const day = [session("08:00", 30, null, { learn: L("item:PY-2", "own") }), session("08:50", 30, null, { learn: L("item:NP-4", "own") })]
+    const v = buildDayView({ day: DAY, sessions: day, score: HTML_SCORE, deviceZone: KOLKATA, learnIndex: noPython })
+    expect(v.bars.map((bar) => bar.learn?.subject)).toEqual([null, "numpy"])
+    expect(v.tagBar.map((segment) => segment.label)).toEqual(["Learning", "NumPy"])
+    expect(noteOf(day, noPython)).toBe("Learning 50%, NumPy 50%.")
+    expect(view(day).tagBar.map((segment) => segment.label)).toEqual(["Python", "NumPy"])
+  })
+})
+// THE FOUR LOOKS OF 7 Dec (DECISIONS_LEARN.md 19ad): the hover card in three voices, the pauses as cuts, the longest stretch over its pill, and the keeping of a card inside the screen. The Key is a thing of the view (OverviewDayView.test.tsx).
+describe("the hover card of a pill (look 1, DECISIONS_LEARN.md 19ad)", () => {
+  const IBM = "coursera/ibm-python/m1/1.3"
+  const L = (what: string | null, via: string | null, kind: DayLearn["kind"] = "first", sides: DayLearn["sides"] = null): DayLearn => ({ what, via, kind, sides })
+  // The dot of a card line: a no-break space, a dot and a space. A line that wraps can then never start with a dot (the bug of the mix pill).
+  const D = "\u00a0\u00b7 "
+  const cardOfOne = (one: DaySession) => view([one], { sessions: 1, shortSessions: 0, longestStretchMinutes: 1 }).bars[0]
+
+  it("has, for a plain timer pill, its tag in the kicker, no title, the times with the minutes, and how it went", () => {
+    const [nptel] = view(HTML_SESSIONS).bars
+    expect(nptel.card).toEqual({ kicker: "NPTEL", title: "", lines: ["07:00 to 07:52" + D + "52 min", nptel.quality] })
+    expect(cardOfOne(session("08:00", 30, null)).card.kicker).toBe(NO_TAG_LABEL)
+  })
+
+  it("has, for an item of own work, the code and the subject in the kicker, the title of the item, then the times and the source", () => {
+    const bar = cardOfOne(session("04:35", 22, null, { learn: L("item:PY-2", "own") }))
+    expect(bar.card).toEqual({ kicker: "PY-2" + D + "Python", title: LEARN_INDEX.items.get("PY-2")?.item.t ?? "NOT IN THE CONTENT", lines: ["04:35 to 04:57" + D + "22 min", "own practice" + D + bar.quality] })
+    expect(bar.card.title).not.toBe("")
+  })
+
+  it("has Gate in the kicker of a gate and the title of the task of its region", () => {
+    const bar = cardOfOne(session("13:00", 40, null, { learn: L("gate:PYG-4", IBM, "first", [{ secs: 600, via: "own" }]) }))
+    expect(bar.card.kicker).toBe("PYG-4" + D + "Python" + D + "Gate")
+    expect(bar.card.title).toBe(bar.learn?.title)
+    expect(bar.card.title).not.toBe("")
+  })
+
+  it("says both parts of a mix in one line", () => {
+    const bar = cardOfOne(session("09:45", 55, null, { learn: L("item:PD-5", IBM, "first", [{ secs: 1800, via: "own" }]) }))
+    expect(bar.card.lines[1]).toBe("Coursera 30 min" + D + "own 25 min" + D + bar.quality)
+  })
+
+  it("has Learning and No item for a source with no item", () => {
+    const bar = cardOfOne(session("15:00", 35, null, { learn: L(null, "coursera/ibm-python/m2", null) }))
+    expect(bar.card.kicker).toBe("Learning")
+    expect(bar.card.title).toBe("No item")
+    expect(bar.card.lines[1]).toBe("via Coursera IBM Python, module 2" + D + bar.quality)
+  })
+
+  it("puts Review or Redo before the source, and adds the line that the minutes are kept out of first pass", () => {
+    const review = cardOfOne(session("09:00", 15, null, { learn: L("item:PY-2", "own", "review") }))
+    expect(review.card.lines).toEqual(["09:00 to 09:15" + D + "15 min", "Review" + D + "own practice" + D + review.quality, "Kept out of first-pass minutes"])
+    const redo = cardOfOne(session("09:00", 15, null, { learn: L("gate:PYG-4", IBM, "redo") }))
+    expect(redo.card.lines[1]).toBe("Redo" + D + "via Coursera IBM Python 1.3" + D + redo.quality)
+    expect(redo.card.lines[2]).toBe("Kept out of first-pass minutes")
+    // A first pass has neither.
+    expect(cardOfOne(session("09:00", 15, null, { learn: L("item:PY-2", "own", "first") })).card.lines).toHaveLength(2)
+  })
+
+  it("has a line for the pauses: all of them added, and their number when there are more than one", () => {
+    const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+    const one = cardOfOne(session("07:00", 40, "A", { pauses: [p("07:10", "07:14")] }))
+    expect(one.card.lines).toEqual(["07:00 to 07:40" + D + "40 min", one.quality, "Paused 4 min"])
+    expect(cardOfOne(session("07:00", 40, "A", { pauses: [p("07:10", "07:14"), p("07:20", "07:21")] })).card.lines[2]).toBe("Paused 5 min" + D + "2 pauses")
+    // A pause of under half a minute is no pause for the card (it rounds to nothing).
+    const brief = { from: "2026-10-21T01:40:00+00:00", to: "2026-10-21T01:40:20+00:00" }
+    expect(cardOfOne(session("07:00", 40, "A", { pauses: [brief] })).card.lines).toHaveLength(2)
+  })
+
+  it("has no space before a dot in any line of any card, so a line that wraps can never start with a dot", () => {
+    const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+    const sessions = [
+      session("06:30", 20, "Study", { pauses: [p("06:35", "06:38"), p("06:45", "06:46")] }),
+      session("07:00", 45, null, { learn: L("item:PY-3", IBM) }),
+      session("08:00", 55, null, { learn: L("item:PD-5", IBM, "first", [{ secs: 1800, via: "own" }]), pauses: [p("08:20", "08:24")] }),
+      session("09:00", 30, null, { learn: L("item:TM-2", "own", "review") }),
+      session("10:00", 40, null, { learn: L("gate:PYG-4", IBM, "redo", [{ secs: 600, via: "own" }]) }),
+      session("11:00", 35, null, { learn: L(null, "coursera/ibm-python/m2", null) }),
+    ]
+    const cards = view(sessions, { sessions: 6, shortSessions: 0, longestStretchMinutes: 55 }).bars.map((bar) => bar.card)
+    const texts = cards.flatMap((card) => [card.kicker, card.title, ...card.lines])
+    expect(texts.length).toBeGreaterThan(20)
+    for (const text of texts) {
+      expect(text).not.toMatch(/ \u00b7/)
+      expect(text.trim().startsWith("\u00b7")).toBe(false)
+    }
+    // The check is not empty: there are dots, and every one of them has its no-break space.
+    expect(texts.filter((text) => text.includes("\u00a0\u00b7 ")).length).toBeGreaterThan(8)
+  })
+
+  it("carries every fact of the line under the hours: the times, the name and how it went", () => {
+    const sessions = [
+      session("07:00", 52, "NPTEL"),
+      session("08:30", 22, null, { learn: L("item:PY-2", "own") }),
+      session("10:00", 55, null, { learn: L("item:PD-5", IBM, "first", [{ secs: 1800, via: "own" }]) }),
+      session("12:00", 15, null, { learn: L("item:PY-2", "own", "review") }),
+      session("13:00", 35, null, { learn: L(null, "nptel", null) }),
+    ]
+    for (const bar of view(sessions, { sessions: 5, shortSessions: 0, longestStretchMinutes: 55 }).bars) {
+      const card = bar.card
+      const text = [card.kicker, card.title, ...card.lines].join(" ").replace(/\u00a0/g, " ")
+      expect(text).toContain(bar.startText + " to " + bar.endText)
+      expect(text).toContain(bar.minutes + " min")
+      expect(text).toContain(bar.quality)
+      expect(text).toContain(bar.tagLabel)
+      if (bar.learn !== null) {
+        expect(text).toContain(bar.learn.via)
+        if (bar.learn.title !== "") expect(text).toContain(bar.learn.title)
+      }
+    }
+  })
+
+  it("does not change what a plain pill had before: the line under the hours, the label and the colour are the same", () => {
+    const v = view(HTML_SESSIONS)
+    expect(v.bars.map((bar) => bar.detail)).toEqual(["07:00 to 07:52 \u00b7 NPTEL \u00b7 " + v.bars[0].quality, "10:25 to 11:05 \u00b7 STUDY \u00b7 " + v.bars[1].quality, "14:58 to 15:26 \u00b7 STUDY \u00b7 " + v.bars[2].quality, "19:40 to 20:02 \u00b7 STUDY \u00b7 " + v.bars[3].quality])
+    expect(v.bars.map((bar) => bar.label)).toEqual(["52 \u00b7 NPTEL", "40 \u00b7 STUDY", "28 \u00b7 STUDY", "22 \u00b7 STUDY"])
+  })
+})
+
+describe("the pauses as cuts inside a pill (look 2, DECISIONS_LEARN.md 19ad)", () => {
+  const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+  const cutsOf = (...pauses: { from: string; to: string }[]) => view([session("07:00", 40, "A", { pauses })], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0].cuts
+  const tailOf = (...pauses: { from: string; to: string }[]) => view([session("07:00", 40, "A", { pauses })], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0].tail
+
+  it("has a cut for a pause: where it starts and how long, in percent of the pill (the whole session on the clock)", () => {
+    expect(cutsOf(p("07:10", "07:14"))).toEqual([{ leftPercent: 25, widthPercent: 10, minutes: 4 }])
+  })
+
+  it("has a cut for a pause of two minutes and none for a shorter one (the shorter one is in the card only)", () => {
+    expect(DAY_CUT_MIN_MINUTES).toBe(2)
+    expect(cutsOf(p("07:10", "07:12"))).toHaveLength(1)
+    expect(cutsOf(p("07:10", "07:11"))).toEqual([])
+    const shy = { from: "2026-10-21T01:40:00+00:00", to: "2026-10-21T01:41:59+00:00" }
+    expect(cutsOf(shy)).toEqual([])
+  })
+
+  it("keeps the cuts in the order of time, whatever order the pauses come in", () => {
+    const cuts = cutsOf(p("07:20", "07:26"), p("07:05", "07:09"))
+    expect(cuts.map((cut) => cut.leftPercent)).toEqual([12.5, 50])
+    expect(cuts.map((cut) => cut.minutes)).toEqual([4, 6])
+  })
+
+  it("lets a pause that overlaps the one before it start where that one ended, so no minute is counted twice", () => {
+    const v = view([session("07:00", 40, "A", { pauses: [p("07:20", "07:26"), p("07:24", "07:30")] })], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 })
+    expect(v.bars[0].cuts).toEqual([
+      { leftPercent: 50, widthPercent: 15, minutes: 6 },
+      { leftPercent: 65, widthPercent: 10, minutes: 4 },
+    ])
+    expect(v.bars[0].card.lines[2]).toBe("Paused 10 min\u00a0\u00b7 2 pauses")
+  })
+
+  it("cuts a pause to the session: the part outside it is not counted", () => {
+    expect(cutsOf(p("06:50", "07:05"))).toEqual([{ leftPercent: 0, widthPercent: 12.5, minutes: 5 }])
+    // a pause that runs past the end of the session is cut to it, and then it is the tail (below), not a cut
+    expect(cutsOf(p("07:35", "07:50"))).toEqual([])
+    expect(tailOf(p("07:35", "07:50"))).toEqual({ leftPercent: 87.5, widthPercent: 12.5, minutes: 5 })
+  })
+
+  it("leaves out a pause that is outside the session, has no length, runs backwards or cannot be read, and keeps the others", () => {
+    const empty = p("07:10", "07:10")
+    const backwards = p("07:30", "07:20")
+    const outside = p("08:00", "08:10")
+    const unreadable = { from: "not a time", to: "nor this" }
+    const cuts = cutsOf(empty, backwards, outside, unreadable, p("07:20", "07:23"))
+    expect(cuts).toEqual([{ leftPercent: 50, widthPercent: 7.5, minutes: 3 }])
+  })
+
+  it("gives a cut to a learn pill as well as to a plain one, and none to a day without pauses", () => {
+    const learn = session("07:00", 40, null, { learn: { what: "item:PY-2", via: "own", kind: "first", sides: null }, pauses: [p("07:10", "07:14")] })
+    expect(view([learn], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0].cuts).toHaveLength(1)
+    expect(view(HTML_SESSIONS).bars.map((bar) => bar.cuts)).toEqual([[], [], [], []])
+  })
+
+  it("keeps the two sizes of the screen: a cut needs a pill of 24 px, and a pill is a sliver below 14 px", () => {
+    expect(DAY_CUT_MIN_PILL_PX).toBe(24)
+    expect(DAY_PILL_MIN_PX).toBe(14)
+  })
+})
+
+describe("a pause at the very end of a session is a dim tail, not a cut (open item d of DECISIONS_LEARN.md 19ad, the owner's call of 7 Dec)", () => {
+  const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+  const barOf = (...pauses: { from: string; to: string }[]) => view([session("07:00", 40, "A", { pauses })], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0]
+
+  it("has the tail where the pause starts and as long as it is, in percent of the pill, and no cut", () => {
+    const bar = barOf(p("07:30", "07:40"))
+    expect(bar.tail).toEqual({ leftPercent: 75, widthPercent: 25, minutes: 10 })
+    expect(bar.cuts).toEqual([])
+  })
+
+  it("has no tail for a pause in the middle, and no tail for a day without pauses", () => {
+    expect(barOf(p("07:10", "07:14")).tail).toBeNull()
+    expect(barOf().tail).toBeNull()
+    expect(view(HTML_SESSIONS).bars.map((bar) => bar.tail)).toEqual([null, null, null, null])
+  })
+
+  it("counts a pause as the tail only when it ends EXACTLY at the end of the session, as the database does", () => {
+    const secondEarly = { from: indiaTime("07:30"), to: "2026-10-21T02:09:59+00:00" }
+    expect(barOf(secondEarly).tail).toBeNull()
+    expect(barOf(secondEarly).cuts).toHaveLength(1)
+  })
+
+  it("needs two minutes, like a cut: a shorter pause at the end is in the card and the name only", () => {
+    const bar = barOf(p("07:39", "07:40"))
+    expect(bar.tail).toBeNull()
+    expect(bar.cuts).toEqual([])
+    expect(bar.card.lines[2]).toBe("Paused 1 min")
+    expect(barOf(p("07:38", "07:40")).tail).toEqual({ leftPercent: 95, widthPercent: 5, minutes: 2 })
+  })
+
+  it("keeps a cut in the middle and the tail at the end side by side, and counts both in the card and in pausedMinutes", () => {
+    const bar = barOf(p("07:10", "07:14"), p("07:30", "07:40"))
+    expect(bar.cuts).toEqual([{ leftPercent: 25, widthPercent: 10, minutes: 4 }])
+    expect(bar.tail).toEqual({ leftPercent: 75, widthPercent: 25, minutes: 10 })
+    expect(bar.card.lines[2]).toBe("Paused 14 min\u00a0\u00b7 2 pauses")
+    expect(bar.pausedMinutes).toBe(14)
+  })
+
+  it("starts a tail that overlaps the cut before it where that one ended, and never makes two tails", () => {
+    const bar = barOf(p("07:20", "07:30"), p("07:25", "07:40"), p("07:35", "07:40"))
+    expect(bar.cuts).toEqual([{ leftPercent: 50, widthPercent: 25, minutes: 10 }])
+    expect(bar.tail).toEqual({ leftPercent: 75, widthPercent: 25, minutes: 10 })
+    expect(bar.pausedMinutes).toBe(20)
+  })
+
+  it("gives the tail to a pause that is the whole session, to a learn pill as well as to a plain one", () => {
+    expect(barOf(p("07:00", "07:40")).tail).toEqual({ leftPercent: 0, widthPercent: 100, minutes: 40 })
+    const learn = session("07:00", 40, null, { learn: { what: "item:PY-2", via: "own", kind: "first", sides: null }, pauses: [p("07:30", "07:40")] })
+    expect(view([learn], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0].tail).toEqual({ leftPercent: 75, widthPercent: 25, minutes: 10 })
+  })
+})
+
+describe("the name of a pill for a screen reader says how long the pauses were (open item e of DECISIONS_LEARN.md 19ad, the owner's call of 7 Dec)", () => {
+  const p = (from: string, to: string) => ({ from: indiaTime(from), to: indiaTime(to) })
+  const barOf = (...pauses: { from: string; to: string }[]) => view([session("07:00", 40, "A", { pauses })], { sessions: 1, shortSessions: 0, longestStretchMinutes: 40 }).bars[0]
+
+  it("adds Paused N min after the detail when the session had pauses, the one at the very end too", () => {
+    const bar = barOf(p("07:30", "07:40"))
+    expect(pillName(bar)).toBe("40 minutes, 07:00 to 07:40 \u00b7 A \u00b7 " + bar.quality + " \u00b7 Paused 10 min")
+  })
+
+  it("adds the length of ALL the pauses, the short ones and the ones in the middle too", () => {
+    const bar = barOf(p("07:10", "07:11"), p("07:20", "07:26"))
+    expect(bar.pausedMinutes).toBe(7)
+    expect(pillName(bar)).toBe("40 minutes, 07:00 to 07:40 \u00b7 A \u00b7 " + bar.quality + " \u00b7 Paused 7 min")
+  })
+
+  it("adds nothing for a session without a pause, or with a pause under a minute, so the names of before stay as they were", () => {
+    const none = barOf()
+    expect(none.pausedMinutes).toBe(0)
+    expect(pillName(none)).toBe("40 minutes, 07:00 to 07:40 \u00b7 A \u00b7 " + none.quality)
+    const shy = barOf({ from: "2026-10-21T01:40:00+00:00", to: "2026-10-21T01:40:29+00:00" })
+    expect(pillName(shy)).toBe("40 minutes, 07:00 to 07:40 \u00b7 A \u00b7 " + shy.quality)
+  })
+})
+
+describe("the longest stretch over its pill (look 3, DECISIONS_LEARN.md 19ad)", () => {
+  const long = (sessions: DaySession[], longestStretchMinutes: number) => view(sessions, { sessions: sessions.length, shortSessions: 0, longestStretchMinutes })
+
+  it("is the pill of the sentence, with the number of the sentence", () => {
+    const v = view(HTML_SESSIONS)
+    expect(v.longest).toEqual([{ id: v.bars[0].id, place: 0, minutes: 52, leftPercent: v.bars[0].leftPercent, widthPercent: v.bars[0].widthPercent }])
+    expect(v.sentence).toContain("ran 52")
+  })
+
+  it("says the number of the sentence, rounded the same way, even when the pill is a minute away (the score counts after the cap)", () => {
+    expect(long(HTML_SESSIONS, 51.6).longest.map((item) => item.minutes)).toEqual([52])
+    const apart = long(HTML_SESSIONS, 53)
+    expect(DAY_LONGEST_TOLERANCE_MINUTES).toBe(1)
+    expect(apart.longest).toHaveLength(1)
+    expect(apart.longest[0].minutes).toBe(53)
+    expect(apart.sentence).toContain("ran 53")
+    expect(long(HTML_SESSIONS, 51).longest[0].minutes).toBe(51)
+  })
+
+  it("is none when no pill is within a minute of the number (a stretch that was cut by the cap is not a pill)", () => {
+    expect(long(HTML_SESSIONS, 60).longest).toEqual([])
+    expect(long(HTML_SESSIONS, 54).longest).toEqual([])
+  })
+
+  it("is none when a longer pill exists than the one near the number, so a bracket is never put on a pill that is not the longest", () => {
+    expect(long(HTML_SESSIONS, 40).longest).toEqual([])
+  })
+
+  it("brackets two pills that tie, and none when more than two tie", () => {
+    expect(DAY_LONGEST_MAX_PILLS).toBe(2)
+    const two = long([session("07:00", 50, "A"), session("09:00", 50, "A"), session("11:00", 20, "A")], 50)
+    expect(two.longest.map((item) => item.place)).toEqual([0, 1])
+    const three = long([session("07:00", 50, "A"), session("09:00", 50, "A"), session("11:00", 50, "A")], 50)
+    expect(three.longest).toEqual([])
+  })
+
+  it("is none for a day with one pill (nothing to compare), for a score that is not a number, and for a day with no pill", () => {
+    expect(long([session("07:00", 50, "A")], 50).longest).toEqual([])
+    expect(long(HTML_SESSIONS, Number.NaN).longest).toEqual([])
+    expect(long(HTML_SESSIONS, Number.POSITIVE_INFINITY).longest).toEqual([])
+    expect(long([], 0).longest).toEqual([])
+  })
+
+  it("keeps the place of the pill in the order of the day, so the bracket comes in after that pill", () => {
+    const v = long([session("09:00", 20, "A"), session("07:00", 50, "A"), session("12:00", 30, "A")], 50)
+    expect(v.bars[0].minutes).toBe(50)
+    expect(v.longest.map((item) => item.place)).toEqual([0])
+  })
+})
+
+// THE LONGEST STRETCH OF A PILL, COUNTED AS THE DATABASE COUNTS IT (found on 7 Dec after the first look at the bracket, DECISIONS_LEARN.md 19ad).
+// The sentence says the longest stretch of the DAY, and the database (timer_session_score in supabase/day_score.sql) counts a stretch as the time between two pauses, with the cap of 3 hours and never more than the active seconds. The bracket used to compare that number with the TOTAL active minutes of each pill, which is a different number as soon as a pill has a pause or hits the cap.
+// npm test cannot run SQL. So the rows below were made by running the REAL timer_session_score (the function cut out of day_score.sql, in PGlite, Postgres in WebAssembly, on 7 Dec 2026) and writing its longest_stretch_seconds here; sessionStretchSeconds must give the same seconds. The same function was also run against the real SQL on 4000 random sessions (pauses that overlap, start before the session, run past its end, out of order) with no difference; the script is scripts/diff_stretch_pglite.cjs of checkpoint 15. When the SQL changes, the lines pinned in the last test fail: run that script again and change the rows.
+describe("the longest stretch of one session, as the database counts it (sessionStretchSeconds)", () => {
+  const BASE_MS = Date.UTC(2026, 9, 21, 2, 0, 0)
+  const textAt = (minutes: number) => new Date(BASE_MS + Math.round(minutes * 60000)).toISOString().replace("Z", "+00:00")
+  type StretchRow = [name: string, from: number, to: number, activeSeconds: number, pauses: [number, number][], databaseSeconds: number]
+  const ROWS: StretchRow[] = [
+    ["no pause", 0, 45, 2700, [], 2700],
+    ["one pause in the middle (harness a4: 28 and 24)", 0, 55, 3120, [[28, 31]], 1680],
+    ["harness a2: pause 20 min in", 0, 45, 2460, [[20, 24]], 1260],
+    ["harness a9: pause 15 min in", 0, 40, 2280, [[15, 17]], 1380],
+    ["a pause at the very end (the stop alert)", 0, 60, 3300, [[55, 60]], 3300],
+    ["a pause that ends 1 min before the end", 0, 60, 3360, [[55, 59]], 3300],
+    ["a pause at the end, another in the middle", 0, 60, 3180, [[20, 22], [55, 60]], 1980],
+    ["a pause at the start", 0, 60, 3300, [[0, 5]], 3300],
+    ["a pause before the start", 10, 60, 2700, [[0, 15]], 2700],
+    ["a pause that runs past the end", 0, 60, 2400, [[40, 80]], 2400],
+    ["two pauses that touch", 0, 60, 3000, [[20, 25], [25, 30]], 1800],
+    ["pauses given out of order", 0, 120, 6000, [[70, 80], [20, 30]], 2400],
+    ["pauses that overlap", 0, 90, 3600, [[10, 50], [20, 30]], 3600],
+    ["three pauses, the best stretch is the last", 0, 100, 5100, [[10, 15], [30, 35], [50, 55]], 2700],
+    ["the whole session paused", 0, 30, 60, [[0, 30]], 0],
+    ["no length at all", 5, 5, 0, [], 0],
+    ["active seconds smaller than the stretch", 0, 100, 1800, [[40, 50]], 1800],
+    ["cap: 200 min, no pause", 0, 200, 12000, [], 10800],
+    ["cap: 240 active over 250 elapsed", 0, 250, 14400, [], 10800],
+    ["cap: pause 100-110 of 210 min", 0, 210, 12000, [[100, 110]], 6000],
+    ["cap: pause early (10-12) of 215 min", 0, 215, 12780, [[10, 12]], 10200],
+    ["cap: two pauses, long last stretch", 0, 400, 22800, [[60, 80], [90, 100]], 6600],
+    ["cap: first stretch 170 min, second 60 min", 0, 235, 13500, [[170, 175]], 10200],
+    ["a stretch with seconds (25.5 s past the minute)", 0.425, 30.425, 1800, [], 1800],
+    ["pause with seconds, 12 min 30 s in", 0, 40, 2250, [[12.5, 15]], 1500],
+  ]
+  const sessionOf = ([, from, to, activeSeconds, pauses]: StretchRow) => ({
+    startedAt: textAt(from),
+    endedAt: textAt(to),
+    activeSeconds,
+    pauses: pauses.map(([a, b]) => ({ from: textAt(a), to: textAt(b) })),
+  })
+
+  it.each(ROWS.map((row) => [row[0], row] as const))("gives the seconds of the database: %s", (_name, row) => {
+    const seconds = sessionStretchSeconds(sessionOf(row))
+    expect(seconds).toBeCloseTo(row[5], 3)
+    expect(Math.round(seconds / 60)).toBe(Math.round(row[5] / 60))
+  })
+
+  it("reads a session that has no pause log (saved before Packet 09A) as one with no pause: the database counts its active seconds, at most the elapsed time rounded up", () => {
+    const old = (to: number, activeSeconds: number) => ({ startedAt: textAt(0), endedAt: textAt(to), activeSeconds, pauses: [] })
+    expect(sessionStretchSeconds(old(52, 3120))).toBe(3120)
+    expect(sessionStretchSeconds(old(250, 14400))).toBe(10800)
+    // the database counts 3121 for a session of 3120 elapsed seconds and 3121 active (the table allows active_seconds up to the elapsed time rounded up): under a second apart, the same minutes
+    const hair = sessionStretchSeconds(old(52, 3121))
+    expect(hair).toBe(3120)
+    expect(Math.round(hair / 60)).toBe(Math.round(3121 / 60))
+  })
+
+  it("leaves a pause that cannot be read out, as the pills do, and does not change the list it is given", () => {
+    const list = [
+      { from: textAt(40), to: textAt(45) },
+      { from: "not a time", to: textAt(10) },
+      { from: textAt(10), to: textAt(12) },
+    ]
+    const before = JSON.stringify(list)
+    const seconds = sessionStretchSeconds({ startedAt: textAt(0), endedAt: textAt(60), activeSeconds: 53 * 60, pauses: list })
+    // stretches: 0-10, 12-40, 45-60 (the unreadable pause is not there): 28 minutes
+    expect(seconds).toBe(28 * 60)
+    expect(JSON.stringify(list)).toBe(before)
+  })
+
+  it("holds the cap of the database in one place", () => {
+    expect(DAY_STRETCH_CAP_SECONDS).toBe(10800)
+    expect(dayScoreSql).toContain("least(len, 10800 - coalesce(")
+    expect(dayScoreSql).toContain("least(p_active, 10800)")
+  })
+
+  it("is only as true as these lines of the SQL: the stretches, the cap in time order, the longest and the ceiling (change the rows above when one of them changes)", () => {
+    const body = dayScoreSql.split("create or replace function public.timer_session_score(")[1].split("$$;")[0]
+    const squash = (text: string) => text.replace(/\s+/g, " ")
+    const lines = [
+      "row_number() over (order by (e.value ->> 'from')::timestamptz) as n",
+      "select p_started as s, coalesce((select pf from pz where n = 1), p_ended) as e",
+      "select a.pt, b.pf from pz a join pz b on b.n = a.n + 1",
+      "select a.pt, p_ended from pz a where a.n = a.total and a.pt < p_ended",
+      "select s, greatest(0, extract(epoch from (e - s))) as len from cuts",
+      "greatest(0, least(len, 10800 - coalesce(sum(len) over (order by s rows between unbounded preceding and 1 preceding), 0))) as kept",
+      "from capped where kept > 0",
+      "coalesce(max(kept), 0) as longest",
+      "else least((select longest from totals), least(p_active, 10800)::numeric) end,",
+    ]
+    for (const line of lines) expect(squash(body)).toContain(line)
+  })
+})
+
+describe("the bracket follows the longest stretch, not the total of a pill (after the finding of 7 Dec)", () => {
+  const long = (sessions: DaySession[], longestStretchMinutes: number) => view(sessions, { sessions: sessions.length, shortSessions: 0, longestStretchMinutes })
+  // A session of `elapsed` minutes with its pauses given as [from, to] minutes after its start; the active seconds are what is left.
+  function withPauses(at: string, elapsed: number, pauses: [number, number][], tag = "A"): DaySession {
+    const paused = pauses.reduce((sum, [a, b]) => sum + (b - a), 0)
+    return session(at, elapsed, tag, { activeSeconds: (elapsed - paused) * 60, pauses: pauses.map(([a, b]) => ({ from: indiaTime(at, a), to: indiaTime(at, b) })) })
+  }
+
+  it("brackets the pill that holds the stretch when the pill with the most active minutes has a pause (the day of the harness: 52 active, stretches 28 and 24, next to a pill of 45 without a pause)", () => {
+    const sessions = [withPauses("07:00", 55, [[28, 31]]), session("09:00", 45, "A"), session("11:00", 40, "A")]
+    const v = long(sessions, 45)
+    expect(v.bars.map((bar) => bar.minutes)).toEqual([52, 45, 40])
+    expect(v.longest.map((item) => [item.place, item.minutes])).toEqual([[1, 45]])
+  })
+
+  it("never brackets the pill with the most active minutes when its longest stretch is shorter than the number: a number that is only its total finds nothing", () => {
+    const sessions = [withPauses("07:00", 55, [[28, 31]]), session("09:00", 45, "A"), session("11:00", 40, "A")]
+    expect(long(sessions, 52).longest).toEqual([])
+    expect(long(sessions, 28).longest).toEqual([])
+  })
+
+  it("picks the pill without a pause when it ties within a minute with a pill that has one (50 and 51 active minutes, the 51 broken at 26)", () => {
+    const sessions = [session("07:00", 50, "A"), withPauses("09:00", 56, [[25, 30]]), session("12:00", 20, "A")]
+    const v = long(sessions, 50)
+    expect(v.bars.map((bar) => bar.minutes)).toEqual([50, 51, 20])
+    expect(v.longest.map((item) => [item.place, item.minutes])).toEqual([[0, 50]])
+  })
+
+  it("brackets a pill that was cut by the cap, with the number the sentence says (180)", () => {
+    const sessions = [session("07:00", 200, "A"), session("12:00", 30, "A")]
+    const v = long(sessions, 180)
+    expect(v.bars[0].minutes).toBe(200)
+    expect(v.longest.map((item) => [item.place, item.minutes])).toEqual([[0, 180]])
+    expect(v.sentence).toContain("ran 180")
+  })
+
+  it("keeps a stop alert at the end of a session out of the count: the stretch before it is whole", () => {
+    const sessions = [withPauses("07:00", 60, [[55, 60]]), session("09:00", 30, "A")]
+    const v = long(sessions, 55)
+    expect(v.bars[0].minutes).toBe(55)
+    expect(v.longest.map((item) => [item.place, item.minutes])).toEqual([[0, 55]])
+  })
+
+  it("keeps the rules of the old bracket: none when more than two pills tie, none when a pill has a longer stretch, none for one pill", () => {
+    const three = [session("07:00", 50, "A"), session("09:00", 50, "A"), session("11:00", 50, "A")]
+    expect(long(three, 50).longest).toEqual([])
+    const sessions = [withPauses("07:00", 55, [[28, 31]]), session("09:00", 45, "A"), session("11:00", 40, "A")]
+    expect(long(sessions, 40).longest).toEqual([])
+    expect(long([withPauses("07:00", 55, [[28, 31]])], 28).longest).toEqual([])
+  })
+})
+
+describe("keeping a hover card inside the screen (cardNudge, DECISIONS_LEARN.md 19ad)", () => {
+  it("does not move a card that fits", () => {
+    expect(DAY_CARD_MARGIN_PX).toBe(8)
+    expect(cardNudge(100, 200, 390)).toBe(0)
+    expect(cardNudge(8, 374, 390)).toBe(0)
+  })
+
+  it("moves a card that starts too far left to the right, to 8 px from the edge", () => {
+    expect(cardNudge(-17, 200, 390)).toBe(25)
+    expect(cardNudge(3, 200, 390)).toBe(5)
+  })
+
+  it("moves a card that ends too far right to the left, to 8 px from the edge", () => {
+    expect(cardNudge(300, 200, 390)).toBe(-118)
+    expect(cardNudge(190, 200, 390)).toBe(-8)
+  })
+
+  it("takes another margin when it is given one", () => {
+    expect(cardNudge(5, 100, 390, 12)).toBe(7)
+    expect(cardNudge(300, 100, 390, 12)).toBe(-22)
+  })
+
+  it("does not move a card whose size or whose screen is not known (a screen that is not laid out)", () => {
+    expect(cardNudge(-50, 0, 390)).toBe(0)
+    expect(cardNudge(-50, 200, 0)).toBe(0)
+    expect(cardNudge(-50, Number.NaN, 390)).toBe(0)
+    expect(cardNudge(-50, 200, Number.NaN)).toBe(0)
   })
 })
 // AB:OVERVIEW.TESTS:END

@@ -1,3 +1,5 @@
+import { dayLearnOf, DAY_LEARN_NO_SUBJECT, type DayBarLearn } from "@/lib/dayLearn"
+import type { LearnIndex } from "@/lib/learnRules"
 import { CONDITION_MINUTES, presetOfCondition, type OverviewCondition } from "@/lib/overviewCondition"
 import type { DayScore, DaySession } from "@/lib/timerApi"
 import { parseServerTimeMs, qualityOf, type Quality } from "@/lib/timerMaths"
@@ -14,6 +16,19 @@ export const DAY_AXIS_ZOOM_MARGIN_MINUTES = 60
 export const DAY_AXIS_ZOOM_MIN_HOURS = 6
 // The break between two sessions (Day screen idea 6) is drawn when it is at least this many whole minutes (rounded); a smaller one, and sessions that touch or overlap, have none.
 export const DAY_GAP_MIN_MINUTES = 1
+// THE FOUR LOOKS OF DECISIONS_LEARN.md 19ad (the owner chose all four on 7 Dec).
+// A pause of the timer is drawn as a thin dark cut inside its pill only when it lasted at least this many minutes (a shorter one is in the words of the card only).
+export const DAY_CUT_MIN_MINUTES = 2
+// A pill drawn narrower than this many pixels shows no cuts (they would be a smear), and a pill is "narrow" (a sliver: its minimum width of 14 px makes it wider than its time) when its own width is below DAY_PILL_MIN_PX, the min-width of dayview.css. OverviewDayView.tsx measures both on the screen, the model cannot know pixels.
+export const DAY_CUT_MIN_PILL_PX = 24
+export const DAY_PILL_MIN_PX = 14
+// The longest stretch of the sentence is bracketed over the pill that has it. Each pill is measured with the rule of the database (sessionStretchSeconds: a pause breaks a stretch, the cap of DAY_STRETCH_CAP_SECONDS is counted in time order, never more than the active seconds), NOT with its total active minutes. A pill counts when the minutes of its own longest stretch are within this many of the number of the score (the tolerance is for the rounding on the two sides, and for a score and a list of sessions that were read a moment apart); when more than DAY_LONGEST_MAX_PILLS pills tie for it, or a pill with a longer stretch exists, nothing is bracketed.
+export const DAY_LONGEST_TOLERANCE_MINUTES = 1
+export const DAY_LONGEST_MAX_PILLS = 2
+// The cap of the database on the counted time of one session (3 hours), the 10800 of timer_session_score in supabase/day_score.sql. A test reads that file and fails when the number there is not this one.
+export const DAY_STRETCH_CAP_SECONDS = 10800
+// The hover card is kept this many pixels inside the screen.
+export const DAY_CARD_MARGIN_PX = 8
 // The words of the note under the sentence (Day screen ideas 3 and 7). The note is ONE line, never more: the lines below are tried in DAY_NOTE_ORDER and the first one that has something to say is the note. To change which kind comes first, change the order here and nothing else.
 export type DayNoteKind = "distance" | "time" | "rhythm" | "mix"
 export const DAY_NOTE_ORDER: readonly DayNoteKind[] = ["distance", "time", "rhythm", "mix"]
@@ -53,6 +68,14 @@ export type DayTick = { hour: number; label: string; leftPercent: number }
 export type DayAxis = { fromHour: number; toHour: number; ticks: DayTick[] }
 // Which axis buildDayView draws: the full day (06 to 24, earlier when the day starts earlier) or the axis zoomed to the day's own window.
 export type DayAxisMode = "full" | "zoom"
+// The hover card of a pill in three voices (DECISIONS_LEARN.md 19ad): kicker (small caps: "PY-2 \u00b7 Python"), title (italic serif: the item, "" when there is none) and lines (dim, each on its own line, so no line ever starts with a dot).
+export type DayCard = { kicker: string; title: string; lines: string[] }
+// A pause of the timer as a cut inside its pill: where it starts and how long it is, in percent of the PILL (not of the axis). minutes is the length in whole minutes.
+export type DayCut = { leftPercent: number; widthPercent: number; minutes: number }
+// A pause that runs to the very end of its session (the stop alert, or ended while paused) as a dim tail of the pill, not as a cut: nothing follows it, so a cut with a stub after it would read like more work after the stop (DECISIONS_LEARN.md 19ad, the owner's call of 7 Dec). Same words as DayCut: where it starts and how long it is, in percent of the PILL; minutes is the length in whole minutes.
+export type DayTail = { leftPercent: number; widthPercent: number; minutes: number }
+// The pill that has the longest stretch of the day: its place in bars, where it sits on the axis, and the number of the sentence.
+export type DayLongest = { id: string; place: number; minutes: number; leftPercent: number; widthPercent: number }
 export type DayBar = {
   id: string
   quality: Quality
@@ -67,6 +90,13 @@ export type DayBar = {
   startText: string
   endText: string
   detail: string
+  // The learn label of the session as the screen draws it (dayLearn.ts, DECISIONS_LEARN.md 19ac): its subject colour, its Coursera share, its mark and its words. null for a plain timer session, which is drawn as before. color above stays the colour of the QUALITY either way: a plain pill is filled with it, and a learn pill has it as the thin line under the pill.
+  learn: DayBarLearn | null
+  // The hover card of the pill (DayCard) and the pauses of the session as cuts inside the pill ([] for no pause of DAY_CUT_MIN_MINUTES or more that has work after it). A pause of DAY_CUT_MIN_MINUTES or more that runs to the end of the session is not a cut but the tail (null for none). pausedMinutes is the length of ALL the pauses in whole minutes (0 for none), the number of the pill's name ("Paused 10 min", pillName). DECISIONS_LEARN.md 19ad.
+  card: DayCard
+  cuts: DayCut[]
+  tail: DayTail | null
+  pausedMinutes: number
 }
 // The break between a session and the one after it, as a connector between the two pills: where it runs on the axis, how long it is in whole minutes, and its words (\"5 min\", \"1 h\", \"1 h 20 min\"). id is the id of the session before the break, afterIndex the place (in the order of the pills) of the session after it, which the screen uses to bring the break in after that pill has grown.
 export type DayGap = { id: string; afterIndex: number; leftPercent: number; widthPercent: number; centerPercent: number; minutes: number; label: string }
@@ -81,6 +111,8 @@ export type DayView = {
   woke: DayWoke | null
   bars: DayBar[]
   gaps: DayGap[]
+  // The pill or the two pills that have the longest stretch of the sentence, for the bracket over them (19ad); [] when none can be told.
+  longest: DayLongest[]
   tagBar: DayTagSegment[]
 }
 
@@ -306,6 +338,7 @@ export function dayObservation(input: {
   isToday: boolean
   sessions: readonly DaySession[]
   deviceZone: string
+  learnIndex?: LearnIndex
 }): string | null {
   let placed: PlacedSession[] | null = null
   const placedNow = (): PlacedSession[] => (placed ??= placeSessions(input.sessions, input.deviceZone))
@@ -314,7 +347,7 @@ export function dayObservation(input: {
     if (kind === "distance") line = dayNote(input)
     else if (kind === "time") line = dayTimeNote(placedNow().map((p) => p.startMinutes))
     else if (kind === "rhythm") line = dayRhythmNote(breaksOf(placedNow()))
-    else line = dayMixNote(tagBarOf(placedNow()), placedNow().length)
+    else line = dayMixNote(tagBarOf(placedNow(), learnsOf(placedNow(), input.learnIndex)), placedNow().length)
     if (line !== null) return line
   }
   return null
@@ -350,12 +383,143 @@ function breaksOf(placed: readonly PlacedSession[]): number[] {
 }
 
 // The seconds of each tag (no tag is one group of its own), the biggest first; two tags with the same seconds stay in the order of their first session.
-function tagBarOf(placed: readonly PlacedSession[]): DayTagSegment[] {
-  const totals = new Map<string | null, number>()
-  for (const { session } of placed) totals.set(session.tag, (totals.get(session.tag) ?? 0) + session.activeSeconds)
-  return [...totals.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([tag, seconds]): DayTagSegment => ({ label: tag ?? NO_TAG_LABEL, seconds, minutes: Math.round(seconds / 60) }))
+// Learn time is one group per SUBJECT ("Python"; a session with a source and no item or gate is "Learning"), a plain timer tag is one group by its name. The groups are told apart by a key and never by their words, so a timer tag that is named like a subject stays a group of its own (DECISIONS_LEARN.md 19b, F18). The order is the biggest first, and two groups with the same seconds stay in the order of their first session.
+function learnsOf(placed: readonly PlacedSession[], index?: LearnIndex): (DayBarLearn | null)[] {
+  return placed.map(({ session }) => dayLearnOf(session.learn, session.activeSeconds, index))
+}
+
+function tagBarOf(placed: readonly PlacedSession[], learns: readonly (DayBarLearn | null)[]): DayTagSegment[] {
+  const totals = new Map<string, { label: string; seconds: number }>()
+  placed.forEach(({ session }, i) => {
+    const learn = learns[i]
+    const key = learn !== null ? "learn:" + (learn.subject ?? "") : session.tag === null ? "none" : "tag:" + session.tag
+    const label = learn !== null ? (learn.subjectName ?? DAY_LEARN_NO_SUBJECT) : (session.tag ?? NO_TAG_LABEL)
+    const entry = totals.get(key) ?? { label, seconds: 0 }
+    entry.seconds += session.activeSeconds
+    totals.set(key, entry)
+  })
+  return [...totals.values()]
+    .sort((a, b) => b.seconds - a.seconds)
+    .map(({ label, seconds }): DayTagSegment => ({ label, seconds, minutes: Math.round(seconds / 60) }))
+}
+
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000
+}
+
+// The pauses of one session, inside the session. A pause is cut to the start and the end of the session, a pause that cannot be read or has no length is left out, and a pause that overlaps the one before it starts where that one ended. cuts are the pauses of DAY_CUT_MIN_MINUTES or more (percent of the pill, which is as long as the whole session on the clock, so the cut sits where the timer stopped), EXCEPT the one that runs to the very end of the session (the same rule as the database, supabase/day_score.sql: it ends exactly at the end, nothing follows it): that one is the tail, when it is DAY_CUT_MIN_MINUTES or more, and never a cut. pausedMinutes and count are of ALL the pauses, the tail included, for the words of the card and of the pill's name.
+function pausesOf(session: DaySession, startMs: number, endMs: number): { cuts: DayCut[]; tail: DayTail | null; pausedMinutes: number; count: number } {
+  const span = endMs - startMs
+  const read: { from: number; to: number }[] = []
+  if (span > 0) {
+    for (const pause of session.pauses) {
+      try {
+        const from = Math.max(startMs, parseServerTimeMs(pause.from))
+        const to = Math.min(endMs, parseServerTimeMs(pause.to))
+        if (to > from) read.push({ from, to })
+      } catch {
+        continue
+      }
+    }
+  }
+  read.sort((a, b) => a.from - b.from)
+  const cuts: DayCut[] = []
+  let tail: DayTail | null = null
+  let edge = startMs
+  let pausedMs = 0
+  let count = 0
+  for (const pause of read) {
+    const from = Math.max(pause.from, edge)
+    if (pause.to <= from) continue
+    edge = pause.to
+    pausedMs += pause.to - from
+    count += 1
+    const minutes = (pause.to - from) / 60000
+    if (minutes >= DAY_CUT_MIN_MINUTES) {
+      const place = { leftPercent: round3(((from - startMs) / span) * 100), widthPercent: round3(((pause.to - from) / span) * 100), minutes: Math.round(minutes) }
+      if (pause.to >= endMs) tail = place
+      else cuts.push(place)
+    }
+  }
+  return { cuts, tail, pausedMinutes: Math.round(pausedMs / 60000), count }
+}
+
+// The name of a pill for a screen reader (aria-label): the minutes and the detail of the pill, and, when the session had pauses, how long they were in all ("50 minutes, 14:30 to 15:30 \u00b7 Study \u00b7 deep \u00b7 Paused 10 min"), the words of the hover card's line, which a screen reader never gets (the card is aria-hidden). No pause, no extra words.
+export function pillName(bar: Pick<DayBar, "minutes" | "detail" | "pausedMinutes">): string {
+  return bar.minutes + " minutes, " + bar.detail + (bar.pausedMinutes >= 1 ? " \u00b7 Paused " + bar.pausedMinutes + " min" : "")
+}
+
+// Inside a line of the card a dot is written after a NO-BREAK space, so a line that has to wrap can never start with a dot (the bug of the mix pill, DECISIONS_LEARN.md 19ad): it breaks after the dot or before the next word, never before the dot. The space looks the same.
+const CARD_DOT = "\u00a0\u00b7 "
+function inCard(text: string): string {
+  return text.split(" \u00b7 ").join(CARD_DOT)
+}
+
+// The words of the hover card of one pill. A plain timer pill: the tag, the times and the minutes, the quality. A learn pill: the code and the subject (and "Gate"), the title of the item, the times and the minutes, the source and the quality ("Review \u00b7 own practice \u00b7 deep"). A session with pauses has one more line, a review or a redo has the line that says it is kept out of the first-pass minutes. A session with a source and no item has the title "No item".
+function cardOf(input: { learn: DayBarLearn | null; tagLabel: string; startText: string; endText: string; minutes: number; quality: Quality; pausedMinutes: number; pauseCount: number }): DayCard {
+  const { learn } = input
+  const lines = [input.startText + " to " + input.endText + CARD_DOT + input.minutes + " min"]
+  lines.push(learn === null ? input.quality : (learn.againWord !== null ? learn.againWord + CARD_DOT : "") + inCard(learn.via) + CARD_DOT + input.quality)
+  if (input.pausedMinutes >= 1) lines.push("Paused " + input.pausedMinutes + " min" + (input.pauseCount > 1 ? CARD_DOT + input.pauseCount + " pauses" : ""))
+  if (learn === null) return { kicker: input.tagLabel, title: "", lines }
+  if (learn.againWord !== null) lines.push("Kept out of first-pass minutes")
+  const kicker = [learn.code, learn.subjectName, learn.mark === "gate" ? "Gate" : null].filter((part): part is string => part !== null).join(CARD_DOT)
+  return { kicker, title: learn.mark === "source" ? "No item" : learn.title, lines }
+}
+
+// The longest stretch of ONE session in seconds, counted the way the database counts it (timer_session_score in supabase/day_score.sql, DECISIONS_DAY_SCORE.md), so the pill that holds the longest stretch of the day can be told from the number of the sentence:
+// - The pauses are put in the order of their start. The session is cut into stretches: from its start to where the first pause begins, from where each pause ends to where the next begins, and from where the last pause ends to the end of the session (that last one is empty when the pause ends at the end, as the stop alert does, so a pause at the very end cuts nothing off after it). A session without a pause is one stretch.
+// - A stretch has the length of its two moments, never below 0 (pauses that overlap give 0). The cap of DAY_STRETCH_CAP_SECONDS is counted in time order: a stretch keeps what is left of the cap after the (whole) lengths of the stretches that started before it, never below 0.
+// - The longest kept stretch is the answer, but never more than the active seconds of the session (and never more than the cap). The pauses are used as the database sent them (not cut to the session as the cuts of the pill are), a pause that cannot be read is left out.
+// A session saved before Packet 09A has no pause log (the database counts its whole active time as one stretch) and is read here as a session with no pause; the two can only differ when its active seconds are more than its elapsed seconds, and the table (timer_sessions_fits_in_time) keeps active_seconds at most the elapsed seconds rounded up, so they differ by under a second.
+export function sessionStretchSeconds(session: Pick<DaySession, "startedAt" | "endedAt" | "activeSeconds" | "pauses">): number {
+  const startMs = parseServerTimeMs(session.startedAt)
+  const endMs = parseServerTimeMs(session.endedAt)
+  const pauses: { from: number; to: number }[] = []
+  for (const pause of session.pauses) {
+    try {
+      pauses.push({ from: parseServerTimeMs(pause.from), to: parseServerTimeMs(pause.to) })
+    } catch {
+      continue
+    }
+  }
+  pauses.sort((a, b) => a.from - b.from)
+  const stretches: { fromMs: number; len: number }[] = []
+  const add = (fromMs: number, toMs: number) => stretches.push({ fromMs, len: Math.max(0, (toMs - fromMs) / 1000) })
+  add(startMs, pauses.length === 0 ? endMs : pauses[0].from)
+  for (let i = 0; i + 1 < pauses.length; i += 1) add(pauses[i].to, pauses[i + 1].from)
+  if (pauses.length > 0 && pauses[pauses.length - 1].to < endMs) add(pauses[pauses.length - 1].to, endMs)
+  stretches.sort((a, b) => a.fromMs - b.fromMs)
+  let before = 0
+  let longest = 0
+  for (const { len } of stretches) {
+    const kept = Math.max(0, Math.min(len, DAY_STRETCH_CAP_SECONDS - before))
+    if (kept > longest) longest = kept
+    before += len
+  }
+  return Math.min(longest, Math.min(session.activeSeconds, DAY_STRETCH_CAP_SECONDS))
+}
+
+// The pill (or the two pills) that have the longest stretch of the sentence, or none (see DAY_LONGEST_TOLERANCE_MINUTES). stretchMinutes are the minutes of the longest stretch of each pill (sessionStretchSeconds, rounded to whole minutes), in the order of bars. A day with one pill has none: there is nothing to compare. The number is the one of the sentence (rounded the same way), so the bracket says what the sentence says.
+function longestOf(bars: readonly DayBar[], stretchMinutes: readonly number[], longestStretchMinutes: number): DayLongest[] {
+  if (bars.length < 2 || !Number.isFinite(longestStretchMinutes)) return []
+  const target = Math.max(1, Math.round(longestStretchMinutes))
+  const near = bars.map((bar, place) => ({ bar, place, stretch: stretchMinutes[place] })).filter(({ stretch }) => Math.abs(stretch - target) <= DAY_LONGEST_TOLERANCE_MINUTES)
+  if (near.length === 0) return []
+  const best = Math.max(...near.map(({ stretch }) => stretch))
+  const longestPill = Math.max(...stretchMinutes)
+  if (longestPill - best > DAY_LONGEST_TOLERANCE_MINUTES) return []
+  const top = near.filter(({ stretch }) => stretch === best)
+  if (top.length > DAY_LONGEST_MAX_PILLS) return []
+  return top.map(({ bar, place }) => ({ id: bar.id, place, minutes: target, leftPercent: bar.leftPercent, widthPercent: bar.widthPercent }))
+}
+
+// How far a hover card of the width `width` whose left edge is at `left` (pixels of the screen) has to move sideways to stay `margin` pixels inside a screen `viewport` wide: positive to the right, negative to the left, 0 when it fits or when a size is not known (a screen that is not laid out).
+export function cardNudge(left: number, width: number, viewport: number, margin: number = DAY_CARD_MARGIN_PX): number {
+  if (!(width > 0) || !(viewport > 0)) return 0
+  if (left < margin) return margin - left
+  if (left + width > viewport - margin) return viewport - margin - (left + width)
+  return 0
 }
 
 // Everything the day view draws, for one day. day is the local day (YYYY-MM-DD). sessions are the saved sessions of that day (any order; they are put in the order of their start). score is the day score of the same day. deviceZone is used for a session saved without a zone. wokeMinutes is the wake time in minutes since midnight, or null when it is not known: then no "Woke" mark is drawn (the app has no wake time yet, so nothing is guessed).
@@ -367,6 +531,7 @@ export function buildDayView(input: {
   wokeMinutes?: number | null
   qualityColors?: Record<Quality, string>
   axisMode?: DayAxisMode
+  learnIndex?: LearnIndex // the content that says which subject an item belongs to (the real one when not given); the tests give a small one
 }): DayView {
   const woke = input.wokeMinutes ?? null
   const colors = input.qualityColors ?? DAY_QUALITY_COLORS
@@ -381,14 +546,17 @@ export function buildDayView(input: {
   const zoomable = zoomAxis.fromHour !== fullAxis.fromHour || zoomAxis.toHour !== fullAxis.toHour
   const axis = input.axisMode === "zoom" ? zoomAxis : fullAxis
 
-  const bars = placed.map(({ session, startMinutes, endMinutes }): DayBar => {
+  const learns = learnsOf(placed, input.learnIndex)
+  const bars = placed.map(({ session, startMs, endMs, startMinutes, endMinutes }, i): DayBar => {
+    const learn = learns[i]
     const quality = qualityOf(session.activeSeconds)
     const left = axisPercent(startMinutes, axis)
     const right = axisPercent(endMinutes, axis)
     const minutes = Math.round(session.activeSeconds / 60)
-    const tagLabel = session.tag ?? NO_TAG_LABEL
+    const tagLabel = learn !== null ? learn.code : (session.tag ?? NO_TAG_LABEL)
     const startText = clockText(startMinutes)
     const endText = clockText(((endMinutes % 1440) + 1440) % 1440)
+    const pauses = pausesOf(session, startMs, endMs)
     return {
       id: session.id,
       quality,
@@ -401,7 +569,12 @@ export function buildDayView(input: {
       label: minutes + " \u00b7 " + tagLabel,
       startText,
       endText,
-      detail: startText + " to " + endText + " \u00b7 " + tagLabel + " \u00b7 " + quality,
+      detail: startText + " to " + endText + " \u00b7 " + (learn !== null ? learn.words : tagLabel) + " \u00b7 " + quality,
+      learn,
+      card: cardOf({ learn, tagLabel, startText, endText, minutes, quality, pausedMinutes: pauses.pausedMinutes, pauseCount: pauses.count }),
+      cuts: pauses.cuts,
+      tail: pauses.tail,
+      pausedMinutes: pauses.pausedMinutes,
     }
   })
 
@@ -425,7 +598,7 @@ export function buildDayView(input: {
     })
   }
 
-  const tagBar = tagBarOf(placed)
+  const tagBar = tagBarOf(placed, learns)
 
   return {
     title: dayTitle(input.day),
@@ -435,6 +608,7 @@ export function buildDayView(input: {
     woke: woke === null ? null : { label: "Woke " + clockText(woke), leftPercent: axisPercent(woke, axis) },
     bars,
     gaps,
+    longest: longestOf(bars, placed.map(({ session }) => Math.round(sessionStretchSeconds(session) / 60)), input.score.longestStretchMinutes),
     tagBar,
   }
 }

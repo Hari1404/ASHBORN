@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react"
 
 // AB:MENU.NAV:START
-// The four screens of the app, and how the page address (for example #timer) chooses one of them.
+// The five screens of the app, and how the page address (for example #timer) chooses one of them.
+// Floors (#floors, Packet 13D) is the fifth and comes last in the menu (a default of Packet 13D that the owner may change). It has no sub-addresses: #floors/anything opens the Overview, as for the Pro Timer and the Calendar.
 // The menu (see MENU in CODE_MAP.md) builds its items from SCREENS. See CONNECTIONS.md C24.
 // The Guide has sub-addresses (Packet 12B): #guide is the Learn hub, #guide/python is the subject python and #guide/python/PY-14 is the item PY-14 of it. The item part is read now and used by the item card (Packet 12B2). Any other address with a slash still opens the Overview, as before.
 // Here the words after #guide are only split (a plain read). Whether the subject or the item exists is decided by the Learn screen (resolveGuideAddress in src/lib/learnView.ts). See CONNECTIONS.md C74.
-export type ScreenId = "overview" | "timer" | "calendar" | "guide"
+export type ScreenId = "overview" | "timer" | "calendar" | "guide" | "floors"
 
 export const SCREENS: { id: ScreenId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "timer", label: "Pro Timer" },
   { id: "calendar", label: "Calendar" },
   { id: "guide", label: "Guide" },
+  { id: "floors", label: "Floors" },
 ]
 
 export type GuideAddress = { subject: string | null; item: string | null }

@@ -37,6 +37,10 @@ vi.mock("@/components/GuideScreen", async () => {
   const { createElement: h } = await import("react")
   return { default: () => h("main", { id: "guide-stub" }) }
 })
+vi.mock("@/components/FloorsScreen", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("main", { id: "floors-stub" }) }
+})
 
 import SignedInStub from "./SignedInStub"
 
@@ -116,6 +120,27 @@ describe("SignedInStub: which screen is shown", () => {
   it.each(["#overview", "#calendar", "", "#timer", "#nonsense"])("does not draw the Guide screen at %j", (hash) => {
     open(hash)
     expect(has("#guide-stub")).toBe(false)
+  })
+
+  it("shows the Floors screen at #floors, and not the placeholder, with the menu beside it and no Dark Veil, title line or Sign out button", () => {
+    open("#floors")
+    expect(has("#floors-stub")).toBe(true)
+    expect(has(".ab-stub")).toBe(false)
+    expect(has("#timer-stub")).toBe(false)
+    expect(has("#guide-stub")).toBe(false)
+    expect(has("#veil-stub")).toBe(false)
+    expect(has("#ascii-stub")).toBe(false)
+    expect(has(".ab-stub-title")).toBe(false)
+    expect(has(".ab-stub-button")).toBe(false)
+    const menu = container?.querySelector("#menu-stub") ?? null
+    expect(menu).not.toBeNull()
+    expect(menu?.closest("main")).toBeNull()
+    expect(container?.querySelectorAll("main").length).toBe(1)
+  })
+
+  it.each(["#overview", "#calendar", "", "#timer", "#guide", "#nonsense", "#floors/1"])("does not draw the Floors screen at %j", (hash) => {
+    open(hash)
+    expect(has("#floors-stub")).toBe(false)
   })
 
   it.each(["#overview", "", "#nonsense"])("has the Gradient ASCII background of the Overview, and not Dark Veil, at %j", (hash) => {
