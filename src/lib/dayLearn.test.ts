@@ -10,7 +10,7 @@ import type { DayLearn, DaySide } from "./timerApi"
 import { sideSeconds } from "./timerMaths"
 
 // AB:OVERVIEW.TESTS:START
-// Tests of the learn pills of the day screen (src/lib/dayLearn.ts, DECISIONS_LEARN.md 19ac, CONNECTIONS.md C98). Three promises are kept here: the seconds of a saved
+// Tests of the learn pills of the day screen (src/lib/dayLearn.ts, DECISIONS_LEARN.md 19ac, CONNECTIONS.md C107). Three promises are kept here: the seconds of a saved
 // session are cut by its switch log with the SAME rule as learn_time_use in supabase/learn_schema.sql (and as the running line of the timer, timerMaths.sideSeconds);
 // the blend of a pill is the blend of the item card (sourceBlend of learnCard.ts); and the words of the hover card and the tap line say what the session was.
 // The content is the real one (PY-2, PYG-4, the sources of sources.ts); titles are read from it, so a new title in the content does not break these tests.

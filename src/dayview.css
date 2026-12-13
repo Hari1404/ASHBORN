@@ -389,7 +389,7 @@ html[data-ab-day-open] main.ab-stub > .ab-ascii-bg {
 .ab-day-bar[data-learn],
 .ab-day-sample[data-learn] {
   --ab-day-blue: #2563eb;
-  /* The two values OverviewDayView.tsx sets on each learn pill (inline, so these never win): the light grey of a session with no subject (DAY_LEARN_NEUTRAL in dayLearn.ts) and no share of Coursera. CONNECTIONS.md C98. */
+  /* The two values OverviewDayView.tsx sets on each learn pill (inline, so these never win): the light grey of a session with no subject (DAY_LEARN_NEUTRAL in dayLearn.ts) and no share of Coursera. CONNECTIONS.md C107. */
   --ab-day-sub: #cfc8bf;
   --ab-day-co: 0;
   --ab-day-shift: 0px;
