@@ -3,6 +3,7 @@ import GooeyNav from "@/components/GooeyNav"
 import HoldButton from "@/components/HoldButton"
 import LearnPicker from "@/components/LearnPicker"
 import Milestone from "@/components/Milestone"
+import OathPanel, { type OathPhase } from "@/components/OathPanel"
 import StopAlert from "@/components/StopAlert"
 import TagPicker from "@/components/TagPicker"
 import TimerBackground from "@/components/TimerBackground"
@@ -25,6 +26,7 @@ import "../timer.css"
 // Behind everything, over the whole screen, sits the moving background (TimerBackground.tsx, drawn by our own canvas). It is the first thing inside the main element, it has a colour of the same family as the ball (the same palette number) and starts black, and the screen is black without a session (see CONNECTIONS.md C37 and C38). It is told when the session is paused, and then its flow stands still, as the ball does.
 // Start and Pause / Resume are normal taps. End Session is the library Hold Button (src/components/HoldButton.tsx, never edited): hold it until it is full. It does not end the session: it opens the stop alert (StopAlert.tsx, the last thing inside the main element), which pauses the session and offers I'M DONE and GO BACK IN (see CONNECTIONS.md C43).
 // After GO BACK IN the comeback message (Comeback.tsx) floats over the screen for a few seconds, while the hook has one (see CONNECTIONS.md C48). The milestone message (Milestone.tsx) floats at the bottom for 30 seconds, while the hook has one (see CONNECTIONS.md C51). Both sit just before the stop alert, so the stop alert stays the last thing inside the main element.
+// The Oath (OathPanel.tsx: the icon at the top left and its panel) is the last thing before the stop alert, so that the stop alert stays the last child and covers it (see CONNECTIONS.md C111).
 // The ball sits in a box that is larger than the dial, and the ball is a share of that box (see CONNECTIONS.md C31).
 // The look of the clock digits (Space Grotesk, fixed width) is in timer.css (see CONNECTIONS.md C32).
 // While the first reading is on its way (the link is loading) the screen does not show zeros that would jump to the real numbers: the two clocks are invisible, and where the buttons will be there is a faint blank pill (ab-timer-wait) that is not a button. When the reading is there, the clocks and the buttons fade in together (timer.css, CONNECTIONS.md C46).
@@ -48,6 +50,8 @@ export default function TimerScreen() {
   const learn = useLearnState()
   const choices = useMemo(() => learnChoices(learn.facts), [learn.facts])
   const ready = timer.link === "online" && !timer.busy
+  // The Oath (Packet OATH2B, CONNECTIONS.md C111): while its panel is open (or opening or closing) the timer behind it takes no tap or focus, and while it is fully open it is hidden.
+  const [oath, setOath] = useState<OathPhase>("closed")
 
   // Packets C2 and C3 (CONNECTIONS.md C89 and C90): while a session runs on an item with a source of its own, the two sides can be switched. The side shown is the one the person just tapped until the database has answered (then the answer decides).
   const [tapped, setTapped] = useState<string | null>(null)
@@ -77,9 +81,9 @@ export default function TimerScreen() {
   const alertNote = note !== "" ? note : splitLine
 
   return (
-    <main className="ab-timer" data-state={timer.status} data-link={timer.link}>
+    <main className="ab-timer" data-state={timer.status} data-link={timer.link} data-oath={oath === "closed" ? undefined : oath}>
       <TimerBackground active={timer.status !== "idle"} paused={timer.status === "paused"} seconds={timer.seconds} seed={timer.ringSeed} />
-      <div className="ab-timer-dial">
+      <div className="ab-timer-dial" inert={oath !== "closed"}>
         <TimerBall
           active={timer.status !== "idle"}
           paused={timer.status === "paused"}
@@ -103,7 +107,7 @@ export default function TimerScreen() {
           )}
         </div>
       </div>
-      <div className="ab-timer-side" inert={timer.stopAlert !== null}>
+      <div className="ab-timer-side" inert={timer.stopAlert !== null || oath !== "closed"}>
         <p className="ab-timer-note" role="status">
           {note}
         </p>
@@ -218,6 +222,7 @@ export default function TimerScreen() {
       {timer.milestone === null ? null : (
         <Milestone line={timer.milestone.line} earlier={timer.milestone.earlier} onGone={timer.clearMilestone} />
       )}
+      <OathPanel phase={oath} onPhase={setOath} blocked={timer.stopAlert !== null} />
       {timer.stopAlert === null ? null : (
         <StopAlert
           line={timer.stopAlert.line}

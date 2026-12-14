@@ -1,0 +1,609 @@
+/* Styles of the Oath (the icon and the panel inside the Pro Timer). Tag: see CODE_MAP.md in the project root. */
+
+/* AB:OATH.PANEL:START */
+/* The look of the approved reference page (oath-panel-reference.html), on the real Pro Timer. Both the icon and the panel are children of .ab-timer (position relative, isolation isolate, overflow hidden), so top, left and inset are of the screen.
+   The icon is at the top LEFT (the menu button is top right, menu.css). The panel is the same kind of layer as the stop alert: absolute, inset 0, z-index 2 (above the dial and the buttons, below the menu which is 40), plain dark, NO blur: a blur over the moving background made the phone laggy (CONNECTIONS.md C25, C43).
+   Nothing loops except the lit flame of a kept oath, and that one moves only by transform and opacity (no box-shadow or filter is animated). Reduced motion turns every animation off. CONNECTIONS.md C111. */
+.ab-oath-icon,
+.ab-oath {
+  --ab-oath-mut: rgba(255, 255, 255, 0.62);
+  --ab-oath-line: rgba(255, 255, 255, 0.2);
+  --ab-oath-surf: rgba(255, 255, 255, 0.09);
+  --ab-oath-cold: #409be9;
+  --ab-oath-em: #ff9444;
+  --ab-oath-em2: #ffc27a;
+  --ab-oath-emi: #2a1606;
+  --ab-oath-red: #ff7a6a;
+  --ab-oath-glow: rgba(255, 148, 68, 0.3);
+}
+
+/* While the panel is open the timer behind it is hidden (and inert, TimerScreen.tsx): the layer is not opaque, and the digits of the clock must not shine through it. They are visible again while it shrinks. */
+.ab-timer[data-oath="open"] > .ab-timer-dial,
+.ab-timer[data-oath="open"] > .ab-timer-side,
+.ab-timer[data-oath="open"] > .ab-oath-icon {
+  visibility: hidden;
+}
+
+/* ---- the icon ---- */
+.ab-oath-icon {
+  position: absolute;
+  top: 13px;
+  left: 18px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 200ms;
+}
+
+.ab-oath-icon:active {
+  transform: scale(0.9);
+}
+
+.ab-oath-icon svg {
+  width: 32px;
+  height: 32px;
+  overflow: visible;
+}
+
+.ab-oath-rg {
+  fill: none;
+  stroke: var(--ab-oath-line);
+  stroke-width: 1.6;
+}
+
+.ab-oath-rd {
+  fill: none;
+  stroke: var(--ab-oath-em);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transform: rotate(-90deg);
+  transform-origin: 16px 16px;
+  transition: stroke-dashoffset 600ms cubic-bezier(0.6, 0, 0.2, 1);
+}
+
+.ab-oath-fl {
+  fill: none;
+  stroke: var(--ab-oath-mut);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transform-origin: 16px 22px;
+  transition:
+    fill 300ms,
+    stroke 300ms;
+}
+
+.ab-oath-icon:hover .ab-oath-rd,
+.ab-oath-icon:focus-visible .ab-oath-rd,
+.ab-oath-icon[data-on="true"] .ab-oath-rd {
+  stroke-dashoffset: 0;
+}
+
+.ab-oath-icon:hover .ab-oath-fl,
+.ab-oath-icon:focus-visible .ab-oath-fl {
+  stroke: var(--ab-oath-em);
+  fill: var(--ab-oath-glow);
+  animation: ab-oath-flick 900ms ease-in-out 2;
+}
+
+/* A kept oath: the flame is lit and breathes, and a soft ring spreads from the icon now and then (a circle that grows and fades: transform and opacity only). */
+.ab-oath-icon[data-on="true"] .ab-oath-fl {
+  stroke: var(--ab-oath-em2);
+  fill: var(--ab-oath-em);
+  animation: ab-oath-breathe 3400ms ease-in-out infinite;
+}
+
+.ab-oath-icon[data-on="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--ab-oath-glow);
+  pointer-events: none;
+  animation: ab-oath-halo 3400ms ease-out infinite;
+}
+
+.ab-oath-icon::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 200ms,
+    transform 200ms;
+  pointer-events: none;
+}
+
+.ab-oath-icon:hover::after,
+.ab-oath-icon:focus-visible::after {
+  opacity: 1;
+  transform: none;
+}
+
+.ab-oath-icon:focus-visible,
+.ab-oath :focus-visible {
+  outline: 2px solid var(--ab-oath-em);
+  outline-offset: 3px;
+}
+
+@keyframes ab-oath-flick {
+  30% {
+    transform: scale(0.93, 1.1) rotate(-4deg);
+  }
+  60% {
+    transform: scale(1.05, 0.95) rotate(3deg);
+  }
+}
+
+@keyframes ab-oath-breathe {
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes ab-oath-halo {
+  0% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/* ---- the panel ---- */
+.ab-oath {
+  --ab-oath-gl: transparent;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  background:
+    radial-gradient(110% 38% at 6% 0, var(--ab-oath-gl), transparent 70%),
+    rgba(0, 0, 0, 0.82);
+  color: #fff;
+}
+
+.ab-oath[data-taken="true"] {
+  --ab-oath-gl: rgba(255, 148, 68, 0.2);
+}
+
+.ab-oath-defs {
+  position: absolute;
+}
+
+/* The close button sits exactly where the icon was. */
+.ab-oath-x {
+  position: absolute;
+  top: 13px;
+  left: 18px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--ab-oath-line);
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 200ms;
+}
+
+.ab-oath-x:active {
+  transform: scale(0.9);
+}
+
+.ab-oath-x svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: transform 300ms;
+}
+
+.ab-oath-x:hover svg {
+  transform: rotate(90deg);
+}
+
+/* The content scrolls by itself when a low window is too small for it. */
+.ab-oath-in {
+  position: absolute;
+  inset: 64px 0 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 20px 32px;
+}
+
+.ab-oath-in > * {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  animation: ab-oath-rise 500ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.ab-oath-in > :nth-child(1) {
+  animation-delay: 300ms;
+}
+
+.ab-oath-in > :nth-child(2) {
+  animation-delay: 360ms;
+}
+
+.ab-oath-in > :nth-child(3) {
+  animation-delay: 420ms;
+}
+
+.ab-oath-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.ab-oath-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.ab-oath-status {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ab-oath-mut);
+}
+
+/* The stopwatch: Space Grotesk, fixed width digits (every digit has the same box, so nothing jumps). It is days, hours, minutes and seconds (DD:HH:MM:SS), and the days can reach hundreds, so the size is 60 px at most and shrinks to fit the room of a narrow screen:
+   the room (the screen minus the 20 px of padding on each side, at most the 420 px of the panel) divided by the width of the text in em, which the panel writes into --ab-oath-sw-em (oathView.ts, stopwatchWidthEm). */
+.ab-oath-sw {
+  --ab-oath-sw-em: 5.8;
+  margin: 18px 0 6px;
+  font-size: min(60px, calc(min(100vw - 40px, 420px) / var(--ab-oath-sw-em)));
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--ab-oath-mut);
+  font-variant-numeric: tabular-nums;
+  transition: color 600ms;
+}
+
+.ab-oath[data-taken="true"] .ab-oath-sw {
+  color: var(--ab-oath-em);
+}
+
+.ab-oath-dg {
+  display: inline-block;
+  width: 0.6em;
+  text-align: center;
+}
+
+.ab-oath-dg[data-colon="true"] {
+  width: 0.3em;
+}
+
+/* A digit that changes rolls up (the digit is a new element each time it changes, so the roll plays once for it). There is no "only when open" switch on purpose: a switch that turns on at the end of the opening would make every digit roll again in the middle of the reveal. The roll of a digit that appears with the panel ends before the block of the stopwatch rises into view (its rise has a delay and fills backwards). */
+.ab-oath-dg:not([data-colon="true"]) {
+  animation: ab-oath-roll 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ab-oath-home {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.ab-oath-note {
+  min-height: 1.4em;
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.ab-oath-retry {
+  align-self: flex-start;
+  height: 36px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ab-oath-line);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ab-oath-text {
+  margin: 22px 0 14px;
+  font-size: clamp(1.3rem, 5vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+
+/* ---- W, S and F ---- */
+.ab-oath-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 0;
+  border-top: 1px solid var(--ab-oath-line);
+}
+
+.ab-oath-letter {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--ab-oath-cold);
+  border-radius: 50%;
+  color: var(--ab-oath-cold);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ab-oath-rn {
+  font-weight: 600;
+}
+
+.ab-oath-rs {
+  font-size: 12.5px;
+  color: var(--ab-oath-mut);
+}
+
+.ab-oath-bar {
+  display: block;
+  max-width: 120px;
+  height: 4px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ab-oath-line);
+}
+
+.ab-oath-barfill {
+  display: block;
+  height: 100%;
+  background: var(--ab-oath-cold);
+  transition: width 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Three bottles. The water level is the transform of the rect inside: 35 is empty, 0 is full, with four equal steps between (oathView.ts, bottleFillY). The delay of a bottle staggers bottles that change together. */
+.ab-oath-bts {
+  display: flex;
+  gap: 6px;
+}
+
+.ab-oath-bt {
+  --ab-oath-delay: 0ms;
+  width: 28px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ab-oath-bt svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ab-oath-bo {
+  fill: none;
+  stroke: var(--ab-oath-mut);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transition: stroke 300ms;
+}
+
+.ab-oath-wf {
+  fill: var(--ab-oath-cold);
+  transform: translateY(35px);
+  transition: transform 700ms cubic-bezier(0.3, 1.25, 0.5, 1);
+  transition-delay: var(--ab-oath-delay);
+}
+
+.ab-oath-bt[data-full="true"] .ab-oath-bo {
+  stroke: var(--ab-oath-cold);
+}
+
+.ab-oath-stp {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ab-oath-stp button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ab-oath-line);
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 200ms;
+}
+
+.ab-oath-stp button:active:enabled {
+  background: var(--ab-oath-surf);
+}
+
+.ab-oath-bt:disabled,
+.ab-oath-stp button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ab-oath-v {
+  display: inline-block;
+  min-width: 3.4em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-oath-v[data-dir="up"] {
+  animation: ab-oath-roll 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ab-oath-v[data-dir="down"] {
+  animation: ab-oath-roll-down 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---- Start the oath and Break my oath ---- */
+.ab-oath-cta {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 22px;
+}
+
+.ab-oath-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ab-oath-mut);
+  text-align: center;
+}
+
+.ab-oath-bn {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 58px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 250ms,
+    color 250ms,
+    opacity 250ms;
+}
+
+.ab-oath-bn[data-kind="start"] {
+  background: var(--ab-oath-em);
+  color: var(--ab-oath-emi);
+}
+
+.ab-oath-bn[data-kind="start"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.4) 50%, transparent 70%);
+  transform: translateX(-120%);
+}
+
+.ab-oath-bn[data-kind="start"]:hover:enabled::after {
+  transform: translateX(120%);
+  transition: transform 700ms;
+}
+
+.ab-oath-bn[data-kind="break"] {
+  box-shadow: inset 0 0 0 1.5px var(--ab-oath-red);
+  color: var(--ab-oath-red);
+}
+
+.ab-oath-bn[data-kind="break"]:hover:enabled {
+  background: var(--ab-oath-red);
+  color: #fff;
+}
+
+.ab-oath-bn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A kept oath: Start the oath turns into a quiet outlined "Oath running". */
+.ab-oath[data-taken="true"] .ab-oath-bn[data-kind="start"] {
+  background: none;
+  color: var(--ab-oath-em);
+  box-shadow: inset 0 0 0 1.5px var(--ab-oath-em);
+  opacity: 1;
+}
+
+.ab-oath[data-taken="true"] .ab-oath-bn[data-kind="start"]::after {
+  display: none;
+}
+
+@keyframes ab-oath-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes ab-oath-roll {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+}
+
+@keyframes ab-oath-roll-down {
+  from {
+    opacity: 0;
+    transform: translateY(-45%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-oath-icon,
+  .ab-oath-icon::before,
+  .ab-oath-icon::after,
+  .ab-oath-rd,
+  .ab-oath-fl,
+  .ab-oath-in > *,
+  .ab-oath-dg,
+  .ab-oath-v,
+  .ab-oath-wf,
+  .ab-oath-barfill,
+  .ab-oath-bn,
+  .ab-oath-x,
+  .ab-oath-x svg {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+/* AB:OATH.PANEL:END */

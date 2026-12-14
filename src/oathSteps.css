@@ -1,0 +1,220 @@
+/* Styles of the steps of the Oath (the pledge and the break path inside the panel). Tag: see CODE_MAP.md in the project root. */
+
+/* AB:OATH.STEPS:START */
+/* A step stands where W, S and F stand (the third block of the panel) and slides in from the right. The colours are the ones of the panel (oath.css). Only transform and opacity move. CONNECTIONS.md C112. */
+.ab-oath .ab-oath-in > .ab-oath-flow {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  outline: none;
+  animation: ab-oath-slide 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* Coming back from a step, the home view slides in at once (without the wait it has when the panel opens). */
+.ab-oath .ab-oath-in > .ab-oath-home[data-back="true"] {
+  animation: ab-oath-slide-back 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.ab-oath-kick {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ab-oath-em);
+}
+
+.ab-oath-mt {
+  margin: 0 0 8px;
+  font-size: clamp(1.2rem, 5vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.ab-oath-msg {
+  margin: 0;
+  font-size: clamp(1.05rem, 4.4vw, 1.3rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.ab-oath-msg[data-wait="true"] {
+  color: var(--ab-oath-mut);
+}
+
+.ab-oath-days {
+  font-style: normal;
+  color: var(--ab-oath-em);
+}
+
+/* The four orders of the last screen. A tick draws itself. */
+.ab-oath-od {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ab-oath-ck {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ab-oath-surf);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ab-oath-ck:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ab-oath-ck[aria-pressed="true"] {
+  cursor: default;
+}
+
+.ab-oath-ck svg {
+  flex: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border: 1.5px solid var(--ab-oath-mut);
+  border-radius: 50%;
+  fill: none;
+  stroke: var(--ab-oath-em);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ab-oath-ck path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  transition: stroke-dashoffset 400ms 100ms;
+}
+
+.ab-oath-ck[aria-pressed="true"] path {
+  stroke-dashoffset: 0;
+}
+
+.ab-oath-ck[aria-pressed="true"] svg {
+  border-color: var(--ab-oath-em);
+}
+
+.ab-oath-ck small {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ab-oath-mut);
+}
+
+/* After the reset: how long it was, and the optional question. */
+.ab-oath-result {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--ab-oath-mut);
+}
+
+.ab-oath-trig {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ab-oath-line);
+}
+
+.ab-oath-trig p {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.ab-oath-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ab-oath-chip {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--ab-oath-line);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 200ms,
+    color 200ms;
+}
+
+.ab-oath-chip[aria-pressed="true"] {
+  border-color: var(--ab-oath-em);
+  background: var(--ab-oath-em);
+  color: var(--ab-oath-emi);
+}
+
+.ab-oath-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The buttons of a step stand at the bottom. */
+.ab-oath-fb {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.ab-oath-bn[data-kind="go"] {
+  background: var(--ab-oath-em);
+  color: var(--ab-oath-emi);
+}
+
+.ab-oath-bn[data-kind="quiet"] {
+  box-shadow: inset 0 0 0 1.5px var(--ab-oath-line);
+}
+
+/* The outside hour on the home view. */
+.ab-oath-out {
+  margin: 8px 0 0;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes ab-oath-slide {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes ab-oath-slide-back {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-oath .ab-oath-in > .ab-oath-flow,
+  .ab-oath .ab-oath-in > .ab-oath-home[data-back="true"],
+  .ab-oath-ck path,
+  .ab-oath-chip {
+    animation: none;
+    transition-duration: 0.01ms;
+    transition-delay: 0ms;
+  }
+}
+/* AB:OATH.STEPS:END */

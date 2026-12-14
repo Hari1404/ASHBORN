@@ -78,6 +78,16 @@ vi.mock("@/components/TimerBackground", async () => {
   }
 })
 
+// The Oath (Packet OATH2B) is replaced by a stand-in that draws nothing and records what the screen hands to it, so that every test of the children of the screen below stays as it was (the panel itself is tested in OathPanel.test.tsx).
+type OathStandIn = { phase: string; onPhase: (phase: string) => void; blocked?: boolean; onStart?: unknown; onBreak?: unknown }
+const oathPanel = vi.hoisted(() => ({ props: null as unknown }))
+vi.mock("@/components/OathPanel", () => ({
+  default: (props: unknown) => {
+    oathPanel.props = props
+    return null
+  },
+}))
+
 import { MILESTONE_FADE_MS, MILESTONE_SHOW_MS } from "@/lib/milestoneLines"
 import { COMEBACK_FADE_MS, COMEBACK_SHOW_MS } from "@/lib/stopAlertLines"
 import { forgetWarmup } from "@/lib/timerWarmup"
@@ -169,6 +179,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   ball.props = []
   background.props = []
+  oathPanel.props = null
   // The Hold Button watches its own size; jsdom has no ResizeObserver.
   vi.stubGlobal(
     "ResizeObserver",
@@ -1968,6 +1979,60 @@ describe("TimerScreen: the running switch (Packets C2 and C3, CONNECTIONS.md C89
     const side = q(".ab-timer-side")
     const kids = Array.from(side.children).map((k) => k.className)
     expect(kids[kids.length - 1]).toContain("ab-learn-split")
+  })
+})
+describe("TimerScreen: the Oath (Packet OATH2B, CONNECTIONS.md C111)", () => {
+  const panel = (): OathStandIn => oathPanel.props as OathStandIn
+  const screenSource = readFileSync("src/components/TimerScreen.tsx", "utf8").replace(/\r\n/g, "\n")
+
+  it("hands the panel a closed phase and no tap block; the panel runs the pledge and the break path itself", () => {
+    show({ status: "idle" })
+    expect(panel().phase).toBe("closed")
+    expect(panel().blocked).toBe(false)
+    expect(panel().onStart).toBeUndefined()
+    expect(panel().onBreak).toBeUndefined()
+    expect(q(".ab-timer").hasAttribute("data-oath")).toBe(false)
+    expect(q(".ab-timer-dial").hasAttribute("inert")).toBe(false)
+    expect(q(".ab-timer-side").hasAttribute("inert")).toBe(false)
+  })
+
+  it("makes the dial and the buttons inert and names the phase on the screen while the panel is opening, open and closing", () => {
+    show({ status: "running", seconds: 100 })
+    for (const phase of ["opening", "open", "closing"]) {
+      act(() => panel().onPhase(phase))
+      expect(panel().phase).toBe(phase)
+      expect(q(".ab-timer").getAttribute("data-oath")).toBe(phase)
+      expect(q(".ab-timer-dial").hasAttribute("inert")).toBe(true)
+      expect(q(".ab-timer-side").hasAttribute("inert")).toBe(true)
+    }
+  })
+
+  it("gives the screen back when the panel is closed again", () => {
+    show({ status: "running", seconds: 100 })
+    act(() => panel().onPhase("open"))
+    act(() => panel().onPhase("closed"))
+    expect(q(".ab-timer").hasAttribute("data-oath")).toBe(false)
+    expect(q(".ab-timer-dial").hasAttribute("inert")).toBe(false)
+    expect(q(".ab-timer-side").hasAttribute("inert")).toBe(false)
+  })
+
+  it("tells the panel when the stop alert is open, and the stop alert still makes the buttons inert by itself", () => {
+    show({ status: "paused", seconds: 600, stopAlert: { line: "Ten minutes. Solid.", canGoBack: true } })
+    expect(panel().blocked).toBe(true)
+    expect(q(".ab-timer-side").hasAttribute("inert")).toBe(true)
+    expect(q(".ab-timer-dial").hasAttribute("inert")).toBe(false)
+  })
+
+  it("puts the panel after the comeback and milestone messages and before the stop alert, which stays the last child", () => {
+    const comeback = screenSource.indexOf("<Comeback ")
+    const milestone = screenSource.indexOf("<Milestone ")
+    const oathAt = screenSource.indexOf("<OathPanel ")
+    const alertAt = screenSource.indexOf("<StopAlert")
+    expect(comeback).toBeGreaterThan(0)
+    expect(milestone).toBeGreaterThan(comeback)
+    expect(oathAt).toBeGreaterThan(milestone)
+    expect(alertAt).toBeGreaterThan(oathAt)
+    expect(screenSource.indexOf("</main>")).toBeGreaterThan(alertAt)
   })
 })
 // AB:TIMER.TESTS:END
