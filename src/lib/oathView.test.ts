@@ -17,6 +17,7 @@ import {
   oathProblemText,
   oathServerNowMs,
   sleepBarPercent,
+  sleepDayWords,
   sleepShown,
   statusLine,
   stopwatchText,
@@ -154,6 +155,19 @@ describe("oathView: sleep", () => {
   it("stops at 0 and at 14 hours", () => {
     expect(moveSleep(0, -1)).toBe(0)
     expect(moveSleep(28, 1)).toBe(28)
+  })
+
+  it("says which day the sleep is for: yesterday and its date, from the day the database sent", () => {
+    expect(sleepDayWords("2026-12-18")).toBe("yesterday, 18 Dec")
+    expect(sleepDayWords("2026-03-01")).toBe("yesterday, 1 Mar")
+    expect(sleepDayWords("2026-12-31")).toBe("yesterday, 31 Dec")
+  })
+
+  it("says just yesterday before the first reading or when the day cannot be read", () => {
+    expect(sleepDayWords(null)).toBe("yesterday")
+    expect(sleepDayWords("18 December")).toBe("yesterday")
+    expect(sleepDayWords("2026-13-18")).toBe("yesterday")
+    expect(sleepDayWords("2026-00-18")).toBe("yesterday")
   })
 
   it("shows hours, or Not set, and fills the bar up to 12 hours", () => {

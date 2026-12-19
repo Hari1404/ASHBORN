@@ -34,7 +34,7 @@ const NOW = Date.parse("2026-12-14T10:00:00Z")
 const RUN_ID = "11111111-2222-3333-4444-555555555555"
 
 function day(over: Partial<OathDay> = {}): OathDay {
-  return { day: "2026-12-14", water: 0, sleepHalfHours: null, face: 0, ...over }
+  return { day: "2026-12-14", sleepDay: "2026-12-13", water: 0, sleepHalfHours: null, face: 0, ...over }
 }
 
 function run(startedAtMs: number): OathRun {
@@ -135,6 +135,15 @@ describe("useOath: reading", () => {
     expect(latest.seconds).toBe(7503)
     expect(latest.bestSeconds).toBe(90000)
     expect(latest.counters).toEqual({ water: 5, sleepHalfHours: 15, face: 3 })
+  })
+
+  it("tells which day the sleep is for: yesterday, not today (nothing before the first reading)", async () => {
+    stateCalls.mockImplementation(async () => state({ day: day({ day: "2026-12-14", sleepDay: "2026-12-13", sleepHalfHours: 12 }) }))
+    render()
+    expect(latest.sleepDay).toBeNull()
+    await pass(OATH_FIRST_READ_MS)
+    expect(latest.sleepDay).toBe("2026-12-13")
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 12, face: 0 })
   })
 
   it("never reads again by itself without a reason: a minute passes before the next reading", async () => {

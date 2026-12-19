@@ -9,7 +9,7 @@ import { FACE_MAX, SLEEP_MAX_HALF_HOURS, WATER_MAX_STEPS, isOathTrigger, type Oa
 // The database keeps FACTS only (when the oath was taken, when it broke, the counters of a local day). What the stopwatch shows is worked out from the
 // server time of the answer, never from the clock of the phone. The messages live only in the database: oathPickMessage asks for ONE at a time and the text
 // still holds its slots ({time}, {best_time}); the screen fills them. What is tied to the SQL file: see CONNECTIONS.md C110.
-// The tests are in src/lib/oathApi.test.ts. The panel (useOath.ts, Packet OATH2B) calls oathState and oathDaySet; the other five are called by the pledge and the break path (useOathFlow.ts, Packet OATH2C).
+// The tests are in src/lib/oathApi.test.ts. The panel (useOath.ts, Packet OATH2B) calls oathState and oathDaySet (water and face are of today, sleep is of yesterday); the other five are called by the pledge and the break path (useOathFlow.ts, Packet OATH2C).
 
 // The error names that the Oath functions raise (raise exception 'NAME').
 export const OATH_ERRORS = [
@@ -43,7 +43,8 @@ export type OathStep = (typeof OATH_STEPS)[number]
 
 // ---- What the database answers ----
 export type OathRun = { id: string; startedAtMs: number; tz: string; outsideUntilMs: number | null }
-export type OathDay = { day: string; water: number; sleepHalfHours: number | null; face: number }
+// day = TODAY (the local day of the device) and holds the water and the face washes of today. sleepDay = the day BEFORE today and sleepHalfHours = the sleep of THAT day (a night is only known once it is over, so it is asked the day after).
+export type OathDay = { day: string; water: number; sleepDay: string; sleepHalfHours: number | null; face: number }
 export type OathState = { serverNowMs: number; run: OathRun | null; bestSeconds: number | null; day: OathDay }
 export type OathTakeReply = { serverNowMs: number; run: OathRun; bestSeconds: number | null }
 export type OathBreakReply = { serverNowMs: number; saved: boolean; runId: string | null; seconds: number; bestSeconds: number | null; isNewBest: boolean }
@@ -128,9 +129,13 @@ export function readDay(value: unknown): OathDay {
   const raw = readRecord(value, "day")
   const day = readText(raw.day, "day.day")
   if (!DAY_SHAPE.test(day)) return bad("day.day is not a day: " + day)
+  const sleepDay = readText(raw.sleep_day, "day.sleep_day")
+  if (!DAY_SHAPE.test(sleepDay)) return bad("day.sleep_day is not a day: " + sleepDay)
+  if (sleepDay >= day) return bad("day.sleep_day is not before day.day: " + sleepDay)
   return {
     day,
     water: readInt(raw.water, "day.water", 0, WATER_MAX_STEPS),
+    sleepDay,
     sleepHalfHours: raw.sleep_half_hours === null ? null : readInt(raw.sleep_half_hours, "day.sleep_half_hours", 0, SLEEP_MAX_HALF_HOURS),
     face: readInt(raw.face, "day.face", 0, FACE_MAX),
   }
@@ -289,7 +294,7 @@ function checkCount(value: number, field: string, max: number): number {
   return value
 }
 
-// Sets the counters of today. Only the values that are given change. Water is in steps of 200 ml (0 to 12), sleep in half hours, face is a count.
+// Sets the counters. Only the values that are given change. Water (steps of 200 ml, 0 to 12) and face (a count) are written to TODAY; sleep (half hours) is written to YESTERDAY, the day before today (the database does it, see oath_day_set).
 export async function oathDaySet(tz: string, values: { water?: number; sleepHalfHours?: number; face?: number }): Promise<OathDayReply> {
   const args: Record<string, string | number | null> = { p_tz: tz }
   if (values.water !== undefined) args.p_water = checkCount(values.water, "water", WATER_MAX_STEPS)

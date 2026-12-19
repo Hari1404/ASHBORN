@@ -49,6 +49,7 @@ vi.mock("@/lib/useOath", async () => {
         outsideUntilMs: view.outsideUntilMs,
         serverNowMs: Date.parse("2026-12-14T10:00:00Z"),
         counters: { water: 0, sleepHalfHours: null, face: 0 },
+        sleepDay: "2026-12-13",
         canEdit: view.link === "online",
         tapWater: facts.spies.tapWater,
         moveSleep: facts.spies.moveSleep,

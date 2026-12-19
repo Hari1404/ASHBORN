@@ -6,7 +6,7 @@ import { deviceTimeZone } from "@/lib/timerApi"
 import { localDay } from "@/lib/timerMaths"
 
 // AB:OATH.STATE:START
-// The live state of the Oath panel (a React hook, used by OathPanel.tsx). The database is the only truth: it keeps when the oath was taken, the best run and the counters of today (W, S, F).
+// The live state of the Oath panel (a React hook, used by OathPanel.tsx). The database is the only truth: it keeps when the oath was taken, the best run and the counters: W and F of today, S (sleep) of yesterday, because a night is only known once it is over (sleepDay is the day that S belongs to).
 // It reads once a moment after the Pro Timer opens (so the quick opening of the timer is not slowed down), again every time the panel opens (when the last reading is older than 5 seconds), when the page comes back,
 // and every minute (every 5 seconds while there is no connection). The stopwatch is worked out from the server time of the last reading, never from the clock of the phone alone.
 // A tap on W, S or F shows at once and is sent to the database (one write at a time; taps that come while a write is on its way are sent together afterwards). When a write fails, the counters go back to
@@ -258,6 +258,8 @@ export function useOath(open: boolean) {
     outsideUntilMs: run === null ? null : run.outsideUntilMs,
     serverNowMs: reading === null ? null : oathServerNowMs(reading.base, now),
     counters,
+    // The day that S (sleep) belongs to: yesterday. W and F are of today.
+    sleepDay: reading === null ? null : reading.state.day.sleepDay,
     canEdit: link === "online" && counters !== null,
     tapWater,
     moveSleep: moveSleepBy,

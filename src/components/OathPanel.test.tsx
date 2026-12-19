@@ -67,6 +67,7 @@ type View = {
   outsideUntilMs: number | null
   serverNowMs: number | null
   counters: { water: number; sleepHalfHours: number | null; face: number } | null
+  sleepDay: string | null
   canEdit: boolean
   tapWater: ReturnType<typeof vi.fn>
   moveSleep: ReturnType<typeof vi.fn>
@@ -87,6 +88,7 @@ function makeView(over: Partial<View> = {}): View {
     outsideUntilMs: null,
     serverNowMs: Date.parse("2026-12-14T10:00:00Z"),
     counters: { water: 0, sleepHalfHours: null, face: 0 },
+    sleepDay: "2026-12-13",
     canEdit: true,
     tapWater: vi.fn(),
     moveSleep: vi.fn(),
@@ -321,6 +323,14 @@ describe("OathPanel: W, S and F", () => {
     const values = Array.from(document.querySelectorAll(".ab-oath-v")).map((v) => v.textContent)
     expect(values).toEqual(["7.5 h", "3"])
     expect(q(".ab-oath-barfill").style.width).toBe("63%")
+  })
+
+  it("says which day each counter is for: water and face are of today, sleep is of yesterday with its date", () => {
+    show({ counters: { water: 0, sleepHalfHours: 12, face: 1 } }, "open")
+    const lines = Array.from(document.querySelectorAll(".ab-oath-rs")).map((line) => line.textContent)
+    expect(lines).toEqual(["800 ml bottles", "yesterday, 13 Dec", "times today"])
+    show({ sleepDay: null }, "open")
+    expect(Array.from(document.querySelectorAll(".ab-oath-rs")).map((line) => line.textContent)[1]).toBe("yesterday")
   })
 
   it("moves sleep and the face count by the buttons, and tells the hook which way", () => {

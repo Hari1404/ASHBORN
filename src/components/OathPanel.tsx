@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import OathSteps from "@/components/OathSteps"
 import { LITE_LEVEL } from "@/lib/lite"
 import { FACE_MAX, SLEEP_MAX_HALF_HOURS, WATER_STEPS_PER_BOTTLE, bottleLevel, tapBottle, waterLabel } from "@/lib/oathMaths"
-import { bottleDelays, bottleFillY, bottleName, iconTip, sleepBarPercent, sleepShown, statusLine, stopwatchText, stopwatchWidthEm } from "@/lib/oathView"
+import { bottleDelays, bottleFillY, bottleName, iconTip, sleepBarPercent, sleepDayWords, sleepShown, statusLine, stopwatchText, stopwatchWidthEm } from "@/lib/oathView"
 import { countdownText, OATH_WORDS, outsideHour } from "@/lib/oathWords"
 import { useOath } from "@/lib/useOath"
 import { useOathFlow } from "@/lib/useOathFlow"
@@ -12,7 +12,7 @@ import "../oath.css"
 // The Oath inside the Pro Timer (TimerScreen.tsx shows it, see CONNECTIONS.md C111). Two things, both children of the timer screen (.ab-timer):
 // 1. The icon at the top LEFT (the menu button of the app is top right). A ring and a flame. On hover or focus the ring draws itself and the flame flickers; while an oath is kept the flame is lit and breathes (transform and opacity only).
 // 2. The panel: a plain dark layer over the whole screen (no blur, like the stop alert, see CONNECTIONS.md C43) that grows out of the icon as a circle (a fade on lite level 2, nothing with reduced motion). It holds, from the top: the title and the time kept,
-//    the stopwatch, the oath text, W (water: three bottles of 800 ml, four levels of 200 ml each), S (sleep in half hours), F (face washes, 0 to 30), Start the oath and Break my oath.
+//    the stopwatch, the oath text, W (water: three bottles of 800 ml, four levels of 200 ml each), S (sleep in half hours, of YESTERDAY: the line under Sleep says which day), F (face washes, 0 to 30), Start the oath and Break my oath.
 // The phase of the panel is kept by the screen (closed, opening, open, closing) so that the screen can make the timer behind it inert and hide it while the panel is open (see CONNECTIONS.md C111).
 // Start the oath opens the pledge and Break my oath opens the break path (useOathFlow.ts, Packet OATH2C): a step (OathSteps.tsx) then stands where W, S and F stand, under the title and the stopwatch. Both buttons are shut until the first reading and while there is no connection.
 // While one hour outside is counting, the home view shows how much is left, and for three hours after it says that the urge was got through (oathWords.ts, outsideHour).
@@ -238,6 +238,7 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
                     <span className="ab-oath-letter">S</span>
                     <div>
                       <div className="ab-oath-rn">Sleep</div>
+                      <div className="ab-oath-rs">{sleepDayWords(oath.sleepDay)}</div>
                       <span className="ab-oath-bar">
                         <b className="ab-oath-barfill" style={{ width: sleepBarPercent(sleep) + "%" }} />
                       </span>

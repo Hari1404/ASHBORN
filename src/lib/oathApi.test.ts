@@ -46,7 +46,7 @@ function run(extra: Record<string, unknown> = {}) {
   return { id: RUN_ID, started_at: T0, tz: TZ, outside_until: null, ...extra }
 }
 function day(extra: Record<string, unknown> = {}) {
-  return { day: "2026-12-14", water: 4, sleep_half_hours: 14, face: 2, ...extra }
+  return { day: "2026-12-14", sleep_day: "2026-12-13", water: 4, sleep_half_hours: 14, face: 2, ...extra }
 }
 function state(extra: Record<string, unknown> = {}) {
   return { server_now: T1, run: run(), best_seconds: 86400, day: day(), ...extra }
@@ -106,9 +106,24 @@ describe("reading a run", () => {
 
 describe("reading a day", () => {
   it("reads water in steps, sleep in half hours (or none) and the face count", () => {
-    expect(readDay(day())).toEqual({ day: "2026-12-14", water: 4, sleepHalfHours: 14, face: 2 })
+    expect(readDay(day())).toEqual({ day: "2026-12-14", sleepDay: "2026-12-13", water: 4, sleepHalfHours: 14, face: 2 })
     expect(readDay(day({ sleep_half_hours: null })).sleepHalfHours).toBeNull()
-    expect(readDay(day({ water: 12, face: 30, sleep_half_hours: 28 }))).toEqual({ day: "2026-12-14", water: 12, sleepHalfHours: 28, face: 30 })
+    expect(readDay(day({ water: 12, face: 30, sleep_half_hours: 28 }))).toEqual({ day: "2026-12-14", sleepDay: "2026-12-13", water: 12, sleepHalfHours: 28, face: 30 })
+  })
+
+  it("reads the sleep as the sleep of YESTERDAY: sleep_day is the day before day, also over a month and a year", () => {
+    expect(readDay(day()).sleepDay).toBe("2026-12-13")
+    expect(readDay(day({ day: "2026-03-01", sleep_day: "2026-02-28" })).sleepDay).toBe("2026-02-28")
+    expect(readDay(day({ day: "2027-01-01", sleep_day: "2026-12-31" })).sleepDay).toBe("2026-12-31")
+  })
+
+  it("refuses an answer without a day for the sleep, with a day that is not a day, or one that is not before today", () => {
+    const { sleep_day: _gone, ...without } = day()
+    expect(kindOf(() => readDay(without))).toBe("BAD_REPLY")
+    expect(kindOf(() => readDay(day({ sleep_day: null })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readDay(day({ sleep_day: "13 December" })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readDay(day({ sleep_day: "2026-12-14" })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readDay(day({ sleep_day: "2026-12-15" })))).toBe("BAD_REPLY")
   })
 
   it("refuses what the panel cannot show: water above 12 steps, sleep above 14 hours, face above 30, fractions, text", () => {
@@ -371,6 +386,7 @@ describe("the SQL file says what the app expects (the text of supabase/oath_sche
       "best_seconds",
       "day",
       "water",
+      "sleep_day",
       "sleep_half_hours",
       "face",
       "id",
@@ -393,6 +409,25 @@ describe("the SQL file says what the app expects (the text of supabase/oath_sche
     ]) {
       expect(oathSql, key).toContain("'" + key + "'")
     }
+  })
+
+  it("writes water and face into TODAY and sleep into YESTERDAY (the day before today), in oath_day_set and in oath_state", () => {
+    const body = (name: string) => oathSql.slice(oathSql.indexOf("create or replace function public." + name), oathSql.indexOf("$$;", oathSql.indexOf("create or replace function public." + name) + 10))
+    const set = body("oath_day_set").replace(/\s+/g, " ")
+    // water and face go to the row of today (v_day), only when one of them is sent
+    expect(set).toContain("if p_water is not null or p_face is not null then insert into public.oath_days (user_id, day, water, face) values (auth.uid(), v_day, coalesce(p_water, 0), coalesce(p_face, 0))")
+    // sleep goes to the row of the day before (v_day - 1), only when it is sent, and never touches water or face there
+    expect(set).toContain("if p_sleep_half_hours is not null then insert into public.oath_days (user_id, day, sleep_half_hours) values (auth.uid(), v_day - 1, p_sleep_half_hours)")
+    expect(set).toContain("sleep_half_hours = p_sleep_half_hours, updated_at = now();")
+    // the answer carries the day of the sleep and its value, read from the row of the day before
+    expect(set).toContain("day = v_day - 1")
+    expect(set).toContain("'sleep_day', v_day - 1")
+    const read = body("oath_state").replace(/\s+/g, " ")
+    expect(read).toContain("day = v_day - 1")
+    expect(read).toContain("'sleep_day', v_day - 1, 'sleep_half_hours', y.sleep_half_hours")
+    // sleep is never read from or written to the row of today
+    expect(set).not.toContain("d.sleep_half_hours")
+    expect(read).not.toContain("d.sleep_half_hours")
   })
 
   it("has the four steps of the messages", () => {

@@ -102,7 +102,7 @@ export function bottleDelays(fromSteps: number, toSteps: number): number[] {
   return delays
 }
 
-// Sleep. Nothing is saved for a day until the first tap; that tap sets the usual 7 hours and every tap after it moves by half an hour (a default of this packet: the owner may change it).
+// Sleep. The panel asks about YESTERDAY (a night is only known once it is over); water and face are of today. Nothing is saved for that day until the first tap; that tap sets the usual 7 hours and every tap after it moves by half an hour (a default of this packet: the owner may change it).
 export const SLEEP_START_HALF_HOURS = 14
 export const SLEEP_BAR_FULL_HOURS = 12
 
@@ -112,6 +112,17 @@ export function moveSleep(halfHours: number | null, direction: 1 | -1): number {
 
 export function sleepShown(halfHours: number | null): string {
   return halfHours === null ? "Not set" : halfHours / 2 + " h"
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+// The words under Sleep: which day the sleep is for, "yesterday, 18 Dec" (just "yesterday" until the first reading). The day comes as "2026-12-18" from the database.
+export function sleepDayWords(sleepDay: string | null): string {
+  if (sleepDay === null) return "yesterday"
+  const hit = /^\d{4}-(\d{2})-(\d{2})$/.exec(sleepDay)
+  const month = hit === null ? undefined : MONTHS[Number(hit[1]) - 1]
+  if (hit === null || month === undefined) return "yesterday"
+  return "yesterday, " + Number(hit[2]) + " " + month
 }
 
 // How full the thin sleep bar is, in whole percent (12 hours or more is full).

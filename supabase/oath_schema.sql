@@ -30,6 +30,8 @@ create index if not exists oath_runs_user_ended_idx on public.oath_runs (user_id
 
 -- 2. The daily counters: one row per person per local day.
 --    water = water drunk in steps of 200 ml (panel 0 to 12, 4 steps = one 800 ml bottle), face = times the face was washed, sleep_half_hours = hours slept in steps of half an hour (14 = 7 hours), NULL = not entered.
+--    Water and face belong to the day they are entered on (today). Sleep belongs to the day BEFORE the day it is entered on: on the 19th the panel asks how long he slept on the 18th, and that answer is written into the row of the 18th
+--    (a night is only known once it is over). So the row of a day holds that day's water and face, and that day's sleep, which was entered the day after.
 create table if not exists public.oath_days (
   user_id uuid not null references auth.users (id) on delete cascade,
   day date not null,
@@ -125,6 +127,7 @@ as $$
 declare
   r public.oath_runs;
   d public.oath_days;
+  y public.oath_days;
   v_day date;
 begin
   if auth.uid() is null then
@@ -136,11 +139,13 @@ begin
   v_day := (now() at time zone p_tz)::date;
   select * into r from public.oath_runs where user_id = auth.uid() and ended_at is null;
   select * into d from public.oath_days where user_id = auth.uid() and day = v_day;
+  select * into y from public.oath_days where user_id = auth.uid() and day = v_day - 1;
+  -- day = today: water and face of today. sleep_day = yesterday and sleep_half_hours = the sleep of YESTERDAY (it is entered the day after).
   return jsonb_build_object(
     'server_now', now(),
     'run', case when r.id is null then null else public.oath_run_json(r) end,
     'best_seconds', public.oath_best_seconds(auth.uid()),
-    'day', jsonb_build_object('day', v_day, 'water', coalesce(d.water, 0), 'sleep_half_hours', d.sleep_half_hours, 'face', coalesce(d.face, 0))
+    'day', jsonb_build_object('day', v_day, 'water', coalesce(d.water, 0), 'face', coalesce(d.face, 0), 'sleep_day', v_day - 1, 'sleep_half_hours', y.sleep_half_hours)
   );
 end
 $$;
@@ -267,7 +272,9 @@ begin
 end
 $$;
 
--- 13. oath_day_set(tz, water, sleep, face): sets today's counters (today = the local day of tz). Only the values that are sent change.
+-- 13. oath_day_set(tz, water, sleep, face): sets the counters. Only the values that are sent change.
+--     Water and face are written into TODAY's row (today = the local day of tz). Sleep is written into YESTERDAY's row (the day before today): a night is only known once it is over,
+--     so the panel asks how long he slept yesterday. The answer holds the sleep of the day SLEEP_DAY and is sent back with the day of today.
 --     Water and face go 0 to 30, sleep goes 0 to 48 half hours. Errors: BAD_TIMEZONE, BAD_COUNT.
 create or replace function public.oath_day_set(p_tz text, p_water integer default null, p_sleep_half_hours integer default null, p_face integer default null)
 returns jsonb
@@ -277,6 +284,7 @@ set search_path = ''
 as $$
 declare
   d public.oath_days;
+  y public.oath_days;
   v_day date;
 begin
   if auth.uid() is null then
@@ -291,15 +299,26 @@ begin
     raise exception 'BAD_COUNT';
   end if;
   v_day := (now() at time zone p_tz)::date;
-  insert into public.oath_days (user_id, day, water, sleep_half_hours, face)
-  values (auth.uid(), v_day, coalesce(p_water, 0), p_sleep_half_hours, coalesce(p_face, 0))
-  on conflict (user_id, day) do update set
-    water = coalesce(p_water, public.oath_days.water),
-    sleep_half_hours = coalesce(p_sleep_half_hours, public.oath_days.sleep_half_hours),
-    face = coalesce(p_face, public.oath_days.face),
-    updated_at = now()
-  returning * into d;
-  return jsonb_build_object('server_now', now(), 'day', jsonb_build_object('day', d.day, 'water', d.water, 'sleep_half_hours', d.sleep_half_hours, 'face', d.face));
+  -- water and face: today's row (it is only touched when one of the two is sent)
+  if p_water is not null or p_face is not null then
+    insert into public.oath_days (user_id, day, water, face)
+    values (auth.uid(), v_day, coalesce(p_water, 0), coalesce(p_face, 0))
+    on conflict (user_id, day) do update set
+      water = coalesce(p_water, public.oath_days.water),
+      face = coalesce(p_face, public.oath_days.face),
+      updated_at = now();
+  end if;
+  -- sleep: yesterday's row (the water and face of that row are never touched)
+  if p_sleep_half_hours is not null then
+    insert into public.oath_days (user_id, day, sleep_half_hours)
+    values (auth.uid(), v_day - 1, p_sleep_half_hours)
+    on conflict (user_id, day) do update set
+      sleep_half_hours = p_sleep_half_hours,
+      updated_at = now();
+  end if;
+  select * into d from public.oath_days where user_id = auth.uid() and day = v_day;
+  select * into y from public.oath_days where user_id = auth.uid() and day = v_day - 1;
+  return jsonb_build_object('server_now', now(), 'day', jsonb_build_object('day', v_day, 'water', coalesce(d.water, 0), 'face', coalesce(d.face, 0), 'sleep_day', v_day - 1, 'sleep_half_hours', y.sleep_half_hours));
 end
 $$;
 
