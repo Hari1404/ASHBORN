@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest"
 import { ITEM_NEEDS, REGION_NEEDS } from "../data/learn/needs"
+import { FROZEN_REGION_KEYS } from "../data/learn/frozenIds"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
 import type { LearnKind } from "./learnLabel"
 import {
+  BIG_REGION_ITEMS,
   DEFAULT_PACE_HOURS,
+  FLICK_LEVELS,
   LEARN_INDEX,
   NO_FACTS,
   PACE_PRESETS,
+  REGION_GATE_DAYS,
+  REVISE_DAYS,
+  REVISE_DAYS_BIG,
   SEED_GATE_MINUTES,
   SEED_ITEM_MINUTES,
   SOFT_DONE_MINUTES,
@@ -14,6 +20,7 @@ import {
   buildLearnIndex,
   daysBetween,
   doneWarning,
+  flickLevel,
   gateIsSetAside,
   gateStatus,
   isDayText,
@@ -25,8 +32,10 @@ import {
   needsOfItem,
   nextItem,
   regionBlockers,
+  regionDays,
   regionLateDays,
   regionLatestDay,
+  regionLimitDays,
   regionMinutes,
   regionOpensNext,
   regionStatus,
@@ -670,5 +679,162 @@ describe("where the minutes went (10a, 19a): one session, one set of minutes", (
     expect(sourceSeconds(sessions, "coursera")).toBe(220)
     expect(sourceSeconds(sessions, "own")).toBe(0)
     expect(sourceSeconds([s(null, "coursera/ibm-python", Number.NaN), s(null, "coursera/ibm-python", -1)], "coursera")).toBe(0)
+  })
+})
+
+// ---- The strict limit of a region and the days tag (DECISIONS_LEARN.md 19ae) ----
+const PYTHON_KEYS = Object.keys(REGION_GATE_DAYS).filter((k) => k.startsWith("python/"))
+const OTHER_KEYS = Object.keys(REGION_GATE_DAYS).filter((k) => !k.startsWith("python/"))
+const limitsOf = (prefix: string): number[] => [...LEARN_INDEX.regions.keys()].filter((k) => k.startsWith(prefix)).map((k) => regionLimitDays(LEARN_INDEX, k))
+const itemCount = (key: string): number => LEARN_INDEX.regions.get(key)?.itemIds.length ?? 0
+
+describe("the strict limit of a region, in days (19ae)", () => {
+  it("has a number of gate days for each of the 36 regions and for nothing else", () => {
+    expect(Object.keys(REGION_GATE_DAYS).sort()).toEqual([...FROZEN_REGION_KEYS].sort())
+    expect(Object.keys(REGION_GATE_DAYS)).toHaveLength(36)
+    expect(PYTHON_KEYS).toHaveLength(11)
+    expect(OTHER_KEYS).toHaveLength(25)
+  })
+
+  it("is one day per item, a day of revising (two from 5 items) and the days of the gate", () => {
+    expect([REVISE_DAYS, REVISE_DAYS_BIG, BIG_REGION_ITEMS]).toEqual([1, 2, 5])
+    for (const key of Object.keys(REGION_GATE_DAYS)) {
+      const n = itemCount(key)
+      expect(regionLimitDays(LEARN_INDEX, key), key).toBe(n + (n >= 5 ? 2 : 1) + (REGION_GATE_DAYS[key] ?? 0))
+    }
+  })
+
+  it("keeps the limits of the eleven written Python gates as they were agreed", () => {
+    expect(limitsOf("python/")).toEqual([8, 7, 6, 10, 8, 11, 6, 8, 8, 6, 7])
+    expect(PYTHON_KEYS.map((k) => REGION_GATE_DAYS[k])).toEqual([1, 2, 2, 3, 3, 3, 2, 3, 3, 2, 3])
+  })
+
+  it("gives every gate that is not written yet at least the days of the hardest Python gate, because the owner says they will be harder", () => {
+    const hardestPython = Math.max(...PYTHON_KEYS.map((k) => REGION_GATE_DAYS[k] ?? 0))
+    expect(hardestPython).toBe(3)
+    for (const key of OTHER_KEYS) {
+      const days = REGION_GATE_DAYS[key] ?? 0
+      expect(days, key).toBeGreaterThanOrEqual(hardestPython)
+      expect(days, key).toBeLessThanOrEqual(5)
+    }
+    // The multi-step gates are the long ones: the four git gates, a network by hand and Bayes.
+    for (const key of ["git/A", "git/B", "git/C", "git/D", "la/C", "prob/B"]) expect(REGION_GATE_DAYS[key], key).toBe(5)
+  })
+
+  it("pins the limits of the other subjects", () => {
+    expect(limitsOf("numpy/")).toEqual([8, 9, 11, 9, 9, 6])
+    expect(limitsOf("pandas/")).toEqual([8, 14, 9, 7, 9, 6])
+    expect(limitsOf("terminal/")).toEqual([7, 9])
+    expect(limitsOf("git/")).toEqual([13, 10, 12, 12])
+    expect(limitsOf("la/")).toEqual([9, 9, 12])
+    expect(limitsOf("prob/")).toEqual([9, 10, 9, 7])
+  })
+
+  it("stays strict: never above the loose window and never longer than 14 days, so no region takes a month", () => {
+    for (const key of Object.keys(REGION_GATE_DAYS)) {
+      const limit = regionLimitDays(LEARN_INDEX, key)
+      expect(limit, key).toBeLessThanOrEqual(regionWindowDays(LEARN_INDEX, key).high)
+      expect(limit, key).toBeLessThanOrEqual(14)
+      expect(limit, key).toBeGreaterThanOrEqual(6)
+    }
+  })
+
+  it("falls back to the high end of the loose window for a region that has no number, and throws for a region that does not exist", () => {
+    const item = { id: "PY-1", t: "t", y: "y", c: "c", a: "a", learn: [], ab: [] }
+    const odd = buildLearnIndex(
+      [{ id: "python", name: "Python", code: "PY", regions: [{ key: "python/Z", id: "Z", n: "Z", idea: "i", needsText: "", items: [item], task: { t: "t", u: "u", k: "k", a: "a" } }] }],
+      {},
+      {},
+    )
+    expect(regionLimitDays(odd, "python/Z")).toBe(regionWindowDays(odd, "python/Z").high)
+    expect(() => regionLimitDays(LEARN_INDEX, "python/ZZ")).toThrow("unknown region")
+  })
+})
+
+describe("the flicker of the days word (19ae)", () => {
+  it("is none on day 1 and from the limit day on", () => {
+    expect(flickLevel(1, 10)).toBeNull()
+    expect(flickLevel(10, 10)).toBeNull()
+    expect(flickLevel(11, 10)).toBeNull()
+    expect(flickLevel(0, 10)).toBeNull()
+  })
+
+  it("climbs a little each day from level 1 on day 2 to level 8 on the last day before the limit", () => {
+    expect([2, 3, 4, 5, 6, 7, 8, 9].map((d) => flickLevel(d, 10))).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect([2, 3, 4, 5].map((d) => flickLevel(d, 6))).toEqual([1, 3, 5, 8])
+    expect(FLICK_LEVELS).toBe(8)
+  })
+
+  it("starts at 1 and ends at 8 for every real limit, never goes down and never skips past 8", () => {
+    for (const key of Object.keys(REGION_GATE_DAYS)) {
+      const limit = regionLimitDays(LEARN_INDEX, key)
+      const levels: number[] = []
+      for (let d = 2; d < limit; d++) levels.push(flickLevel(d, limit) ?? -1)
+      expect(levels[0], key).toBe(1)
+      expect(levels[levels.length - 1], key).toBe(8)
+      expect([...levels].sort((a, b) => a - b), key).toEqual(levels)
+      expect(levels.every((l) => l >= 1 && l <= 8), key).toBe(true)
+    }
+  })
+
+  it("does not divide by zero on a tiny limit", () => {
+    expect(flickLevel(2, 3)).toBe(8)
+  })
+})
+
+describe("the days spent in a region (19ae)", () => {
+  const key = "python/F" // limit 11
+  const A = "python/A" // limit 8
+  const startedOn = (day: string, over: Partial<RegionFact> = {}): LearnFacts => facts({ regions: { [key]: { startedDay: day, gatePassedDay: null, ...over } } })
+
+  it("is null for a region that was never started and when today is not known", () => {
+    expect(regionDays(LEARN_INDEX, key, NO_FACTS, "2026-12-10")).toBeNull()
+    expect(regionDays(LEARN_INDEX, key, startedOn("2026-12-01"), null)).toBeNull()
+    expect(regionDays(LEARN_INDEX, key, startedOn("2026-12-01"), "tomorrow")).toBeNull()
+  })
+
+  it("counts the start day as day 1: started 1 December, today 10 December is 10 days", () => {
+    expect(regionDays(LEARN_INDEX, key, startedOn("2026-12-01"), "2026-12-10")).toEqual({ days: 10, limit: 11, tone: "running", flick: 8 })
+  })
+
+  it("is just started on day 1, with no flicker", () => {
+    expect(regionDays(LEARN_INDEX, key, startedOn("2026-12-10"), "2026-12-10")).toEqual({ days: 1, limit: 11, tone: "running", flick: null })
+  })
+
+  it("never counts below 1 when the clock of today is before the start day", () => {
+    expect(regionDays(LEARN_INDEX, key, startedOn("2026-12-10"), "2026-12-01")?.days).toBe(1)
+  })
+
+  it("flickers from day 2, and goes red WITHOUT a flicker on the limit day itself", () => {
+    const f = facts({ regions: { [A]: running("2026-12-01") } })
+    expect(regionDays(LEARN_INDEX, A, f, "2026-12-02")).toMatchObject({ days: 2, tone: "running", flick: 1 })
+    expect(regionDays(LEARN_INDEX, A, f, "2026-12-07")).toMatchObject({ days: 7, tone: "running", flick: 8 })
+    expect(regionDays(LEARN_INDEX, A, f, "2026-12-08")).toEqual({ days: 8, limit: 8, tone: "late", flick: null })
+    expect(regionDays(LEARN_INDEX, A, f, "2027-02-01")?.tone).toBe("late")
+  })
+
+  it("stops counting when the gate is passed and goes green when that was on or before the limit day", () => {
+    const f = (day: string) => facts({ regions: { [A]: passed(day, "2026-12-01") } })
+    expect(regionDays(LEARN_INDEX, A, f("2026-12-01"), "2027-06-01")).toEqual({ days: 1, limit: 8, tone: "done", flick: null })
+    expect(regionDays(LEARN_INDEX, A, f("2026-12-05"), "2027-06-01")).toEqual({ days: 5, limit: 8, tone: "done", flick: null })
+    expect(regionDays(LEARN_INDEX, A, f("2026-12-08"), "2027-06-01")).toEqual({ days: 8, limit: 8, tone: "done", flick: null })
+    expect(regionDays(LEARN_INDEX, A, f("2026-12-05"), null)?.days).toBe(5)
+  })
+
+  it("stays red as a record when the gate was passed after the limit day, and stops at the pass day", () => {
+    const f = facts({ regions: { [A]: passed("2026-12-12", "2026-12-01") } })
+    expect(regionDays(LEARN_INDEX, A, f, "2027-06-01")).toEqual({ days: 12, limit: 8, tone: "late", flick: null })
+  })
+
+  it("stops counting when the gate is set aside: neutral under the limit, red from it", () => {
+    const f = (day: string) => facts({ regions: { [A]: aside(day, "2026-12-01") } })
+    expect(regionDays(LEARN_INDEX, A, f("2026-12-04"), "2027-06-01")).toEqual({ days: 4, limit: 8, tone: "aside", flick: null })
+    expect(regionDays(LEARN_INDEX, A, f("2026-12-08"), "2027-06-01")).toEqual({ days: 8, limit: 8, tone: "late", flick: null })
+  })
+
+  it("is judged from the facts every time: nothing is saved", () => {
+    const f = startedOn("2026-12-01")
+    expect(regionDays(LEARN_INDEX, key, f, "2026-12-03")?.days).toBe(3)
+    expect(regionDays(LEARN_INDEX, key, f, "2026-12-09")?.days).toBe(9)
   })
 })

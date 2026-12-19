@@ -9,7 +9,7 @@ import type { SubjectId } from "../data/learn/subjectColours"
 import { SUBJECT_COLOURS } from "../data/learn/subjectColours"
 import type { GuideAddress } from "./screens"
 import { guideHash } from "./screens"
-import { LEARN_INDEX, NO_FACTS, gateStatus, subjectProgress, type GateStatus, type LearnFacts, type LearnIndex } from "./learnRules"
+import { LEARN_INDEX, NO_FACTS, gateStatus, regionDays, subjectProgress, type GateStatus, type LearnFacts, type LearnIndex, type RegionDaysTone } from "./learnRules"
 
 // ---- The tiers ----
 // Six tiers. Only Tier 1 has content and is open. The others are closed on purpose: they open "only when you say so".
@@ -180,6 +180,15 @@ export function guideOrder(index: LearnIndex, id: string): number {
   return (last === undefined ? 0 : (index.items.get(last)?.order ?? 0)) + 0.5
 }
 
+// The days tag in the heading of a region: the word, how the word is drawn (running: the colour of the subject, flicker 1 to 8 when there is one;
+// late: red; done: green; aside: the gate was set aside, the count stopped) and the flicker level (null when there is none).
+export type DaysTag = { text: string; tone: RegionDaysTone; flick: number | null }
+
+export function daysText(days: number, tone: RegionDaysTone): string {
+  if (days === 1) return tone === "running" ? "Just started" : "1 day"
+  return `${days} days`
+}
+
 export type RegionSection = {
   key: string
   letter: string // "A"
@@ -191,6 +200,7 @@ export type RegionSection = {
   finished: boolean
   progress: number // 0 to 1
   count: string // "0 / 5 finished" or "Region finished \u2726"
+  days: DaysTag | null // the days spent in the region (DECISIONS_LEARN.md 19ae); null for a region that was never started or when today is not known
   items: ItemTile[]
   gate: GateTile // the tile after the last item
 }
@@ -205,7 +215,7 @@ export type SubjectView = {
   regions: RegionSection[]
 }
 
-export function subjectView(subject: SubjectId, index: LearnIndex = LEARN_INDEX, facts: LearnFacts = NO_FACTS): SubjectView | null {
+export function subjectView(subject: SubjectId, index: LearnIndex = LEARN_INDEX, facts: LearnFacts = NO_FACTS, today: string | null = null): SubjectView | null {
   const s = index.subjects.find((x) => x.id === subject)
   if (s === undefined) return null
   let done = 0
@@ -223,6 +233,7 @@ export function subjectView(subject: SubjectId, index: LearnIndex = LEARN_INDEX,
     total += items.length
     const letter = regionLetter(r.id)
     const tag = gateTagMap(index).byKey.get(r.key) ?? ""
+    const spent = regionDays(index, r.key, facts, today)
     return {
       key: r.key,
       letter,
@@ -234,6 +245,7 @@ export function subjectView(subject: SubjectId, index: LearnIndex = LEARN_INDEX,
       finished,
       progress: items.length === 0 ? 0 : regionDone / items.length,
       count: finished ? "Region finished \u2726" : `${regionDone} / ${items.length} finished`,
+      days: spent === null ? null : { text: daysText(spent.days, spent.tone), tone: spent.tone, flick: spent.flick },
       items,
       gate: {
         tag: tag,

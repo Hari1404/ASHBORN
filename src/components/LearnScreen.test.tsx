@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest"
@@ -955,6 +956,123 @@ describe("LearnScreen: no Learn | Prove switch (taken out on 30 Nov 2026, DECISI
     show(HUB)
     for (const b of all<HTMLElement>("button")) click(b)
     expect(onProve).not.toHaveBeenCalled()
+  })
+})
+
+describe("LearnScreen: the days tag of a region (DECISIONS_LEARN.md 19ae)", () => {
+  const regionFacts = (key: string, startedDay: string, gatePassedDay: string | null = null): LearnFacts => ({ items: {}, regions: { [key]: { startedDay, gatePassedDay } } })
+  const tagOf = (index: number): HTMLElement | null => all("section.ab-learn-region")[index]?.querySelector<HTMLElement>(".ab-learn-rdays") ?? null
+
+  it("draws no tag on a region that was never started, and none without a day of today", () => {
+    show(subject("python"), { facts: regionFacts("python/B", "2026-12-01") })
+    expect(has(".ab-learn-rdays")).toBe(false)
+    again(subject("python"), { facts: regionFacts("python/B", "2026-12-01"), today: "2026-12-10" })
+    expect(all(".ab-learn-rdays")).toHaveLength(1)
+  })
+
+  it("puts the tag after the name and before the count, in the same pill for every state, with the word in its own span", () => {
+    show(subject("python"), { facts: regionFacts("python/B", "2026-12-01"), today: "2026-12-03" })
+    const head = all("section.ab-learn-region")[1]?.querySelector(".ab-learn-rn")
+    expect(Array.from(head?.children ?? []).map((c) => c.className)).toEqual(["ab-learn-rname", "ab-learn-cap ab-learn-rdays", "ab-learn-cap ab-learn-rcount"])
+    expect(tagOf(1)?.querySelector(".ab-learn-rdt")?.textContent).toBe("3 days")
+    expect(tagOf(1)?.dataset.tone).toBe("running")
+    expect(tagOf(1)?.dataset.flick).toBe("2")
+  })
+
+  it("says just started with no flicker, then flickers, then goes red with no flicker", () => {
+    show(subject("python"), { facts: regionFacts("python/B", "2026-12-10"), today: "2026-12-10" })
+    expect(tagOf(1)?.querySelector(".ab-learn-rdt")?.textContent).toBe("Just started")
+    expect(tagOf(1)?.hasAttribute("data-flick")).toBe(false)
+    again(subject("python"), { facts: regionFacts("python/B", "2026-12-10"), today: "2026-12-11" })
+    expect(tagOf(1)?.dataset.flick).toBe("1")
+    again(subject("python"), { facts: regionFacts("python/B", "2026-12-10"), today: "2026-12-16" })
+    expect(tagOf(1)?.dataset.tone).toBe("late")
+    expect(tagOf(1)?.hasAttribute("data-flick")).toBe(false)
+    expect(tagOf(1)?.querySelector(".ab-learn-rdt")?.textContent).toBe("7 days")
+  })
+
+  it("goes green and stops counting when the gate is passed in time, and leaves the finished words alone", () => {
+    const done = itemIds("python", "python/B")
+    const f: LearnFacts = { items: Object.fromEntries(done.map((id) => [id, { startedDay: "2026-12-01", doneDay: "2026-12-04" }])), regions: { "python/B": { startedDay: "2026-12-01", gatePassedDay: "2026-12-05" } } }
+    show(subject("python"), { facts: f, today: "2027-02-01" })
+    expect(tagOf(1)?.dataset.tone).toBe("done")
+    expect(tagOf(1)?.querySelector(".ab-learn-rdt")?.textContent).toBe("5 days")
+    const count = all("section.ab-learn-region")[1]?.querySelector<HTMLElement>(".ab-learn-rcount")
+    expect(count?.textContent).toBe("Region finished \u2726")
+    expect(count?.dataset.done).toBe("true")
+  })
+
+  it("takes the day from the server clock of learn in the time zone of the device when no day is given", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z")
+    const learn = {
+      state: { serverNowMs: now, items: [], regions: [] },
+      facts: regionFacts("python/B", "2026-12-01"),
+      loaded: true,
+      busy: false,
+      problem: null,
+      serverNowMs: () => now,
+      start: vi.fn(),
+      done: vi.fn(),
+      undo: vi.fn(),
+      undoStart: vi.fn(),
+      gatePass: vi.fn(),
+      reload: vi.fn(),
+    } as unknown as LearnControls
+    show(subject("python"), { learn })
+    const zoneDay = Number(new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, day: "2-digit" }).format(now))
+    expect(tagOf(1)?.querySelector(".ab-learn-rdt")?.textContent).toBe(`${zoneDay} days`)
+  })
+
+  it("draws no tag when learn has no server time yet", () => {
+    const learn = { state: { serverNowMs: 1, items: [], regions: [] }, facts: regionFacts("python/B", "2026-12-01"), loaded: false, busy: false, problem: null, serverNowMs: () => null } as unknown as LearnControls
+    show(subject("python"), { learn })
+    expect(has(".ab-learn-rdays")).toBe(false)
+  })
+})
+
+describe("the css of the days tag (DECISIONS_LEARN.md 19ae): only the word changes, never the pill", () => {
+  const css = readFileSync("src/learn.css", "utf8").replace(/\r\n/g, "\n")
+  const levelOf = (n: number): { flo: number; fdur: number } => {
+    const m = css.match(new RegExp(`\\.ab-learn-rdays\\[data-flick="${n}"\\] \\{\\s*--ab-learn-flo: ([0-9.]+);\\s*--ab-learn-fdur: ([0-9.]+)s;`))
+    if (m === null) throw new Error("no rule for flicker level " + n)
+    return { flo: Number(m[1]), fdur: Number(m[2]) }
+  }
+
+  it("has eight flicker levels that get deeper (a lower lowest opacity) and faster (a shorter turn) at every step", () => {
+    const levels = [1, 2, 3, 4, 5, 6, 7, 8].map(levelOf)
+    for (let i = 1; i < levels.length; i++) {
+      expect(levels[i].flo).toBeLessThan(levels[i - 1].flo)
+      expect(levels[i].fdur).toBeLessThan(levels[i - 1].fdur)
+    }
+    expect(levels[0].flo).toBeGreaterThanOrEqual(0.8) // level 1 is very light
+    expect(levels[7].flo).toBeLessThanOrEqual(0.2) // level 8 is very strong
+    expect(css).not.toContain('.ab-learn-rdays[data-flick="9"]')
+  })
+
+  it("moves the word only: the animation is on .ab-learn-rdt and nothing animates the pill", () => {
+    expect(css).toMatch(/\.ab-learn-rdays\[data-flick\] \.ab-learn-rdt \{\s*animation: ab-learn-flick var\(--ab-learn-fdur\) linear infinite;/)
+    expect(css).not.toMatch(/\.ab-learn-rdays(\[[^\]]*\])? \{[^}]*animation:/)
+    const from = css.indexOf("@keyframes ab-learn-flick {")
+    const keyframes = css.slice(from, css.indexOf("\n}\n", from))
+    expect(from).toBeGreaterThan(-1)
+    expect(keyframes).toContain("opacity: 1;")
+    expect(keyframes).toContain("opacity: var(--ab-learn-flo);")
+  })
+
+  it("makes the word red when late and green when done, and never animates either", () => {
+    expect(css).toMatch(/\.ab-learn-rdays\[data-tone="late"\] \.ab-learn-rdt \{\s*color: #ff5d5d;/)
+    expect(css).toMatch(/\.ab-learn-rdays\[data-tone="done"\] \.ab-learn-rdt \{\s*color: #5be38a;/)
+    expect(css).not.toMatch(/data-tone="(late|done)"\][^{]*\{[^}]*animation/)
+  })
+
+  it("keeps the pill as it was drawn in the replica: an outlined pill in the colour of the subject", () => {
+    expect(css).toMatch(/\.ab-learn-rdays \{\s*padding: 3px 9px;\s*border: 1px solid var\(--ab-learn-s\);\s*border-radius: 999px;\s*color: var\(--ab-learn-s\);\s*white-space: nowrap;/)
+  })
+
+  it("stops the flicker when the person asked for less motion", () => {
+    const blocks = css.split("@media (prefers-reduced-motion: reduce) {").slice(1)
+    const reduce = blocks.find((b) => b.slice(0, b.indexOf("\n}\n")).includes(".ab-learn-rdays")) ?? ""
+    expect(reduce).toMatch(/\.ab-learn-rdays\[data-flick\] \.ab-learn-rdt \{\s*animation: none;/)
   })
 })
 

@@ -442,6 +442,81 @@
 .ab-learn-rcount[data-done="true"] {
   color: var(--ab-learn-s);
 }
+/* The days tag (DECISIONS_LEARN.md 19ae): a small outlined pill after the name of a region. It says how many days the region has run ("Just started" on day 1). The pill never changes;
+   only the days word does (.ab-learn-rdt): red from the limit day on (data-tone="late"), green when the gate was passed in time (data-tone="done"), and a flicker that is none on
+   day 1 and grows from level 1 to level 8 (data-flick) as the limit comes near: deeper (--ab-learn-flo, the lowest opacity) and faster (--ab-learn-fdur). A gate set aside
+   (data-tone="aside") has stopped counting and keeps the colour of the subject. The limit itself is in learnRules.ts and is never drawn. */
+.ab-learn-rdays {
+  padding: 3px 9px;
+  border: 1px solid var(--ab-learn-s);
+  border-radius: 999px;
+  color: var(--ab-learn-s);
+  white-space: nowrap;
+}
+.ab-learn-rdt {
+  display: inline-block;
+}
+.ab-learn-rdays[data-tone="late"] .ab-learn-rdt {
+  color: #ff5d5d;
+}
+.ab-learn-rdays[data-tone="done"] .ab-learn-rdt {
+  color: #5be38a;
+}
+.ab-learn-rdays[data-flick] .ab-learn-rdt {
+  animation: ab-learn-flick var(--ab-learn-fdur) linear infinite;
+}
+.ab-learn-rdays[data-flick="1"] {
+  --ab-learn-flo: 0.85;
+  --ab-learn-fdur: 6s;
+}
+.ab-learn-rdays[data-flick="2"] {
+  --ab-learn-flo: 0.75;
+  --ab-learn-fdur: 4.5s;
+}
+.ab-learn-rdays[data-flick="3"] {
+  --ab-learn-flo: 0.65;
+  --ab-learn-fdur: 3.5s;
+}
+.ab-learn-rdays[data-flick="4"] {
+  --ab-learn-flo: 0.55;
+  --ab-learn-fdur: 2.7s;
+}
+.ab-learn-rdays[data-flick="5"] {
+  --ab-learn-flo: 0.45;
+  --ab-learn-fdur: 2s;
+}
+.ab-learn-rdays[data-flick="6"] {
+  --ab-learn-flo: 0.35;
+  --ab-learn-fdur: 1.4s;
+}
+.ab-learn-rdays[data-flick="7"] {
+  --ab-learn-flo: 0.25;
+  --ab-learn-fdur: 0.9s;
+}
+.ab-learn-rdays[data-flick="8"] {
+  --ab-learn-flo: 0.15;
+  --ab-learn-fdur: 0.55s;
+}
+@keyframes ab-learn-flick {
+  0%,
+  12%,
+  16%,
+  41%,
+  44%,
+  63%,
+  68%,
+  82%,
+  100% {
+    opacity: 1;
+  }
+  14%,
+  42.5%,
+  65%,
+  81%,
+  83% {
+    opacity: var(--ab-learn-flo);
+  }
+}
 .ab-learn-pbr {
   height: 3px;
   margin: -2px 0 10px;
@@ -481,6 +556,9 @@
     transition: none;
   }
   .ab-learn-pbr[data-all="true"] i {
+    animation: none;
+  }
+  .ab-learn-rdays[data-flick] .ab-learn-rdt {
     animation: none;
   }
 }

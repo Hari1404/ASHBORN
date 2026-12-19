@@ -292,6 +292,100 @@ export function regionLateDays(index: LearnIndex, key: string, facts: LearnFacts
   return Math.max(0, daysBetween(latest, f.gatePassedDay ?? today))
 }
 
+// ---- The strict limit of a region and the days tag (DECISIONS_LEARN.md 19ae) ----
+// The window above is the LOOSE one (seed minutes over the weekly pace). The days tag in the heading of a region is held to a STRICT limit,
+// worked out in days from the region itself: one day for every item, a day of revising (two for a region of 5 or more items) and the days of the gate.
+// It is the limit of a person who is dedicated but short of time and who forgets what he learned if a region drags on (the owner's words): not the
+// best case, and not a month either. It is never shown as a number; the screen only shows the days spent, and the word turns red on the limit day.
+export const REVISE_DAYS = 1
+export const REVISE_DAYS_BIG = 2
+export const BIG_REGION_ITEMS = 5
+
+// Days for the gate of each region. The 11 Python gates are written (PYG-1 to PYG-11): 1 to 3 days. Every other gate is NOT final and the owner
+// says it will be HARDER than the Python ones (19 Dec 2026), so none gets less than the hardest Python gate (3) and the multi-step ones get 4 or 5:
+// the git gates (exact repository states, several commands in a row), la/C (a whole network by hand) and prob/B (Bayes with two words).
+// When a gate is written, change its number here: the limit of its region follows.
+export const REGION_GATE_DAYS: Readonly<Record<string, number>> = {
+  "python/A": 1,
+  "python/B": 2,
+  "python/C": 2,
+  "python/D": 3,
+  "python/E": 3,
+  "python/F": 3,
+  "python/G": 2,
+  "python/H": 3,
+  "python/I": 3,
+  "python/J": 2,
+  "python/K": 3,
+  "numpy/NP-A": 3,
+  "numpy/NP-B": 4,
+  "numpy/NP-C": 4,
+  "numpy/NP-D": 4,
+  "numpy/NP-E": 4,
+  "numpy/NP-F": 3,
+  "pandas/PD-F": 3,
+  "pandas/PD-G": 4,
+  "pandas/PD-H": 4,
+  "pandas/PD-I": 3,
+  "pandas/PD-J": 4,
+  "pandas/PD-K": 3,
+  "terminal/TA": 3,
+  "terminal/TB": 4,
+  "git/A": 5,
+  "git/B": 5,
+  "git/C": 5,
+  "git/D": 5,
+  "la/A": 4,
+  "la/B": 4,
+  "la/C": 5,
+  "prob/A": 4,
+  "prob/B": 5,
+  "prob/C": 4,
+  "prob/D": 3,
+}
+
+// The strict limit of a region in days. A region with no number in REGION_GATE_DAYS falls back to the high end of its loose window (a test fails
+// when a region has no number, so the fallback is only a net).
+export function regionLimitDays(index: LearnIndex, key: string): number {
+  const at = regionOf(index, key)
+  const gate = REGION_GATE_DAYS[key]
+  if (gate === undefined) return regionWindowDays(index, key).high
+  const n = at.itemIds.length
+  return n + (n >= BIG_REGION_ITEMS ? REVISE_DAYS_BIG : REVISE_DAYS) + gate
+}
+
+// The flicker of the days word, from level 1 (very light) on day 2 to level 8 (very strong) on the last day before the limit. None on day 1
+// (just started) and none from the limit day on (the word is red then). Levels climb evenly over days 2 to limit-1.
+export const FLICK_LEVELS = 8
+export function flickLevel(days: number, limit: number): number | null {
+  if (days < 2 || days >= limit) return null
+  const span = limit - 3
+  if (span <= 0) return FLICK_LEVELS
+  return Math.min(FLICK_LEVELS, 1 + Math.floor(((days - 2) * (FLICK_LEVELS - 1)) / span))
+}
+
+export type RegionDaysTone = "running" | "late" | "done" | "aside"
+export type RegionDays = { days: number; limit: number; tone: RegionDaysTone; flick: number | null }
+
+// The days spent in a region, counted from the day it was started (that day is day 1) to today, and what the tag does with them. The count STOPS on the day
+// the gate was passed (done: green when passed on or before the limit day, red as a record when after) and on the day the gate was set aside (neutral
+// under the limit, red from it). While the gate is open: no flicker on day 1, flicker on days 2 to limit-1, red from the limit day. null for a region that
+// was never started, and when today is not known. Pure: the day of today is given by the caller.
+export function regionDays(index: LearnIndex, key: string, facts: LearnFacts, today: string | null): RegionDays | null {
+  const f = facts.regions[key]
+  if (f === undefined) return null
+  const passed = f.gatePassedDay ?? null
+  const aside = passed === null ? (f.gateSetAsideDay ?? null) : null
+  const end = passed ?? aside ?? today
+  if (end === null || !isDayText(end)) return null
+  const days = Math.max(1, daysBetween(f.startedDay, end) + 1)
+  const limit = regionLimitDays(index, key)
+  if (passed !== null) return { days, limit, tone: days <= limit ? "done" : "late", flick: null }
+  if (days >= limit) return { days, limit, tone: "late", flick: null }
+  if (aside !== null) return { days, limit, tone: "aside", flick: null }
+  return { days, limit, tone: "running", flick: flickLevel(days, limit) }
+}
+
 export function regionStatus(index: LearnIndex, key: string, facts: LearnFacts, opts: LearnOptions = {}): RegionStatus {
   const at = regionOf(index, key)
   const f = facts.regions[key]

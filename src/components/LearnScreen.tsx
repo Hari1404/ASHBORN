@@ -38,6 +38,7 @@ import {
 } from "@/lib/learnView"
 import { LITE_LEVEL, type LiteLevel } from "@/lib/lite"
 import { guideHash, parseAddress, type GuideAddress } from "@/lib/screens"
+import { localDay } from "@/lib/timerMaths"
 import { useLearnSpotlight } from "@/lib/useLearnSpotlight"
 import type { LearnControls } from "@/lib/useLearnState"
 import type { LearnTimeUse } from "@/lib/useLearnTimeUse"
@@ -82,6 +83,11 @@ function SubjectPage({ view, notice, backRef }: SubjectPageProps) {
             <h2 id={`ab-learn-r-${region.key}`} className="ab-learn-rname">
               {region.heading}
             </h2>
+            {region.days === null ? null : (
+              <span className="ab-learn-cap ab-learn-rdays" data-tone={region.days.tone} data-flick={region.days.flick ?? undefined}>
+                <span className="ab-learn-rdt">{region.days.text}</span>
+              </span>
+            )}
             <span className="ab-learn-cap ab-learn-rcount" data-done={region.finished ? "true" : undefined}>
               {region.count}
             </span>
@@ -279,6 +285,7 @@ export type LearnScreenProps = {
   index?: LearnIndex
   facts?: LearnFacts
   learn?: LearnControls | null // the state of the database (useLearnState, mounted once in GuideScreen); when given, its facts are the facts and the item card can Start, End and Undo
+  today?: string | null // the day of today (2026-12-10) for the days tag of a region; when it is not given, the server day of learn in the time zone of the device, and none without learn
   timeUse?: LearnTimeUse | null // the logged time (useLearnTimeUse, mounted once in GuideScreen); null or not given: the time is not known, so the card says only the range and End never warns
 }
 
@@ -337,6 +344,20 @@ function useGateIntent(rootRef: RefObject<HTMLElement | null>): void {
   }, [rootRef])
 }
 
+// The day of today for the days tag: the server's clock (learn.serverNowMs, the phone's clock is not trusted) turned into a calendar day in the time zone of the device. null when
+// there is no learn state yet, no server time, or no time zone: the tag is then not drawn.
+function learnToday(learn: LearnControls | null): string | null {
+  if (learn === null) return null
+  const now = learn.serverNowMs()
+  if (now === null) return null
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return typeof zone === "string" && zone !== "" ? localDay(now, zone) : null
+  } catch {
+    return null
+  }
+}
+
 export default function LearnScreen({
   address,
   proving = false,
@@ -344,9 +365,12 @@ export default function LearnScreen({
   index = LEARN_INDEX,
   facts: givenFacts = NO_FACTS,
   learn = null,
+  today: givenToday,
   timeUse = null,
 }: LearnScreenProps) {
   const facts = learn === null ? givenFacts : learn.facts
+  // useLearnState gives a new learn object at every render, and it renders again when the state is read again (the page comes back to the front), so a new day shows without a reload.
+  const today = useMemo(() => (givenToday !== undefined ? givenToday : learnToday(learn)), [givenToday, learn])
   const sessions = timeUse === null ? null : timeUse.sessions
   // Null until the logged time has been read (and again after a read that failed): null is NOT 0, so a time that is not known is never said as "No time logged".
   const timeTotals = useMemo(() => (sessions === null ? null : learnTimeTotals(index, sessions)), [index, sessions])
@@ -365,7 +389,7 @@ export default function LearnScreen({
   const tiles = useMemo(() => hubTiles(index, facts), [index, facts])
   const subjectId = resolved.view === "subject" ? resolved.subject : null
   const itemId = resolved.view === "subject" ? resolved.item : null
-  const view = useMemo(() => (subjectId === null ? null : subjectView(subjectId, index, facts)), [subjectId, index, facts])
+  const view = useMemo(() => (subjectId === null ? null : subjectView(subjectId, index, facts, today)), [subjectId, index, facts, today])
   const card = useMemo(() => (subjectId === null || itemId === null ? null : itemCard(subjectId, itemId, index, facts)), [subjectId, itemId, index, facts])
   const gate = useMemo(
     () => (subjectId === null || itemId === null || card !== null ? null : gateCard(subjectId, itemId, index, facts)),

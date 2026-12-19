@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest"
 import { FROZEN_GATE_TAGS, FROZEN_REGION_KEYS } from "../data/learn/frozenIds"
 import { SUBJECT_COLOURS, SUBJECT_IDS } from "../data/learn/subjectColours"
 import type { LearnItem, LearnRegion, LearnSubject } from "../data/learn/tier1"
-import { LEARN_INDEX, NO_FACTS, buildLearnIndex, type LearnFacts } from "./learnRules"
+import { LEARN_INDEX, NO_FACTS, buildLearnIndex, regionLimitDays, type LearnFacts } from "./learnRules"
 import { guideHash, parseAddress } from "./screens"
 import {
   OPEN_TIER,
   TIER_COUNT,
   capFirst,
+  daysText,
   gateReason,
   gateTagMap,
   guideOrder,
@@ -409,5 +410,66 @@ describe("the gate tags", () => {
     expect(resolveGuideAddress({ subject: "python", item: "pyg-1" })).toEqual({ view: "subject", subject: "python", item: "PYG-1", hash: "#guide/python/PYG-1", notice: null })
     expect(resolveGuideAddress({ subject: "numpy", item: "PYG-1" })).toMatchObject({ view: "subject", subject: "numpy", item: null })
     expect(resolveGuideAddress({ subject: "python", item: "PYG-99" })).toMatchObject({ item: null })
+  })
+})
+
+describe("the days tag of a region (DECISIONS_LEARN.md 19ae)", () => {
+  const started = (key: string, startedDay: string, over: Partial<LearnFacts["regions"][string]> = {}): LearnFacts => ({
+    items: {},
+    regions: { [key]: { startedDay, gatePassedDay: null, ...over } },
+  })
+
+  it("is the words just started on day 1, then the number of days, and 1 day only for a region passed on its first day", () => {
+    expect(daysText(1, "running")).toBe("Just started")
+    expect(daysText(2, "running")).toBe("2 days")
+    expect(daysText(10, "late")).toBe("10 days")
+    expect(daysText(1, "done")).toBe("1 day")
+    expect(daysText(1, "late")).toBe("1 day")
+    expect(daysText(1, "aside")).toBe("1 day")
+  })
+
+  it("is not there without facts, without today, or for a region that was never started", () => {
+    for (const r of subjectView("python", SMALL_INDEX, NO_FACTS, "2026-12-10")?.regions ?? []) expect(r.days).toBeNull()
+    for (const r of subjectView("python", SMALL_INDEX, started("python/A", "2026-12-01"))?.regions ?? []) expect(r.days).toBeNull()
+    const v = subjectView("python", SMALL_INDEX, started("python/A", "2026-12-01"), "2026-12-10")
+    expect(v?.regions[0].days).not.toBeNull()
+    expect(v?.regions[1].days).toBeNull()
+  })
+
+  it("says the days since the start, counting the start day: 1 December to 10 December is 10 days", () => {
+    const v = subjectView("python", LEARN_INDEX, started("python/F", "2026-12-01"), "2026-12-10")
+    const f = v?.regions.find((r) => r.key === "python/F")
+    expect(f?.days).toEqual({ text: "10 days", tone: "running", flick: 8 })
+    expect(v?.regions.filter((r) => r.days !== null)).toHaveLength(1)
+  })
+
+  it("says just started with no flicker on the day of the start", () => {
+    const v = subjectView("python", LEARN_INDEX, started("python/B", "2026-12-10"), "2026-12-10")
+    expect(v?.regions.find((r) => r.key === "python/B")?.days).toEqual({ text: "Just started", tone: "running", flick: null })
+  })
+
+  it("goes red on the limit day without a flicker, and the number says the days, not the limit", () => {
+    const limit = regionLimitDays(LEARN_INDEX, "python/B")
+    const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}`
+    const red = subjectView("python", LEARN_INDEX, started("python/B", day(1)), day(limit))
+    expect(red?.regions[1].days).toEqual({ text: `${limit} days`, tone: "late", flick: null })
+    const before = subjectView("python", LEARN_INDEX, started("python/B", day(1)), day(limit - 1))
+    expect(before?.regions[1].days).toMatchObject({ tone: "running", flick: 8 })
+  })
+
+  it("goes green and stops when the gate is passed, and keeps the Region finished words as they were", () => {
+    const f: LearnFacts = {
+      items: Object.fromEntries(LEARN_INDEX.regions.get("python/H")?.itemIds.map((id) => [id, { startedDay: "2026-12-01", doneDay: "2026-12-05" }]) ?? []),
+      regions: { "python/H": { startedDay: "2026-12-01", gatePassedDay: "2026-12-07" } },
+    }
+    const h = subjectView("python", LEARN_INDEX, f, "2027-03-01")?.regions.find((r) => r.key === "python/H")
+    expect(h?.days).toEqual({ text: "7 days", tone: "done", flick: null })
+    expect(h?.count).toBe("Region finished \u2726")
+  })
+
+  it("never draws the limit anywhere in the view", () => {
+    const v = subjectView("python", LEARN_INDEX, started("python/A", "2026-12-01"), "2026-12-03")
+    expect(JSON.stringify(v?.regions[0].days)).not.toContain("limit")
+    expect(v?.regions[0].days?.text).toBe("3 days")
   })
 })
