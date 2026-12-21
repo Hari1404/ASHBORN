@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest"
 import type { DayResult } from "./floorsRules"
 import {
   DAYS_MAX,
+  GOOD_FROM_LABEL,
+  GOOD_FROM_LINE,
+  GOOD_FROM_MAX,
+  GOOD_FROM_NOTE,
   SETTING_FIELDS,
   SETTING_NOTE,
   NO_AWAY,
@@ -10,9 +14,12 @@ import {
   awayRows,
   buildTower,
   checkDraft,
+  checkGoodFrom,
   dayLabel,
   draftOf,
   floorNumber,
+  goodFromDraftOf,
+  goodFromWhenEmpty,
   headLine,
   keepAway,
   rowLabel,
@@ -29,6 +36,7 @@ import {
 import { FAKE_SEED } from "./floorsFakeDb"
 import schemaFile from "../../supabase/floors_schema.sql?raw"
 import decisionsFile from "../../DECISIONS_FLOORS.md?raw"
+import dayColourFile from "../../DECISIONS_DAY_COLOUR.md?raw"
 import {
   FLOORS_FORMULA_VERSION,
   addDays,
@@ -432,6 +440,52 @@ describe("floorsView: SKIP TODAY and the settings of a floor (Packet 13F)", () =
 
   it("keeps the limits of the check the same as the limits that the database guards (floors_set_setting)", () => {
     expect(schemaFile).toContain("p_target not between 1 and " + String(TARGET_MAX) + " or p_days not between 1 and " + String(DAYS_MAX) + " or p_skips < 0 or p_skips >= p_days")
+  })
+
+  it("writes the field Good day from with the words of DECISIONS_DAY_COLOUR.md section 4 (planner's defaults, not locked by the owner)", () => {
+    expect(dayColourFile).toContain("| good_from | " + GOOD_FROM_LABEL + " | " + GOOD_FROM_LINE + " |")
+    expect(dayColourFile).toContain('"' + GOOD_FROM_NOTE + '"')
+    expect(GOOD_FROM_LABEL).toBe("Good day from")
+  })
+
+  it("keeps the limit of the minutes for GOOD the same as the limit that the database guards (floors_set_good_from)", () => {
+    expect(GOOD_FROM_MAX).toBe(1440)
+    expect(schemaFile).toContain("p_good_from not between 1 and " + String(GOOD_FROM_MAX))
+    expect(schemaFile).toContain("good_from between 1 and " + String(GOOD_FROM_MAX))
+  })
+
+  it("starts the field from the minutes typed for the floor, or from nothing", () => {
+    expect(goodFromDraftOf(undefined)).toBe("")
+    expect(goodFromDraftOf(100)).toBe("100")
+  })
+
+  it("finds nothing to save in a field that is as it was saved, empty or not", () => {
+    expect(checkGoodFrom("", undefined)).toEqual({ bad: false, value: null, changed: false })
+    expect(checkGoodFrom("100", 100)).toEqual({ bad: false, value: 100, changed: false })
+  })
+
+  it("gives the number to save, null for an empty field that empties it, and says what changed", () => {
+    expect(checkGoodFrom("100", undefined)).toEqual({ bad: false, value: 100, changed: true })
+    expect(checkGoodFrom(" 120 ", 100)).toEqual({ bad: false, value: 120, changed: true })
+    expect(checkGoodFrom("", 100)).toEqual({ bad: false, value: null, changed: true })
+    expect(checkGoodFrom("   ", 100)).toEqual({ bad: false, value: null, changed: true })
+    expect(checkGoodFrom("1", undefined).value).toBe(1)
+    expect(checkGoodFrom("1440", undefined).value).toBe(1440)
+  })
+
+  it("refuses what is not a whole number from 1 to 1440, and says it is bad", () => {
+    for (const text of ["0", "1441", "99999", "100000", "1.5", "-5", "1e2", "ten", "12 5"]) {
+      expect(checkGoodFrom(text, 100), text).toEqual({ bad: true, value: null, changed: false })
+    }
+  })
+
+  it("gives for an empty field the target of the next floor, and on the top floor its own target plus 60 (the same step as the day colour)", () => {
+    expect(goodFromWhenEmpty(60, 90)).toBe(90)
+    expect(goodFromWhenEmpty(120, 180)).toBe(180)
+    expect(goodFromWhenEmpty(300, undefined)).toBe(360)
+    // a next floor that is not above this one never gives a good line under the okay line
+    expect(goodFromWhenEmpty(300, 200)).toBe(301)
+    expect(goodFromWhenEmpty(300, 300)).toBe(301)
   })
 
   const SAVED: FloorSetting = { floor: 3, target: 120, days: 28, skips: 2 }

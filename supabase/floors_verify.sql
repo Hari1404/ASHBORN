@@ -1,5 +1,5 @@
 -- ASHBORN Floors database (Packet 13B): check that floors_schema.sql was run. Run in the Supabase SQL Editor AFTER floors_schema.sql.
--- Expected result: 22 rows. In every row the "result" column must equal the "expect" column.
+-- Expected result: 24 rows. In every row the "result" column must equal the "expect" column.
 -- It reads only the structure of the database and the seed of the seven floors: it writes nothing and needs no sign-in.
 select 'tables_exist' as check_name, (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('floor_settings', 'floor_state', 'floor_attempts', 'day_results', 'floor_events'))::text as result, '5' as expect
 union all
@@ -15,15 +15,15 @@ select 'signed_in_can_read_the_tables', (select count(*) from unnest(array['floo
 union all
 select 'signed_in_can_write_a_table', (select count(*) from unnest(array['floor_settings', 'floor_state', 'floor_attempts', 'day_results', 'floor_events']) as t cross join unnest(array['insert', 'update', 'delete', 'truncate']) as p where has_table_privilege('authenticated', 'public.' || t, p))::text, '0'
 union all
-select 'functions_exist', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('floors_default_settings', 'floors_load', 'floors_start', 'floors_set_setting', 'floors_apply'))::text, '5'
+select 'functions_exist', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('floors_default_settings', 'floors_load', 'floors_start', 'floors_set_setting', 'floors_set_good_from', 'floors_apply'))::text, '6'
 union all
 select 'one_apply_function', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'floors_apply')::text, '1'
 union all
-select 'anonymous_can_call_a_function', (select count(*) from unnest(array['public.floors_default_settings()', 'public.floors_load()', 'public.floors_start(date)', 'public.floors_set_setting(integer, integer, integer, integer)', 'public.floors_apply(integer, jsonb)']) as f where has_function_privilege('anon', f, 'execute'))::text, '0'
+select 'anonymous_can_call_a_function', (select count(*) from unnest(array['public.floors_default_settings()', 'public.floors_load()', 'public.floors_start(date)', 'public.floors_set_setting(integer, integer, integer, integer)', 'public.floors_set_good_from(integer, integer)', 'public.floors_apply(integer, jsonb)']) as f where has_function_privilege('anon', f, 'execute'))::text, '0'
 union all
-select 'signed_in_can_call_the_functions', (select count(*) from unnest(array['public.floors_default_settings()', 'public.floors_load()', 'public.floors_start(date)', 'public.floors_set_setting(integer, integer, integer, integer)', 'public.floors_apply(integer, jsonb)']) as f where has_function_privilege('authenticated', f, 'execute'))::text, '5'
+select 'signed_in_can_call_the_functions', (select count(*) from unnest(array['public.floors_default_settings()', 'public.floors_load()', 'public.floors_start(date)', 'public.floors_set_setting(integer, integer, integer, integer)', 'public.floors_set_good_from(integer, integer)', 'public.floors_apply(integer, jsonb)']) as f where has_function_privilege('authenticated', f, 'execute'))::text, '6'
 union all
-select 'the_three_writers_are_security_definer', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('floors_start', 'floors_set_setting', 'floors_apply') and p.prosecdef)::text, '3'
+select 'the_four_writers_are_security_definer', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('floors_start', 'floors_set_setting', 'floors_set_good_from', 'floors_apply') and p.prosecdef)::text, '4'
 union all
 select 'the_two_readers_are_not', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('floors_default_settings', 'floors_load') and p.prosecdef)::text, '0'
 union all
@@ -43,4 +43,8 @@ select 'seed_names', (select string_agg(name, '|' order by floor) from public.fl
 union all
 select 'seed_colours_and_glyphs', (select string_agg(colour || glyph, '|' order by floor) from public.floors_default_settings()), '#989898.|#ae9a8d~|#c97152*|#f0772do|#f9a129#|#f2cd6f8|#fdf6d8M'
 union all
-select 'load_without_sign_in', public.floors_load() ->> 'started', 'false';
+select 'load_without_sign_in', public.floors_load() ->> 'started', 'false'
+union all
+select 'good_from_column_exists', (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'floor_settings' and column_name = 'good_from' and is_nullable = 'YES')::text, '1'
+union all
+select 'good_from_is_checked', (select count(*) from pg_constraint where conrelid = 'public.floor_settings'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%good_from%1%1440%')::text, '1';

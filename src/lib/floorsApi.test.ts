@@ -10,10 +10,12 @@ import {
   floorsApply,
   floorsChange,
   floorsLoad,
+  floorsSetGoodFrom,
   floorsSetSetting,
   floorsStart,
   readApplyReply,
   readFloorsLoad,
+  readGoodFromReply,
   readSettingReply,
   type FloorsChange,
 } from "./floorsApi"
@@ -73,6 +75,32 @@ describe("readFloorsLoad (Packet 13C)", () => {
     expect(loaded?.looks[0]).toEqual({ floor: 1, name: "First step", colour: "#989898", glyph: "." })
     expect(loaded?.looks[6]).toEqual({ floor: 7, name: "The summit", colour: "#fdf6d8", glyph: "M" })
     expect(loaded?.state.beforeLastClose).toBeNull()
+  })
+
+  it("reads no good_from from a fresh start, and the number typed for a floor when there is one", () => {
+    const { db } = started()
+    expect(readFloorsLoad(db.loadJson())?.goodFrom).toEqual({})
+    db.setGoodFromJson(1, 100)
+    db.setGoodFromJson(4, 1440)
+    expect(readFloorsLoad(db.loadJson())?.goodFrom).toEqual({ 1: 100, 4: 1440 })
+    db.setGoodFromJson(1, null)
+    expect(readFloorsLoad(db.loadJson())?.goodFrom).toEqual({ 4: 1440 })
+  })
+
+  it("reads an answer of a database that does not send good_from yet as none (the app works before the SQL is run)", () => {
+    const { db } = started()
+    const old = db.loadJson() as { settings: Array<Record<string, unknown>> }
+    for (const item of old.settings) delete item.good_from
+    expect(readFloorsLoad(old)?.goodFrom).toEqual({})
+  })
+
+  it("refuses a good_from that is not a whole number from 1 to 1440", () => {
+    for (const bad of [0, 1441, 1.5, "90", true]) {
+      const { db } = started()
+      const answer = db.loadJson() as { settings: Array<Record<string, unknown>> }
+      answer.settings[0]!.good_from = bad
+      expect(() => readFloorsLoad(answer)).toThrow(FloorsError)
+    }
   })
 
   it("reads what the rules made, after days were closed through the database (hit, skip, miss)", () => {
@@ -221,6 +249,35 @@ describe("readApplyReply and readSettingReply (Packet 13C)", () => {
   it("reads the answer of a setting change", () => {
     expect(readSettingReply({ ok: true, version: 4 })).toBe(4)
     for (const value of [null, { ok: false, version: 4 }, { ok: true }, { ok: true, version: 0 }]) expect(() => readSettingReply(value)).toThrow(FloorsError)
+  })
+})
+
+describe("readGoodFromReply and floorsSetGoodFrom (Day colour)", () => {
+  it("takes ok and refuses anything else", () => {
+    expect(() => readGoodFromReply({ ok: true })).not.toThrow()
+    for (const value of [null, {}, { ok: false }, "ok", [true]]) expect(() => readGoodFromReply(value)).toThrow(FloorsError)
+  })
+
+  it("refuses a floor or a number that the database would refuse, before anything is sent", async () => {
+    for (const [floor, minutes] of [[0, 90], [1.5, 90], [1, 0], [1, 1441], [1, 90.5]] as const) {
+      await expect(floorsSetGoodFrom(floor, minutes)).rejects.toMatchObject({ kind: "BAD_SETTING" })
+    }
+  })
+
+  it("says NOT_READY when no connection is set up, for a number and for an empty one", async () => {
+    await expect(floorsSetGoodFrom(1, 90)).rejects.toMatchObject({ kind: "NOT_READY" })
+    await expect(floorsSetGoodFrom(1, null)).rejects.toMatchObject({ kind: "NOT_READY" })
+  })
+
+  it("is answered by the fake database as the SQL does: no version change, NOT_STARTED, BAD_FLOOR", () => {
+    const db = new FakeFloorsDb(DAY0)
+    expect(() => db.setGoodFromJson(1, 90)).toThrow(expect.objectContaining({ kind: "NOT_STARTED" }))
+    db.startJson(DAY0)
+    const version = (readFloorsLoad(db.loadJson()) as { version: number }).version
+    expect(db.setGoodFromJson(2, 130)).toEqual({ ok: true })
+    expect(readFloorsLoad(db.loadJson())?.version).toBe(version)
+    expect(() => db.setGoodFromJson(9, 90)).toThrow(expect.objectContaining({ kind: "BAD_FLOOR" }))
+    expect(() => db.setGoodFromJson(1, 0)).toThrow(expect.objectContaining({ kind: "BAD_SETTING" }))
   })
 })
 

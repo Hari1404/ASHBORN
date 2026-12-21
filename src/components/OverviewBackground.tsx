@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import GradientASCII from "@/components/GradientASCII"
 import { LITE_LEVEL } from "@/lib/lite"
+import { cutoffsOfDay, readConditionFloors } from "@/lib/conditionFloors"
+import type { FloorsLoaded } from "@/lib/floorsApi"
 import { CONDITION_WAIT_MS, conditionFromMinutes, presetOfCondition, type OverviewCondition } from "@/lib/overviewCondition"
 import { OVERVIEW_ASCII, OVERVIEW_PRESETS } from "@/lib/overviewLook"
 import { startIntroSound } from "@/lib/overviewSound"
@@ -16,25 +18,43 @@ import "../overview.css"
 // The sound of the intro (src/lib/overviewSound.ts) starts with the intro (never after it) and is stopped when the Overview goes away. It plays at most once a minute (the one minute rule of that file); the picture is the same either way.
 // A phone (lite level 1 or 2, src/lib/lite.ts) draws the characters at a pixel ratio of 1 instead of up to 2, which is a quarter of the pixels on a phone screen. The size of the cells stays 19 px: it is NOT drawn in the half-size box of the other backgrounds (CONNECTIONS.md C21), which would make the characters twice as big. The background never stands still, at any lite level.
 // See CONNECTIONS.md C59 and C64.
-async function readTodayMinutes(): Promise<number> {
-  const score = await timerDayScore(localDay(Date.now(), deviceTimeZone()))
+async function readTodayMinutes(day: string): Promise<number> {
+  const score = await timerDayScore(day)
   return score.creditedMinutes
 }
 
 // Reads the condition once, when the Overview opens. null while it is being read. skip is true when the caller gave the condition: then nothing is read.
+// The minutes and the floor are asked together and both have to come within CONDITION_WAIT_MS. Both in time: the condition of the minutes by the cut-offs of the floor. The minutes in time and the floor not: the same minutes by the fallback cut-offs (the Overview does not wait longer for the floor). No time at all: unknown at once, on every floor. The minutes not in time or not readable: unknown, as before.
 function useFoundCondition(skip: boolean): OverviewCondition | null {
   const [found, setFound] = useState<OverviewCondition | null>(null)
   useEffect(() => {
     if (skip) return
     let alive = true
-    function settle(minutes: number | null): void {
-      if (alive) setFound((before) => before ?? conditionFromMinutes(minutes))
+    const day = localDay(Date.now(), deviceTimeZone())
+    let minutes: number | null | undefined
+    let floors: FloorsLoaded | null | undefined
+    function settle(): void {
+      if (!alive) return
+      const condition = conditionFromMinutes(minutes === undefined ? null : minutes, cutoffsOfDay(floors === undefined ? null : floors, day))
+      setFound((before) => before ?? condition)
     }
-    const timer = window.setTimeout(() => settle(null), CONDITION_WAIT_MS)
-    readTodayMinutes().then(
-      (minutes) => settle(minutes),
-      () => settle(null),
+    const timer = window.setTimeout(settle, CONDITION_WAIT_MS)
+    readTodayMinutes(day).then(
+      (value) => {
+        minutes = value
+        // No time at all is unknown on every floor: there is nothing to wait for.
+        if (floors !== undefined || !(value > 0)) settle()
+      },
+      () => {
+        minutes = null
+        settle()
+      },
     )
+    // The floor of today (src/lib/conditionFloors.ts): never rejects, and null (never started, not readable, no connection) gives the fallback cut-offs.
+    readConditionFloors().then((value) => {
+      floors = value
+      if (minutes !== undefined) settle()
+    })
     return () => {
       alive = false
       window.clearTimeout(timer)

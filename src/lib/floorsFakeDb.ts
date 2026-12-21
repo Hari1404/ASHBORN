@@ -29,7 +29,7 @@ export const FAKE_SEED = [
   { floor: 7, name: "The summit", target: 300, days: 56, skips: 3, colour: "#fdf6d8", glyph: "M" },
 ]
 
-type Setting = (typeof FAKE_SEED)[number]
+type Setting = (typeof FAKE_SEED)[number] & { good_from: number | null }
 type Tables = {
   version: number
   lastClosed: string
@@ -86,7 +86,7 @@ export class FakeFloorsDb {
         ready: false,
         summit: false,
         movedUpOn: null,
-        settings: structuredClone(FAKE_SEED),
+        settings: FAKE_SEED.map((f) => ({ ...f, good_from: null })),
         attempts: [{ id: 1, floor: 1, started_on: firstDay, target: first.target, days: first.days, skips: first.skips, done: 0, skips_used: 0, ended_on: null, end_reason: null }],
         results: [],
         events: [],
@@ -105,6 +105,16 @@ export class FakeFloorsDb {
     setting.skips = skips
     this.tables.version += 1
     return { ok: true, version: this.tables.version }
+  }
+
+  // floors_set_good_from: the minutes for GOOD of one floor (null empties them). It changes no attempt and not the version.
+  setGoodFromJson(floor: number, goodFrom: number | null): unknown {
+    if (!Number.isInteger(floor) || (goodFrom !== null && (!Number.isInteger(goodFrom) || goodFrom < 1 || goodFrom > 1440))) throw new FloorsError("BAD_SETTING")
+    if (this.tables === null) throw new FloorsError("NOT_STARTED")
+    const setting = this.tables.settings.find((s) => s.floor === floor)
+    if (setting === undefined) throw new FloorsError("BAD_FLOOR")
+    setting.good_from = goodFrom
+    return { ok: true }
   }
 
   applyJson(version: number, change: FloorsChange): unknown {
@@ -222,6 +232,10 @@ export function fakePorts(world: FakeWorld): FloorsPorts {
     setSetting: async (floor, target, days, skips) => {
       guard()
       return (world.db.setSettingJson(floor, target, days, skips) as { version: number }).version
+    },
+    setGoodFrom: async (floor, goodFrom) => {
+      guard()
+      world.db.setGoodFromJson(floor, goodFrom)
     },
     apply: async (version, change) => {
       guard()

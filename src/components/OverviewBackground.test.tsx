@@ -45,7 +45,18 @@ vi.mock("@/lib/timerApi", () => ({
   },
 }))
 
+// Floors is replaced by a stand-in as well: the test says what floors_load answers (or that it never does, or that it fails).
+const floors = vi.hoisted(() => ({ calls: 0, answer: null as null | (() => Promise<unknown>) }))
+vi.mock("@/lib/floorsApi", () => ({
+  floorsLoad: () => {
+    floors.calls += 1
+    return floors.answer ? floors.answer() : Promise.reject(new Error("no floors answer was set"))
+  },
+}))
+
 import OverviewBackground from "./OverviewBackground"
+import { forgetConditionFloors } from "@/lib/conditionFloors"
+import { createFloorsState } from "@/lib/floorsRules"
 import { CONDITION_WAIT_MS, OVERVIEW_CONDITIONS, OVERVIEW_CONDITION_PRESET, type OverviewCondition } from "@/lib/overviewCondition"
 import { OVERVIEW_ASCII, OVERVIEW_PRESETS, OVERVIEW_PRESET_NAMES, type OverviewPresetName } from "@/lib/overviewLook"
 
@@ -106,6 +117,9 @@ beforeEach(() => {
   lib.props = []
   api.days = []
   api.answer = null
+  floors.calls = 0
+  floors.answer = null
+  forgetConditionFloors()
   sound.starts = 0
   sound.stops = 0
   sound.live = 0
@@ -254,6 +268,131 @@ describe("OverviewBackground: finding the condition itself", () => {
     await settle()
     expect(shown()).toBe(preset)
     expect(container?.querySelector(".ab-ascii-bg")?.getAttribute("data-condition")).toBe(condition)
+  })
+
+  // ---- the cut-offs follow the floor (src/lib/overviewCondition.ts, conditionCutoffsForDay) ----
+  // The seven floors of the seed, written again on purpose; the attempt starts long ago, so today is an open day of the current attempt.
+  const SEVEN = [
+    { floor: 1, target: 60, days: 14, skips: 1 },
+    { floor: 2, target: 90, days: 21, skips: 1 },
+    { floor: 3, target: 120, days: 28, skips: 2 },
+    { floor: 4, target: 180, days: 35, skips: 2 },
+    { floor: 5, target: 240, days: 42, skips: 3 },
+    { floor: 6, target: 270, days: 49, skips: 3 },
+    { floor: 7, target: 300, days: 56, skips: 3 },
+  ]
+  function onFloor(floor: number): () => Promise<unknown> {
+    return () => Promise.resolve({ version: 1, state: createFloorsState(SEVEN, "2020-01-01", floor), looks: [] })
+  }
+
+  it.each([
+    // floor, minutes, condition, preset
+    [1, 59, "notEnough", "rose"],
+    [1, 60, "okay", "corona"],
+    [1, 89, "okay", "corona"],
+    [1, 90, "good", "lagoon"],
+    [2, 100, "okay", "corona"],
+    [3, 150, "okay", "corona"],
+    [3, 180, "good", "lagoon"],
+    [4, 150, "notEnough", "rose"],
+    [7, 299, "notEnough", "rose"],
+    [7, 360, "good", "lagoon"],
+  ] as const)("on floor %s, %s credited minutes are %s and show %s", async (floor, creditedMinutes, condition, preset) => {
+    api.answer = () => Promise.resolve({ creditedMinutes })
+    floors.answer = onFloor(floor)
+    open()
+    await settle()
+    expect(shown()).toBe(preset)
+    expect(container?.querySelector(".ab-ascii-bg")?.getAttribute("data-condition")).toBe(condition)
+  })
+
+  it("asks the day score and the floor at the same moment, once each, and never the floor after the minutes", async () => {
+    const minutes = deferred<{ creditedMinutes: number }>()
+    api.answer = () => minutes.promise
+    floors.answer = onFloor(1)
+    open()
+    expect(api.days.length).toBe(1)
+    expect(floors.calls).toBe(1)
+    await act(async () => minutes.resolve({ creditedMinutes: 100 }))
+    expect(api.days.length).toBe(1)
+    expect(floors.calls).toBe(1)
+  })
+
+  it("judges the minutes by the old numbers (120 and 240) when the floor cannot be read", async () => {
+    api.answer = () => Promise.resolve({ creditedMinutes: 100 })
+    floors.answer = () => Promise.reject(new Error("offline"))
+    open()
+    await settle()
+    expect(shown()).toBe("rose")
+    api.answer = () => Promise.resolve({ creditedMinutes: 150 })
+    close()
+    open()
+    await settle()
+    expect(shown()).toBe("corona")
+  })
+
+  it("judges the minutes by the old numbers when Floors was never started (the answer is null)", async () => {
+    api.answer = () => Promise.resolve({ creditedMinutes: 150 })
+    floors.answer = () => Promise.resolve(null)
+    open()
+    await settle()
+    expect(shown()).toBe("corona")
+  })
+
+  it("does not wait longer than the wait for a floor that does not answer, and then uses the old numbers", async () => {
+    vi.useFakeTimers()
+    api.answer = () => Promise.resolve({ creditedMinutes: 100 })
+    floors.answer = () => new Promise(() => {})
+    open()
+    await act(async () => {
+      vi.advanceTimersByTime(CONDITION_WAIT_MS - 1)
+    })
+    expect(container?.querySelector(".ab-ascii-bg")).toBeNull()
+    await act(async () => {
+      vi.advanceTimersByTime(1)
+    })
+    // 100 minutes is rose by the old numbers (floor 1 would have said corona)
+    expect(shown()).toBe("rose")
+  })
+
+  it("keeps the look when the floor answers after the wait", async () => {
+    vi.useFakeTimers()
+    api.answer = () => Promise.resolve({ creditedMinutes: 100 })
+    const late = deferred<unknown>()
+    floors.answer = () => late.promise
+    open()
+    await act(async () => {}) // the minutes have answered, the floor has not
+    await act(async () => {
+      vi.advanceTimersByTime(CONDITION_WAIT_MS)
+    })
+    expect(shown()).toBe("rose")
+    const draws = lib.props.length
+    await act(async () => late.resolve({ version: 1, state: createFloorsState(SEVEN, "2020-01-01", 1), looks: [] }))
+    expect(shown()).toBe("rose")
+    expect(lib.props.length).toBe(draws)
+  })
+
+  it("opens as unknown at once for a day with no time, without waiting for the floor", async () => {
+    api.answer = () => Promise.resolve({ creditedMinutes: 0 })
+    floors.answer = () => new Promise(() => {})
+    open()
+    await settle()
+    expect(shown()).toBe("atmosphere")
+    expect(sound.starts).toBe(1)
+  })
+
+  it("opens as unknown when the day score cannot be read, whatever the floor says", async () => {
+    api.answer = () => Promise.reject(new Error("offline"))
+    floors.answer = onFloor(1)
+    open()
+    await settle()
+    expect(shown()).toBe("atmosphere")
+  })
+
+  it("does not ask for the floor when it is given the condition", () => {
+    floors.answer = onFloor(1)
+    open({ condition: "good" })
+    expect(floors.calls).toBe(0)
   })
 
   it("opens as unknown (Atmosphere) when the day score cannot be read", async () => {

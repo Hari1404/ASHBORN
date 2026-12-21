@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { forgetConditionFloors } from "@/lib/conditionFloors"
 import { FloorsError, type FloorLook } from "@/lib/floorsApi"
 import { floorsToday, skipBlock, type DayResult, type FloorsState, type SkipBlock, type StartOn } from "@/lib/floorsRules"
 import {
+  changeGoodFrom,
   changeSetting,
   openFloors,
   pressMoveUpFrom,
@@ -35,6 +37,8 @@ export type FloorsView = {
   problem: string | null
   state: FloorsState | null
   looks: FloorLook[]
+  // the minutes typed for GOOD, by floor (a floor with none is missing)
+  goodFrom: Record<number, number>
   today: string | null
   // null: SKIP TODAY is allowed. Otherwise the reason (only last_day, after_skip and no_skips have words on the screen). null too while there is no state.
   skipBlocked: SkipBlock | null
@@ -51,6 +55,8 @@ export type FloorsActions = {
   skip: () => Promise<Acted<SkipBlock> | null>
   moveUp: (fromFloor: number, startOn: StartOn) => Promise<Acted<never> | null>
   setSetting: (floor: number, target: number, days: number, skips: number) => Promise<boolean>
+  // The minutes from which a day on a floor is GOOD, or null to empty them. True when it was saved.
+  setGoodFrom: (floor: number, goodFrom: number | null) => Promise<boolean>
 }
 
 const FIRST: FloorsView = {
@@ -58,6 +64,7 @@ const FIRST: FloorsView = {
   problem: null,
   state: null,
   looks: [],
+  goodFrom: {},
   today: null,
   skipBlocked: null,
   closed: [],
@@ -94,6 +101,7 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
         problem: null,
         state: opened.loaded.state,
         looks: opened.loaded.looks,
+        goodFrom: opened.loaded.goodFrom,
         today: opened.today,
         skipBlocked: skipBlock(opened.loaded.state, opened.today),
         closed: closedNow ? opened.closed : old.closed,
@@ -148,16 +156,33 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
     return answer !== null
   }, [ports, run, show])
 
+  // A saved setting moves the cut-offs of the day colour (the target of a floor, the minutes for GOOD): the Overview must not go on with the answer it kept for a few seconds (src/lib/conditionFloors.ts).
+  const showAndForgetColour = useCallback(
+    (opened: Opened) => {
+      forgetConditionFloors()
+      show(opened)
+    },
+    [show],
+  )
+
   const skip = useCallback(() => run(() => pressSkipToday(ports), (answer) => showActed(answer, show)), [ports, run, show])
 
   const moveUp = useCallback((fromFloor: number, startOn: StartOn) => run(() => pressMoveUpFrom(ports, fromFloor, startOn), (answer) => showActed(answer, show)), [ports, run, show])
 
   const setSetting = useCallback(
     async (floor: number, target: number, days: number, skips: number) => {
-      const answer = await run(() => changeSetting(ports, floor, target, days, skips), show)
+      const answer = await run(() => changeSetting(ports, floor, target, days, skips), showAndForgetColour)
       return answer !== null
     },
-    [ports, run, show],
+    [ports, run, showAndForgetColour],
+  )
+
+  const setGoodFrom = useCallback(
+    async (floor: number, goodFrom: number | null) => {
+      const answer = await run(() => changeGoodFrom(ports, floor, goodFrom), showAndForgetColour)
+      return answer !== null
+    },
+    [ports, run, showAndForgetColour],
   )
 
   useEffect(() => {
@@ -182,7 +207,7 @@ export function useFloors(ports: FloorsPorts = realPorts): FloorsView & FloorsAc
     }
   }, [ports, readByItself])
 
-  return { ...view, refresh, start, skip, moveUp, setSetting }
+  return { ...view, refresh, start, skip, moveUp, setSetting, setGoodFrom }
 }
 
 function showActed<B>(answer: Acted<B>, show: (opened: Opened) => void): void {

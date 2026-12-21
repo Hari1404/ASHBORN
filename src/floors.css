@@ -773,7 +773,8 @@
   align-items: center;
 }
 
-.ab-floors-flabel {
+.ab-floors-flabel,
+.ab-floors-glabel {
   grid-column: 1;
   font-size: 10px;
   letter-spacing: 0.14em;
@@ -781,7 +782,8 @@
   color: var(--ab-floors-ink3);
 }
 
-.ab-floors-fline {
+.ab-floors-fline,
+.ab-floors-gline {
   grid-column: 1;
   font-size: 11px;
   line-height: 1.5;
@@ -804,6 +806,11 @@
   text-align: right;
 }
 
+.ab-floors-input::placeholder {
+  color: var(--ab-floors-ink3);
+  opacity: 1;
+}
+
 .ab-floors-input:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 1px;
@@ -821,7 +828,17 @@
   gap: 12px;
 }
 
-.ab-floors-note {
+/* The minutes for a GOOD day (Day colour): one more field under the three, with its own tick, set apart by a thin line because it applies at once and not from the next attempt. */
+.ab-floors-good {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ab-floors-line);
+}
+
+.ab-floors-note,
+.ab-floors-gnote {
   margin: 0;
   font-size: 11px;
   line-height: 1.5;
@@ -829,7 +846,8 @@
   color: var(--ab-floors-ink2);
 }
 
-.ab-floors-save {
+.ab-floors-save,
+.ab-floors-gsave {
   display: flex;
   flex: none;
   align-items: center;
@@ -848,22 +866,26 @@
     opacity 160ms var(--ab-floors-ease);
 }
 
-.ab-floors-save:active:not(:disabled) {
+.ab-floors-save:active:not(:disabled),
+.ab-floors-gsave:active:not(:disabled) {
   transform: scale(0.94);
 }
 
-.ab-floors-save:disabled {
+.ab-floors-save:disabled,
+.ab-floors-gsave:disabled {
   opacity: 0.3;
   cursor: default;
 }
 
 /* Saved: with nothing left to save the tick stays lit in the colour of the floor (no new word) until the next number is typed. */
-.ab-floors-save[data-done="on"]:disabled {
+.ab-floors-save[data-done="on"]:disabled,
+.ab-floors-gsave[data-done="on"]:disabled {
   background: var(--ab-floors-c);
   opacity: 1;
 }
 
-.ab-floors-save:focus-visible {
+.ab-floors-save:focus-visible,
+.ab-floors-gsave:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
@@ -959,7 +981,8 @@
   .ab-floors-button,
   .ab-floors-skipbtn,
   .ab-floors-gear,
-  .ab-floors-save {
+  .ab-floors-save,
+  .ab-floors-gsave {
     transition: none;
   }
 }

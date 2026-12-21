@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ComponentType } from "react"
 import Counter from "@/components/Counter"
+import { cutoffsOfDay, readConditionFloors } from "@/lib/conditionFloors"
+import type { FloorsLoaded } from "@/lib/floorsApi"
 import { LITE_LEVEL } from "@/lib/lite"
 import { conditionFromMinutes, type OverviewCondition } from "@/lib/overviewCondition"
 import {
@@ -46,6 +48,8 @@ export default function OverviewHud({ load = loadDayView }: { load?: DayViewLoad
   const [days, setDays] = useState<number>(countdownNow)
   const [day, setDay] = useState<DayState>({ kind: "loading" })
   const [opening, setOpening] = useState<Opening>({ kind: "closed" })
+  // The floor, for the cut-offs of the condition that the whole day screen opens with (conditionFromMinutes with cutoffsOfDay). It is read next to the day score and never holds it back: until it is there, or when Floors cannot be read, the fallback cut-offs judge the day.
+  const [floors, setFloors] = useState<FloorsLoaded | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -57,7 +61,11 @@ export default function OverviewHud({ load = loadDayView }: { load?: DayViewLoad
       const mine = ++latest
       try {
         if (zone === null) throw new Error("no time zone")
-        const score = await timerDayScore(localDay(now, zone))
+        const today = localDay(now, zone)
+        void readConditionFloors().then((loaded) => {
+          if (alive && mine === latest) setFloors(loaded)
+        })
+        const score = await timerDayScore(today)
         if (alive && mine === latest) setDay({ kind: "ready", score })
       } catch {
         if (alive && mine === latest) setDay((before) => (before.kind === "ready" ? before : { kind: "error" }))
@@ -117,7 +125,7 @@ export default function OverviewHud({ load = loadDayView }: { load?: DayViewLoad
               busy: opening.kind === "loading",
               failed: opening.kind === "failed",
               onOpen: () => {
-                if (opening.kind !== "loading") openDay(day.score.day, conditionFromMinutes(day.score.creditedMinutes))
+                if (opening.kind !== "loading") openDay(day.score.day, conditionFromMinutes(day.score.creditedMinutes, cutoffsOfDay(floors, day.score.day)))
               },
               onWarm: warm,
             }}

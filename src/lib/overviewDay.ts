@@ -1,6 +1,6 @@
 import { dayLearnOf, DAY_LEARN_NO_SUBJECT, type DayBarLearn } from "@/lib/dayLearn"
 import type { LearnIndex } from "@/lib/learnRules"
-import { CONDITION_MINUTES, presetOfCondition, type OverviewCondition } from "@/lib/overviewCondition"
+import { CONDITION_MINUTES, presetOfCondition, type ConditionCutoffs, type OverviewCondition } from "@/lib/overviewCondition"
 import type { DayScore, DaySession } from "@/lib/timerApi"
 import { parseServerTimeMs, qualityOf, type Quality } from "@/lib/timerMaths"
 
@@ -242,16 +242,18 @@ export function daySentence(score: Pick<DayScore, "sessions" | "shortSessions" |
 
 // The extra line under the sentence (Day screen idea 3): how far the day is from the NEXT level, as a fact and never a verdict. The levels are the conditions of C64: notEnough (Rose) is next to okay (Corona) at CONDITION_MINUTES.okayFrom, okay is next to good (Lagoon) at CONDITION_MINUTES.goodFrom; unknown has no next level and good is the top one, so both give no line (null), and so does a day whose minutes are not past zero or are already at the next level (the condition given and the minutes then disagree, and nothing is guessed). condition is the condition the day is DRAWN in (the screen's colours), creditedMinutes the day number of the day score (so it can differ from the total of the tag bar, which is why the words say \"about\"). The minutes are rounded to the nearest 5; under 5 it says \"Under 5\". isToday picks the wording: \"About 70 minutes to Corona.\" for today, which can still change, and \"About 70 minutes short of Corona.\" for a day that is over. The name of the level is the name of its look (Corona, Lagoon). It never replaces the sentence.
 export const DAY_NOTE_ROUND_MINUTES = 5
-export function dayNote(input: { condition: OverviewCondition; creditedMinutes: number | null; isToday: boolean }): string | null {
+export function dayNote(input: { condition: OverviewCondition; creditedMinutes: number | null; isToday: boolean; cutoffs?: ConditionCutoffs }): string | null {
   const { condition, creditedMinutes, isToday } = input
+  // The cut-offs of the floor of that day (conditionCutoffsForDay, C64); without them the fallback minutes.
+  const cutoffs = input.cutoffs ?? CONDITION_MINUTES
   if (creditedMinutes === null || !Number.isFinite(creditedMinutes) || creditedMinutes <= 0) return null
   let target: number
   let next: OverviewCondition
   if (condition === "notEnough") {
-    target = CONDITION_MINUTES.okayFrom
+    target = cutoffs.okayFrom
     next = "okay"
   } else if (condition === "okay") {
-    target = CONDITION_MINUTES.goodFrom
+    target = cutoffs.goodFrom
     next = "good"
   } else {
     return null
@@ -343,6 +345,7 @@ export function dayObservation(input: {
   sessions: readonly DaySession[]
   deviceZone: string
   learnIndex?: LearnIndex
+  cutoffs?: ConditionCutoffs
 }): string | null {
   let placed: PlacedSession[] | null = null
   const placedNow = (): PlacedSession[] => (placed ??= placeSessions(input.sessions, input.deviceZone))

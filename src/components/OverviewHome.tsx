@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react"
+import { cutoffsOfDay, readConditionFloorsWithin } from "@/lib/conditionFloors"
 import { LITE_LEVEL } from "@/lib/lite"
 import { homeModel, type HomeModel } from "@/lib/overviewHome"
 import { HUD_REFRESH_MS } from "@/lib/overviewHud"
@@ -10,7 +11,7 @@ import "../overview.css"
 // The glass panel in the middle of the Overview (CONNECTIONS.md C108). It takes the place of the temporary block (title line, email, note, Sign out button): the name of the screen, the email, Sign out, and what was done today.
 // "Today by task": a bar with one pill for each task, as wide as its time, and under it one row for each task with its time and its share. "Sessions today" (laptop only, the css hides it on a phone): one row for each saved session, the latest first. Both come from the sessions of the local day, laid out by overviewHome.ts.
 // It asks again every minute, when the page comes back to the front and when the window gets focus (the same readings as the HUD, C60), so a session that has just ended shows up. A failed reading keeps the last good picture; before the first good one it says so. The running session is not saved yet, so it is not here until it ends.
-// The tint of the glass is the bright colour of the condition of the day (the palette of the whole day screen, C64); it is the colour of Atmosphere until the day is read. A phone (lite level 1 or 2) gets a plain dark box instead of the blur.
+// The tint of the glass is the bright colour of the condition of the day (the palette of the whole day screen, C64), judged by the cut-offs of the floor of today (read next to the day, never held back for longer than CONDITION_WAIT_MS; without a floor the fallback cut-offs judge); it is the colour of Atmosphere until the day is read. A phone (lite level 1 or 2) gets a plain dark box instead of the blur.
 type HomeState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; model: HomeModel }
 
 function zoneOrNull(): string | null {
@@ -33,8 +34,8 @@ export default function OverviewHome({ title, email, onSignOut }: { title: strin
         const zone = zoneOrNull()
         if (zone === null) throw new Error("no time zone")
         const day = localDay(Date.now(), zone)
-        const [score, sessions] = await Promise.all([timerDayScore(day), timerDaySessions(day)])
-        const model = homeModel({ day, zone, score, sessions })
+        const [score, sessions, floors] = await Promise.all([timerDayScore(day), timerDaySessions(day), readConditionFloorsWithin()])
+        const model = homeModel({ day, zone, score, sessions, cutoffs: cutoffsOfDay(floors, day) })
         if (alive && mine === latest) setHome({ kind: "ready", model })
       } catch {
         if (alive && mine === latest) setHome((before) => (before.kind === "ready" ? before : { kind: "error" }))

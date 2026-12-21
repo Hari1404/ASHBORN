@@ -40,8 +40,30 @@ vi.mock("@/lib/lite", () => ({
   },
 }))
 
+// Floors is replaced by a stand-in too (no real call from a test): null means Floors was never started, a floor number gives a state of the seven floors on that floor, and hang makes the answer never come.
+const floors = vi.hoisted(() => ({ floor: null as number | null, hang: false }))
+vi.mock("@/lib/floorsApi", async () => {
+  const { createFloorsState } = await import("@/lib/floorsRules")
+  const seven = [
+    { floor: 1, target: 60, days: 14, skips: 1 },
+    { floor: 2, target: 90, days: 21, skips: 1 },
+    { floor: 3, target: 120, days: 28, skips: 2 },
+    { floor: 4, target: 180, days: 35, skips: 2 },
+    { floor: 5, target: 240, days: 42, skips: 3 },
+    { floor: 6, target: 270, days: 49, skips: 3 },
+    { floor: 7, target: 300, days: 56, skips: 3 },
+  ]
+  return {
+    floorsLoad: () => {
+      if (floors.hang) return new Promise(() => {})
+      return Promise.resolve(floors.floor === null ? null : { version: 1, state: createFloorsState(seven, "2020-01-01", floors.floor), looks: [] })
+    },
+  }
+})
+
+import { forgetConditionFloors } from "@/lib/conditionFloors"
 import OverviewDayView from "./OverviewDayView"
-import { conditionFromMinutes, dayPaletteOf, OVERVIEW_CONDITIONS, type OverviewCondition } from "@/lib/overviewCondition"
+import { CONDITION_WAIT_MS, conditionFromMinutes, dayPaletteOf, OVERVIEW_CONDITIONS, type OverviewCondition } from "@/lib/overviewCondition"
 import { buildDayView, dayLegendFor } from "@/lib/overviewDay"
 
 // AB:OVERVIEW.TESTS:START
@@ -171,6 +193,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   delete (window as { matchMedia?: unknown }).matchMedia
   beam.props = []
+  floors.floor = null
+  floors.hang = false
+  forgetConditionFloors()
   api.scoreDays = []
   api.sessionDays = []
   api.scores = []
@@ -1214,6 +1239,34 @@ describe("the week: the days of this week up to today", () => {
       expect(bars).toHaveLength(2)
       for (const bar of bars) expect(bar.style.background).toBe(drawn(colors[bar.dataset.quality as keyof typeof colors]))
       expect(all(".ab-day-swatch").map((swatch) => swatch.style.background)).toEqual([colors.meh, colors.solid, colors.deep, colors.flow].map(drawn))
+    })
+
+    it.each([
+      [null, "notEnough"],
+      [1, "good"],
+      [2, "okay"],
+      [3, "notEnough"],
+    ] as const)("of a day chosen in the week row with 100 credited minutes are judged by the floor (floor %s gives %s)", async (floor, expected) => {
+      floors.floor = floor
+      await show({ condition: "okay" })
+      await pass(BLACK_MS)
+      await answer()
+      await click(chip("Tuesday"))
+      await answer({ index: 1, score: tueScore(100), sessions: TUE_SESSIONS })
+      expect(q(".ab-day")?.getAttribute("data-condition")).toBe(expected)
+      expect(lastBeam().color).toBe(dayPaletteOf(expected).beam)
+    })
+
+    it("do not wait for a floor that does not come: after CONDITION_WAIT_MS the day is judged by the fallback cut-offs", async () => {
+      floors.hang = true
+      await show({ condition: "okay" })
+      await pass(BLACK_MS)
+      await answer()
+      await pass(CONDITION_WAIT_MS)
+      await click(chip("Tuesday"))
+      await answer({ index: 1, score: tueScore(100), sessions: TUE_SESSIONS })
+      await pass(CONDITION_WAIT_MS)
+      expect(q(".ab-day")?.getAttribute("data-condition")).toBe("notEnough")
     })
 
     it("of today are always the condition the button gave, also when today is chosen again and its minutes now say another condition", async () => {

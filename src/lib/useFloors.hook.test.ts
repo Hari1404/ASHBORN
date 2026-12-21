@@ -5,6 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The real database client is never made: no test calls the network. The database is the stand-in of floorsFakeDb.ts.
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
+// The reading of the floor that the Overview keeps for a few seconds (conditionFloors.ts) is replaced by a counter: the hook has to forget it when a setting is saved.
+const forgot = vi.hoisted(() => ({ calls: 0 }))
+vi.mock("@/lib/conditionFloors", () => ({
+  forgetConditionFloors: () => {
+    forgot.calls += 1
+  },
+}))
 
 import { FloorsError, type FloorsLoaded } from "./floorsApi"
 import { fakePorts, newWorld, type FakeWorld } from "./floorsFakeDb"
@@ -91,6 +98,7 @@ beforeEach(() => {
   w = newWorld(DAY0, noonOf(DAY0))
   const base = fakePorts(w)
   loads = 0
+  forgot.calls = 0
   loadHooks = []
   ports = {
     ...base,
@@ -293,6 +301,33 @@ describe("useFloors: the buttons (Packet 13C)", () => {
     expect(refused).toBe(false)
     expect(view.status).toBe("problem")
     expect(view.problem).toBe("BAD_SETTING")
+  })
+
+  it("setGoodFrom(): says true and shows the number, empties it with null, and says false with a problem when the database refuses", async () => {
+    await started()
+    await mount()
+    expect(view.goodFrom).toEqual({})
+    expect(await press(() => view.setGoodFrom(1, 100))).toBe(true)
+    expect(view.goodFrom).toEqual({ 1: 100 })
+    expect(view.state?.settings[0]).toEqual({ floor: 1, target: 60, days: 14, skips: 1 })
+    expect(await press(() => view.setGoodFrom(1, null))).toBe(true)
+    expect(view.goodFrom).toEqual({})
+    expect(await press(() => view.setGoodFrom(1, 0))).toBe(false)
+    expect(view.status).toBe("problem")
+    expect(view.problem).toBe("BAD_SETTING")
+  })
+
+  it("forgets what the Overview kept about the floor when a setting is saved, and not when the database refuses it", async () => {
+    await started()
+    await mount()
+    expect(forgot.calls).toBe(0)
+    await press(() => view.setGoodFrom(1, 100))
+    expect(forgot.calls).toBe(1)
+    await press(() => view.setSetting(1, 75, 10, 2))
+    expect(forgot.calls).toBe(2)
+    await press(() => view.setGoodFrom(1, 0))
+    await press(() => view.setSetting(1, 0, 10, 2))
+    expect(forgot.calls).toBe(2)
   })
 
   it("gives null from a button that failed, and the view says why", async () => {

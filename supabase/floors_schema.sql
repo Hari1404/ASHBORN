@@ -3,7 +3,7 @@
 -- The RULES of Floors (what a hit, a skip and a miss are, the catch-up close, SKIP TODAY, Move Up) are NOT in this file. They are in src/lib/floorsRules.ts: one copy only
 -- (DECISIONS_FLOORS.md, CONNECTIONS.md C103). This file stores what the rules produce, and it guards the writing.
 --
--- Who writes: only floors_start, floors_set_setting and floors_apply (all three security definer). Nobody writes a table directly.
+-- Who writes: only floors_start, floors_set_setting, floors_set_good_from and floors_apply (all four security definer). Nobody writes a table directly.
 -- A closed day is written once and no function here changes or deletes it (F10). A setting change never touches an attempt that has started (F9).
 -- Every change of the state goes through floors_apply in ONE transaction and is refused as STALE when the state moved on since the app read it
 -- (two devices, a retry, a second press of Move Up). The app then reads the state again and works it out again.
@@ -13,6 +13,7 @@
 --   1 to 1440 = a target in minutes (a day has 1440 minutes)
 --   1 to 365  = the days of a window; skips are 0 up to (days - 1)
 --   40        = the longest name of a floor
+--   1 to 1440 = good_from, the minutes typed for a GOOD day on a floor (Day colour, 20 Dec 2026). It is NOT a rule of Floors: no attempt copies it and no rule reads it. It is empty (null) until a number is typed.
 -- The seed of the seven floors (floors_default_settings) is from DECISIONS_FLOORS.md section 2 and P5 (answered ok on 2026-12-11): the targets are MINUTES.
 
 -- 1. The settings of the floors of one person (one row per floor). Name, colour and glyph are for the screens; target, days and skips are what an attempt copies when it starts.
@@ -25,10 +26,14 @@ create table if not exists public.floor_settings (
   skips integer not null check (skips >= 0),
   colour text not null check (colour ~ '^#[0-9a-f]{6}$'),
   glyph text not null check (char_length(glyph) = 1),
+  good_from integer check (good_from between 1 and 1440),
   updated_at timestamptz not null default now(),
   primary key (user_id, floor),
   check (skips < days)
 );
+
+-- 1b. For a database where floor_settings was made before good_from existed (safe to run again: it does nothing when the column is there).
+alter table public.floor_settings add column if not exists good_from integer check (good_from between 1 and 1440);
 
 -- 2. The small state row of one person: where Floors stands. "version" goes up by one with every change; it is what makes a stale change refused.
 create table if not exists public.floor_state (
@@ -149,7 +154,7 @@ $$;
 
 -- 8. floors_load(): the whole state of the signed-in person, as one answer. Read-only. {"started": false} when Floors was never started (or nobody is signed in).
 --    Answer keys: started, version, last_closed, pending_skip, ready, summit, moved_up_on, settings, attempts, results, events.
---    A setting has: floor, name, target, days, skips, colour, glyph. An attempt has: id, floor, started_on, target, days, skips, done, skips_used, ended_on, end_reason.
+--    A setting has: floor, name, target, days, skips, colour, glyph, good_from (null while none is typed). An attempt has: id, floor, started_on, target, days, skips, done, skips_used, ended_on, end_reason.
 --    A result has: date, score, sessions, formula_version, status, floor, attempt_id. An event has: type, date, floor, attempt_id, data.
 create or replace function public.floors_load()
 returns jsonb
@@ -166,7 +171,7 @@ as $$
     'ready', st.ready,
     'summit', st.summit,
     'moved_up_on', st.moved_up_on,
-    'settings', (select coalesce(jsonb_agg(jsonb_build_object('floor', f.floor, 'name', f.name, 'target', f.target, 'days', f.days, 'skips', f.skips, 'colour', f.colour, 'glyph', f.glyph) order by f.floor), '[]'::jsonb)
+    'settings', (select coalesce(jsonb_agg(jsonb_build_object('floor', f.floor, 'name', f.name, 'target', f.target, 'days', f.days, 'skips', f.skips, 'colour', f.colour, 'glyph', f.glyph, 'good_from', f.good_from) order by f.floor), '[]'::jsonb)
                  from public.floor_settings f where f.user_id = st.user_id),
     'attempts', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'floor', a.floor, 'started_on', a.started_on, 'target', a.target, 'days', a.days, 'skips', a.skips, 'done', a.done, 'skips_used', a.skips_used, 'ended_on', a.ended_on, 'end_reason', a.end_reason) order by a.id), '[]'::jsonb)
                  from public.floor_attempts a where a.user_id = st.user_id),
@@ -246,6 +251,39 @@ begin
   end if;
   update public.floor_state set version = version + 1, updated_at = now() where user_id = uid returning version into v;
   return jsonb_build_object('ok', true, 'version', v);
+end
+$$;
+
+-- 10b. floors_set_good_from(floor, good_from): sets the minutes from which a day on one floor is GOOD (Day colour, 20 Dec 2026), or empties them with null
+--     (then GOOD is the target of the next floor, worked out in the app: conditionCutoffsForDay). It is not a rule of Floors: it changes no attempt, no result and NOT the version,
+--     so a change that is on its way from another device is not made stale by it. It applies to every day of that floor at once.
+--     Errors: NOT_SIGNED_IN, BAD_SETTING (a floor that is null, or a number outside 1 to 1440), NOT_STARTED, BAD_FLOOR.
+create or replace function public.floors_set_good_from(p_floor integer, p_good_from integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'NOT_SIGNED_IN';
+  end if;
+  if p_floor is null or (p_good_from is not null and p_good_from not between 1 and 1440) then
+    raise exception 'BAD_SETTING';
+  end if;
+  perform 1 from public.floor_state where user_id = uid;
+  if not found then
+    raise exception 'NOT_STARTED';
+  end if;
+  update public.floor_settings
+  set good_from = p_good_from, updated_at = now()
+  where user_id = uid and floor = p_floor;
+  if not found then
+    raise exception 'BAD_FLOOR';
+  end if;
+  return jsonb_build_object('ok', true);
 end
 $$;
 
@@ -395,9 +433,11 @@ revoke all on function public.floors_default_settings() from public, anon;
 revoke all on function public.floors_load() from public, anon;
 revoke all on function public.floors_start(date) from public, anon;
 revoke all on function public.floors_set_setting(integer, integer, integer, integer) from public, anon;
+revoke all on function public.floors_set_good_from(integer, integer) from public, anon;
 revoke all on function public.floors_apply(integer, jsonb) from public, anon;
 grant execute on function public.floors_default_settings() to authenticated;
 grant execute on function public.floors_load() to authenticated;
 grant execute on function public.floors_start(date) to authenticated;
 grant execute on function public.floors_set_setting(integer, integer, integer, integer) to authenticated;
+grant execute on function public.floors_set_good_from(integer, integer) to authenticated;
 grant execute on function public.floors_apply(integer, jsonb) to authenticated;

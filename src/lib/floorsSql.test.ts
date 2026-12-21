@@ -24,6 +24,7 @@ const FUNCTIONS = [
   "floors_load()",
   "floors_start(date)",
   "floors_set_setting(integer, integer, integer, integer)",
+  "floors_set_good_from(integer, integer)",
   "floors_apply(integer, jsonb)",
 ]
 
@@ -40,7 +41,7 @@ const fields = (type: string) => {
 }
 
 describe("the Floors SQL file: what it makes and who may touch it (Packet 13B)", () => {
-  it("makes exactly the five tables and the five functions", () => {
+  it("makes exactly the five tables and the six functions", () => {
     expect([...sql.matchAll(/create table if not exists public\.(\w+) \(/g)].map((m) => m[1])).toEqual(TABLES)
     expect([...sql.matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1])).toEqual(
       FUNCTIONS.map((f) => f.split("(")[0]),
@@ -66,8 +67,8 @@ describe("the Floors SQL file: what it makes and who may touch it (Packet 13B)",
     expect(sql).not.toMatch(/^grant .* to .*anon/m)
   })
 
-  it("lets only the three writers pass row level security, each with an empty search path", () => {
-    for (const name of ["floors_start", "floors_set_setting", "floors_apply"]) {
+  it("lets only the four writers pass row level security, each with an empty search path", () => {
+    for (const name of ["floors_start", "floors_set_setting", "floors_set_good_from", "floors_apply"]) {
       expect(body(name)).toContain("security definer\nset search_path = ''")
       expect(body(name)).toContain("if uid is null then\n    raise exception 'NOT_SIGNED_IN';")
     }
@@ -164,11 +165,58 @@ describe("the guards of the writers (Packet 13B)", () => {
   })
 })
 
+describe("the minutes typed for GOOD (Day colour, 20 Dec 2026)", () => {
+  const setGood = body("floors_set_good_from")
+
+  it("keeps good_from on the settings of a floor, empty allowed and 1 to 1440 when there is one, also in a database made before it", () => {
+    expect(sql).toContain("good_from integer check (good_from between 1 and 1440),")
+    expect(sql).toContain("alter table public.floor_settings add column if not exists good_from integer check (good_from between 1 and 1440);")
+    expect(sql).not.toContain("good_from integer not null")
+  })
+
+  it("is no rule of Floors: the rules do not keep it, no attempt copies it and the seed leaves it empty", () => {
+    expect(fields("FloorSetting")).not.toContain("goodFrom")
+    expect(rules).not.toContain("good_from")
+    expect(body("floors_start")).not.toContain("good_from")
+    expect(body("floors_default_settings")).not.toContain("good_from")
+    expect(body("floors_apply")).not.toContain("good_from")
+  })
+
+  it("loads it with every setting, as null while none is typed", () => {
+    expect(body("floors_load")).toContain("'glyph', f.glyph, 'good_from', f.good_from)")
+  })
+
+  it("sets it for one floor, or empties it with null, and refuses a number outside 1 to 1440", () => {
+    expect(setGood).toContain("p_floor integer, p_good_from integer)\nreturns jsonb")
+    expect(setGood).toContain("if p_floor is null or (p_good_from is not null and p_good_from not between 1 and 1440) then\n    raise exception 'BAD_SETTING';")
+    expect(setGood).toContain("set good_from = p_good_from, updated_at = now()\n  where user_id = uid and floor = p_floor;")
+    expect(setGood).toContain("raise exception 'NOT_STARTED';")
+    expect(setGood).toContain("raise exception 'BAD_FLOOR';")
+  })
+
+  it("changes no attempt, no result and not the version, so a change on its way is not made stale", () => {
+    expect(setGood).not.toContain("version")
+    expect(setGood).not.toContain("floor_attempts")
+    expect(setGood).not.toContain("day_results")
+    expect(setGood).not.toContain("floor_events")
+    expect(setGood).not.toContain("floor_state set")
+    expect(setGood.match(/update public\./g)).toHaveLength(1)
+  })
+})
+
 describe("the Floors verify file (Packet 13B)", () => {
-  it("has 22 rows and says so", () => {
-    expect(verify).toContain("Expected result: 22 rows.")
-    expect(verify.match(/^select '/gm)).toHaveLength(22)
-    expect(verify.match(/^union all$/gm)).toHaveLength(21)
+  it("has 24 rows and says so", () => {
+    expect(verify).toContain("Expected result: 24 rows.")
+    expect(verify.match(/^select '/gm)).toHaveLength(24)
+    expect(verify.match(/^union all$/gm)).toHaveLength(23)
+  })
+
+  it("checks the column good_from, and the six functions with the four writers", () => {
+    expect(verify).toContain("column_name = 'good_from' and is_nullable = 'YES'")
+    expect(verify).toContain("'good_from_is_checked'")
+    expect(verify).toContain("'public.floors_set_good_from(integer, integer)'")
+    expect(verify).toContain("select 'the_four_writers_are_security_definer'")
+    expect(verify).toContain("p.proname in ('floors_start', 'floors_set_setting', 'floors_set_good_from', 'floors_apply') and p.prosecdef)::text, '4'")
   })
 
   it("expects the seed of the seven floors", () => {

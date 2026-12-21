@@ -1054,6 +1054,164 @@ describe("FloorsScreen: the settings of a floor (Packet 13F)", () => {
     expect(button?.disabled).toBe(false)
     expect(w.db.tables?.attempts[0].skips).toBe(1)
   })
+
+  // ---- the minutes for a GOOD day (Day colour, 20 Dec 2026) ----
+  const pressGoodSave = (floor: number) => press(".ab-floors-gsave", floor)
+
+  function goodField(floor: number): HTMLInputElement {
+    const input = rowOf(floor).querySelector<HTMLInputElement>("#ab-floors-set-" + String(floor) + "-good")
+    if (input === null) throw new Error("no good field")
+    return input
+  }
+
+  async function typeGood(floor: number, value: string): Promise<void> {
+    const input = goodField(floor)
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    await act(async () => {
+      setter?.call(input, value)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  function goodSaveShut(floor: number): boolean {
+    return (rowOf(floor).querySelector(".ab-floors-gsave") as HTMLButtonElement).disabled
+  }
+
+  it("shows Good day from under the three numbers: empty, with the number that empty stands for in grey, its line and its note, and the three fields as they were", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    const set = rowOf(3)
+    expect(Array.from(set.querySelectorAll(".ab-floors-flabel")).map((l) => l.textContent)).toEqual(["Target", "Days", "Skips"])
+    expect(set.querySelector(".ab-floors-glabel")?.textContent).toBe("Good day from")
+    expect((set.querySelector(".ab-floors-glabel") as HTMLLabelElement).htmlFor).toBe("ab-floors-set-3-good")
+    expect(goodField(3).value).toBe("")
+    // the next floor has a target of 180
+    expect(goodField(3).placeholder).toBe("180")
+    expect(goodField(3).inputMode).toBe("numeric")
+    expect(goodField(3).getAttribute("aria-describedby")).toBe("ab-floors-set-3-good-line")
+    expect(set.querySelector(".ab-floors-gline")?.textContent).toBe("Minutes a day needs to count as good. Empty: the target of the next floor.")
+    expect(set.querySelector(".ab-floors-gnote")?.textContent).toBe("Changes apply to every day of this floor at once.")
+    expect(set.querySelector(".ab-floors-note")?.textContent).toBe("Changes start with your next attempt.")
+    expect(goodSaveShut(3)).toBe(true)
+  })
+
+  it("says on the top floor that empty stands for its target plus 60", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(7)
+    await pressGear(7)
+    expect(goodField(7).placeholder).toBe("360")
+  })
+
+  it("saves the minutes with its own tick, for the whole floor at once, and leaves the version, the three numbers and the attempts alone", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(1)
+    await pressGear(1)
+    const before = JSON.stringify([w.db.tables?.version, w.db.tables?.attempts, w.db.tables?.settings.map((s) => [s.target, s.days, s.skips])])
+    await typeGood(1, "100")
+    expect(goodSaveShut(1)).toBe(false)
+    await pressGoodSave(1)
+    expect(w.db.tables?.settings[0].good_from).toBe(100)
+    expect(JSON.stringify([w.db.tables?.version, w.db.tables?.attempts, w.db.tables?.settings.map((s) => [s.target, s.days, s.skips])])).toBe(before)
+    expect(rowOf(1).querySelector(".ab-floors-gsave")?.getAttribute("data-done")).toBe("on")
+    expect(rowOf(1).querySelector(".ab-floors-save")?.getAttribute("data-done")).toBeNull()
+    expect(goodSaveShut(1)).toBe(true)
+    expect(text(".ab-floors-set [role=status]")).toBe("Saved. Changes apply to every day of this floor at once.")
+    expect(goodField(1).value).toBe("100")
+    // typing again takes the tick and the line away
+    await typeGood(1, "110")
+    expect(rowOf(1).querySelector(".ab-floors-gsave")?.getAttribute("data-done")).toBeNull()
+    expect(text(".ab-floors-set [role=status]")).toBe("")
+  })
+
+  it("empties the minutes with an empty field, and then shows the number that empty stands for again", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(1)
+    await pressGear(1)
+    await typeGood(1, "100")
+    await pressGoodSave(1)
+    await typeGood(1, "")
+    expect(goodSaveShut(1)).toBe(false)
+    await pressGoodSave(1)
+    expect(w.db.tables?.settings[0].good_from).toBeNull()
+    expect(goodField(1).value).toBe("")
+    expect(goodField(1).placeholder).toBe("90")
+    expect(goodSaveShut(1)).toBe(true)
+  })
+
+  it("keeps its tick shut for the number that is saved already, for a number outside 1 to 1440, and marks the field", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(1)
+    await pressGear(1)
+    expect(goodSaveShut(1)).toBe(true)
+    for (const bad of ["0", "1441", "99999"]) {
+      await typeGood(1, bad)
+      expect(goodSaveShut(1), bad).toBe(true)
+      expect(goodField(1).getAttribute("aria-invalid"), bad).toBe("true")
+    }
+    // letters and signs are not taken into the field at all
+    await typeGood(1, "12a.5")
+    expect(goodField(1).value).toBe("125")
+    expect(goodField(1).getAttribute("aria-invalid")).toBeNull()
+    await typeGood(1, "1440")
+    expect(goodSaveShut(1)).toBe(false)
+    expect(w.db.tables?.settings[0].good_from).toBeNull()
+  })
+
+  it("saves only the minutes when the three numbers were typed too, and the three keep their own tick", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    await type(3, "target", "150")
+    await typeGood(3, "200")
+    await pressGoodSave(3)
+    expect(w.db.tables?.settings[2].good_from).toBe(200)
+    expect(w.db.tables?.settings[2].target).toBe(120)
+    expect(field(3, "target").value).toBe("150")
+    expect(saveShut(3)).toBe(false)
+    await pressSave(3)
+    expect(w.db.tables?.settings[2].target).toBe(150)
+    expect(w.db.tables?.settings[2].good_from).toBe(200)
+  })
+
+  it("says in one line that it could not save, keeps what was typed, and saves nothing", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(3)
+    await pressGear(3)
+    await typeGood(3, "200")
+    w.down = new FloorsError("NO_CONNECTION")
+    await pressGoodSave(3)
+    expect(text(".ab-floors")).toContain("No connection. This is the last reading.")
+    expect(goodField(3).value).toBe("200")
+    expect(text(".ab-floors-set [role=status]")).toBe("")
+    expect(rowOf(3).querySelector(".ab-floors-gsave")?.getAttribute("data-done")).toBeNull()
+    expect(w.db.tables?.settings[2].good_from).toBeNull()
+    w.down = null
+    expect(goodSaveShut(3)).toBe(false)
+    await pressGoodSave(3)
+    expect(w.db.tables?.settings[2].good_from).toBe(200)
+  })
+
+  it("starts the field again from the saved minutes every time the numbers are opened", async () => {
+    await startedAt(DAY0)
+    await mount()
+    await openFloor(2)
+    await pressGear(2)
+    await typeGood(2, "130")
+    await pressGoodSave(2)
+    await typeGood(2, "140")
+    await pressGear(2)
+    await pressGear(2)
+    expect(goodField(2).value).toBe("130")
+  })
 })
 
 describe("FloorsScreen: the away sheet (Packet 13G)", () => {

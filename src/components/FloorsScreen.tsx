@@ -9,9 +9,15 @@ import {
   awayRows,
   buildTower,
   checkDraft,
+  checkGoodFrom,
   dayLabel,
   draftOf,
   floorNumber,
+  goodFromDraftOf,
+  goodFromWhenEmpty,
+  GOOD_FROM_LABEL,
+  GOOD_FROM_LINE,
+  GOOD_FROM_NOTE,
   headLine,
   keepAway,
   NO_AWAY,
@@ -88,29 +94,53 @@ function useLiveScore(ports: FloorsPorts, today: string | null): number | null {
   return score !== null && score.day === today ? score.minutes : null
 }
 
-// The three numbers of one floor, as the owner types them. The numbers shown are the SETTINGS of the floor (what the next attempt will copy), not the numbers of the attempt that is being climbed (F9).
+// The three numbers of one floor, as the owner types them (and, under them, the minutes for a GOOD day: its own field with its own save, because it applies to every day of the floor at once and not from the next attempt). The numbers shown are the SETTINGS of the floor (what the next attempt will copy), not the numbers of the attempt that is being climbed (F9).
 // The state of the typing is kept here only while the editor is open: it starts again from the saved numbers every time it is opened.
 function SettingsEditor({
   floor,
   saved,
+  goodFrom,
+  nextTarget,
   busy,
   onSave,
+  onSaveGoodFrom,
 }: {
   floor: number
   saved: FloorSetting
+  // the minutes typed for GOOD on this floor, or undefined when none
+  goodFrom: number | undefined
+  // the target of the next floor's setting, or undefined on the top floor
+  nextTarget: number | undefined
   busy: boolean
   onSave: (target: number, days: number, skips: number) => Promise<boolean>
+  onSaveGoodFrom: (goodFrom: number | null) => Promise<boolean>
 }) {
   const [draft, setDraft] = useState<SettingDraft>(() => draftOf(saved))
-  const [done, setDone] = useState(false)
+  const [goodDraft, setGoodDraft] = useState<string>(() => goodFromDraftOf(goodFrom))
+  // what the last save was (until something of it is typed again): the three numbers, or the minutes for GOOD
+  const [savedWhat, setSavedWhat] = useState<"numbers" | "good" | null>(null)
+  const done = savedWhat === "numbers"
+  const goodDone = savedWhat === "good"
   const check = checkDraft(draft, saved)
+  const goodCheck = checkGoodFrom(goodDraft, goodFrom)
+  const goodId = "ab-floors-set-" + String(floor) + "-good"
   function change(key: SettingKey, text: string): void {
     setDraft((old) => ({ ...old, [key]: text.replace(/[^0-9]/g, "") }))
-    setDone(false)
+    setSavedWhat((old) => (old === "numbers" ? null : old))
+  }
+  function changeGood(text: string): void {
+    setGoodDraft(text.replace(/[^0-9]/g, ""))
+    setSavedWhat((old) => (old === "good" ? null : old))
   }
   async function save(): Promise<void> {
     if (check.values === null || !check.changed) return
-    setDone(await onSave(check.values.target, check.values.days, check.values.skips))
+    if (await onSave(check.values.target, check.values.days, check.values.skips)) setSavedWhat("numbers")
+    else setSavedWhat((old) => (old === "numbers" ? null : old))
+  }
+  async function saveGood(): Promise<void> {
+    if (goodCheck.bad || !goodCheck.changed) return
+    if (await onSaveGoodFrom(goodCheck.value)) setSavedWhat("good")
+    else setSavedWhat((old) => (old === "good" ? null : old))
   }
   return (
     <div className="ab-floors-set" id={"ab-floors-set-" + String(floor)} role="group" aria-label={"Settings of floor " + String(floor)}>
@@ -153,8 +183,45 @@ function SettingsEditor({
           </svg>
         </button>
       </div>
+      <div className="ab-floors-good">
+        <div className="ab-floors-field">
+          <label className="ab-floors-glabel" htmlFor={goodId}>
+            {GOOD_FROM_LABEL}
+          </label>
+          <input
+            id={goodId}
+            className="ab-floors-input"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={String(goodFromWhenEmpty(saved.target, nextTarget))}
+            value={goodDraft}
+            aria-invalid={goodCheck.bad ? true : undefined}
+            aria-describedby={goodId + "-line"}
+            onChange={(event) => changeGood(event.target.value)}
+          />
+          <small className="ab-floors-gline" id={goodId + "-line"}>
+            {GOOD_FROM_LINE}
+          </small>
+        </div>
+        <div className="ab-floors-setfoot">
+          <p className="ab-floors-gnote">{GOOD_FROM_NOTE}</p>
+          <button
+            type="button"
+            className="ab-floors-gsave"
+            aria-label={"Save good day from of floor " + String(floor)}
+            data-done={goodDone ? "on" : undefined}
+            disabled={busy || goodCheck.bad || !goodCheck.changed}
+            onClick={() => void saveGood()}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
       <p className="ab-floors-sr" role="status">
-        {done ? "Saved. " + SETTING_NOTE : ""}
+        {done ? "Saved. " + SETTING_NOTE : goodDone ? "Saved. " + GOOD_FROM_NOTE : ""}
       </p>
     </div>
   )
@@ -526,8 +593,11 @@ export default function FloorsScreen({ ports = realPorts }: { ports?: FloorsPort
                           <SettingsEditor
                             floor={row.floor}
                             saved={settings.find((s) => s.floor === row.floor) ?? { floor: row.floor, target: row.target, days: row.days, skips: row.skips }}
+                            goodFrom={floors.goodFrom[row.floor]}
+                            nextTarget={settings.find((s) => s.floor === row.floor + 1)?.target}
                             busy={floors.busy}
                             onSave={(target, days, skips) => floors.setSetting(row.floor, target, days, skips)}
+                            onSaveGoodFrom={(minutes) => floors.setGoodFrom(row.floor, minutes)}
                           />
                         ) : null}
                         <ol className="ab-floors-days" aria-label={"Days of floor " + String(row.floor)}>

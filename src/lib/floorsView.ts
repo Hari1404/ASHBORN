@@ -1,5 +1,6 @@
 import { addDays, currentAttempt, type DayResult, type FloorAttempt, type FloorSetting, type FloorsState, type SkipBlock } from "@/lib/floorsRules"
 import type { FloorLook } from "@/lib/floorsApi"
+import { conditionGoodFrom } from "@/lib/overviewCondition"
 
 // AB:FLOORS.VIEW:START
 // What the Floors screen draws, worked out from the state of the rules (floorsRules.ts) and the looks of the floors (name, colour, glyph, from the database).
@@ -279,6 +280,35 @@ export function checkDraft(draft: SettingDraft, saved: FloorSetting): SettingChe
   const values = targetOk && daysOk && skipsOk ? { target, days, skips } : null
   const changed = values !== null && (values.target !== saved.target || values.days !== saved.days || values.skips !== saved.skips)
   return { bad, values, changed }
+}
+
+// ---- The minutes for GOOD of a floor (Day colour, 20 Dec 2026) ----
+// One more number on the settings of a floor, with its own save: unlike Target, Days and Skips it applies to every day of that floor at once (it is no rule of Floors), and it may be empty: then GOOD is the target of the next floor.
+// The words are DEFAULTS of the planner (DECISIONS_DAY_COLOUR.md section 4), not words the owner locked.
+export const GOOD_FROM_LABEL = "Good day from"
+export const GOOD_FROM_LINE = "Minutes a day needs to count as good. Empty: the target of the next floor."
+export const GOOD_FROM_NOTE = "Changes apply to every day of this floor at once."
+// The limit of floors_set_good_from in supabase/floors_schema.sql (1 to 1440 minutes). A test reads that file and finds it.
+export const GOOD_FROM_MAX = 1440
+
+// The text for the field: what is typed now for the floor, or nothing.
+export function goodFromDraftOf(typed: number | undefined): string {
+  return typed === undefined ? "" : String(typed)
+}
+
+// bad: the text is not empty and not a whole number from 1 to 1440. value: the number to save, or null when the text is empty (that empties the number); null too when it is bad. changed: saving would change what is typed now.
+export type GoodFromCheck = { bad: boolean; value: number | null; changed: boolean }
+
+export function checkGoodFrom(text: string, typed: number | undefined): GoodFromCheck {
+  if (text.trim() === "") return { bad: false, value: null, changed: typed !== undefined }
+  const value = whole(text)
+  if (value === null || value < 1 || value > GOOD_FROM_MAX) return { bad: true, value: null, changed: false }
+  return { bad: false, value, changed: value !== typed }
+}
+
+// The number that an empty field stands for on a floor (what the day colour uses then), from the target of that floor's setting and the target of the next floor's (undefined on the top floor).
+export function goodFromWhenEmpty(target: number, nextTarget: number | undefined): number {
+  return conditionGoodFrom(target, undefined, nextTarget)
 }
 
 // ---- The away sheet (Packet 13G) ----

@@ -35,8 +35,30 @@ vi.mock("@/lib/lite", () => ({
   },
 }))
 
+// Floors is replaced by a stand-in too (no real call from a test): null means Floors was never started, a floor number gives a state of the seven floors on that floor, and hang makes the answer never come.
+const floors = vi.hoisted(() => ({ floor: null as number | null, hang: false }))
+vi.mock("@/lib/floorsApi", async () => {
+  const { createFloorsState } = await import("@/lib/floorsRules")
+  const seven = [
+    { floor: 1, target: 60, days: 14, skips: 1 },
+    { floor: 2, target: 90, days: 21, skips: 1 },
+    { floor: 3, target: 120, days: 28, skips: 2 },
+    { floor: 4, target: 180, days: 35, skips: 2 },
+    { floor: 5, target: 240, days: 42, skips: 3 },
+    { floor: 6, target: 270, days: 49, skips: 3 },
+    { floor: 7, target: 300, days: 56, skips: 3 },
+  ]
+  return {
+    floorsLoad: () => {
+      if (floors.hang) return new Promise(() => {})
+      return Promise.resolve(floors.floor === null ? null : { version: 1, state: createFloorsState(seven, "2020-01-01", floors.floor), looks: [] })
+    },
+  }
+})
+
+import { forgetConditionFloors } from "@/lib/conditionFloors"
 import OverviewHome from "./OverviewHome"
-import { dayPaletteOf } from "@/lib/overviewCondition"
+import { CONDITION_WAIT_MS, dayPaletteOf } from "@/lib/overviewCondition"
 import { HUD_REFRESH_MS } from "@/lib/overviewHud"
 
 // AB:OVERVIEW.TESTS:START
@@ -147,6 +169,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] })
   vi.setSystemTime(new Date(NOON_KOLKATA))
   api.zone = KOLKATA
+  floors.floor = null
+  floors.hang = false
+  forgetConditionFloors()
   api.scoreDays = []
   api.sessionDays = []
   api.scores = []
@@ -353,6 +378,32 @@ describe("OverviewHome: the tint of the condition", () => {
       act(() => root?.unmount())
       container?.remove()
     }
+  })
+
+  it.each([
+    [null, "notEnough"],
+    [1, "good"],
+    [2, "okay"],
+    [3, "notEnough"],
+  ] as const)("judges 100 credited minutes by the floor of today (floor %s gives %s)", async (floor, expected) => {
+    floors.floor = floor
+    await show()
+    await answer(0, DAY_SESSIONS(), { creditedMinutes: 100 })
+    expect(q("section.ab-home")?.style.getPropertyValue("--ab-home-accent")).toBe(dayPaletteOf(expected).accent)
+  })
+
+  it("does not wait longer than CONDITION_WAIT_MS for a floor that does not come: the day is judged by the fallback cut-offs", async () => {
+    floors.hang = true
+    await show()
+    await act(async () => {
+      api.scores[0].resolve(score({ creditedMinutes: 130 }))
+      api.sessions[0].resolve(DAY_SESSIONS())
+    })
+    expect(q("section.ab-home")?.style.getPropertyValue("--ab-home-accent")).toBe("")
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, CONDITION_WAIT_MS + 100))
+    })
+    expect(q("section.ab-home")?.style.getPropertyValue("--ab-home-accent")).toBe(dayPaletteOf("okay").accent)
   })
 })
 

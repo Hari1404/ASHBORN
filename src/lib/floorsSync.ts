@@ -3,6 +3,7 @@ import {
   floorsApply,
   floorsChange,
   floorsLoad,
+  floorsSetGoodFrom,
   floorsSetSetting,
   floorsStart,
   type ApplyReply,
@@ -52,6 +53,8 @@ export type FloorsPorts = {
   load: () => Promise<FloorsLoaded | null>
   start: (day: string) => Promise<FloorsLoaded>
   setSetting: (floor: number, target: number, days: number, skips: number) => Promise<number>
+  // The minutes from which a day on a floor is GOOD (null empties them). It is no rule of Floors and does not change the version.
+  setGoodFrom: (floor: number, goodFrom: number | null) => Promise<void>
   apply: (version: number, change: FloorsChange) => Promise<ApplyReply>
   dayScore: (day: string) => Promise<DayScore>
   // The session that is not ended yet (running or paused), or null.
@@ -64,6 +67,7 @@ export const realPorts: FloorsPorts = {
   load: floorsLoad,
   start: floorsStart,
   setSetting: floorsSetSetting,
+  setGoodFrom: floorsSetGoodFrom,
   apply: floorsApply,
   dayScore: timerDayScore,
   openSession: async () => (await timerState()).row,
@@ -195,6 +199,12 @@ export async function startFloors(ports: FloorsPorts): Promise<Opened> {
 // New numbers for one floor; they apply from the next attempt (F9). Gives the state read again.
 export async function changeSetting(ports: FloorsPorts, floor: number, target: number, days: number, skips: number): Promise<Opened> {
   await ports.setSetting(floor, target, days, skips)
+  return openFloors(ports)
+}
+
+// The minutes from which a day on one floor is GOOD, or null to empty them (Day colour, 20 Dec 2026). It applies at once to every day of that floor, not only from the next attempt: it is no rule of Floors. Gives the state read again.
+export async function changeGoodFrom(ports: FloorsPorts, floor: number, goodFrom: number | null): Promise<Opened> {
+  await ports.setGoodFrom(floor, goodFrom)
   return openFloors(ports)
 }
 // AB:FLOORS.SYNC:END

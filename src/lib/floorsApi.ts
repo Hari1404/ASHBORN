@@ -50,7 +50,10 @@ export function classifyFloorsError(error: { message?: unknown; code?: unknown }
 
 // ---- The answers, as the database sends them (snake_case keys, see the comments of floors_load and floors_apply in floors_schema.sql) ----
 export type FloorLook = { floor: number; name: string; colour: string; glyph: string }
-export type FloorsLoaded = { version: number; state: FloorsState; looks: FloorLook[] }
+// goodFrom: the minutes typed for GOOD, by floor (Day colour, 20 Dec 2026). Only the floors that have a number are in it, so a floor with none is simply missing (then good is the target of the next floor, see conditionCutoffsForDay). It is no part of the rules of Floors, which is why it is not in the state.
+export type FloorsLoaded = { version: number; state: FloorsState; looks: FloorLook[]; goodFrom: Record<number, number> }
+// The largest number of minutes of a day; the database holds good_from to the same limit.
+export const FLOORS_GOOD_FROM_MAX = 1440
 
 export type AttemptJson = {
   id: number
@@ -130,6 +133,7 @@ export function readFloorsLoad(json: unknown): FloorsLoaded | null {
   if (!Array.isArray(json.settings) || json.settings.length === 0) return bad("settings is not a list with a floor in it")
   const settings: FloorSetting[] = []
   const looks: FloorLook[] = []
+  const goodFrom: Record<number, number> = {}
   json.settings.forEach((item, index) => {
     if (!isRecord(item)) return bad("a setting is not an object")
     const floor = readInt(item.floor, "a setting floor", 1)
@@ -143,6 +147,8 @@ export function readFloorsLoad(json: unknown): FloorsLoaded | null {
     const days = readInt(item.days, "a setting days", 1, 365)
     settings.push({ floor, target: readInt(item.target, "a setting target", 1, 1440), days, skips: readInt(item.skips, "a setting skips", 0, days - 1) })
     looks.push({ floor, name, colour, glyph })
+    // good_from is null when none is typed. A database that was not updated yet does not send the key at all: that is the same as none, so the app keeps working before the SQL is run.
+    if (item.good_from !== undefined && item.good_from !== null) goodFrom[floor] = readInt(item.good_from, "a setting good_from", 1, FLOORS_GOOD_FROM_MAX)
   })
   const top = settings.length
 
@@ -219,7 +225,7 @@ export function readFloorsLoad(json: unknown): FloorsLoaded | null {
   })
 
   const state: FloorsState = { settings, attempts, results, events, lastClosed, pendingSkip, ready, summit, movedUpOn, beforeLastClose: null }
-  return { version, state, looks }
+  return { version, state, looks, goodFrom }
 }
 
 // The answer of floors_apply: written (the new version and how many days were closed) or refused as old.
@@ -237,6 +243,12 @@ export function readSettingReply(json: unknown): number {
   if (!isRecord(json)) return bad("the answer is not an object")
   if (json.ok !== true) return bad("ok is not true")
   return readInt(json.version, "version", 1)
+}
+
+// The answer of floors_set_good_from: ok.
+export function readGoodFromReply(json: unknown): void {
+  if (!isRecord(json)) return bad("the answer is not an object")
+  if (json.ok !== true) return bad("ok is not true")
 }
 
 // ---- The change that floors_apply takes ----
@@ -359,6 +371,16 @@ export async function floorsStart(day: string): Promise<FloorsLoaded> {
 // Changes the three numbers of one floor (they apply from the next attempt). Gives the new version.
 export async function floorsSetSetting(floor: number, target: number, days: number, skips: number): Promise<number> {
   return readSettingReply(await call("floors_set_setting", { p_floor: floor, p_target: target, p_days: days, p_skips: skips }))
+}
+
+// Sets the minutes from which a day on one floor is GOOD, or empties them with null (then it is the target of the next floor). It changes no rule and not the version, and it applies to every day of that floor at once.
+// A number outside 1 to 1440, or a floor that is not a whole number from 1, is refused here as BAD_SETTING before anything is sent.
+export async function floorsSetGoodFrom(floor: number, goodFrom: number | null): Promise<void> {
+  if (!Number.isInteger(floor) || floor < 1) throw new FloorsError("BAD_SETTING", "the floor is not a whole number from 1: " + String(floor))
+  if (goodFrom !== null && (!Number.isInteger(goodFrom) || goodFrom < 1 || goodFrom > FLOORS_GOOD_FROM_MAX)) {
+    throw new FloorsError("BAD_SETTING", "good_from is not a whole number from 1 to " + String(FLOORS_GOOD_FROM_MAX) + ": " + String(goodFrom))
+  }
+  readGoodFromReply(await call("floors_set_good_from", { p_floor: floor, p_good_from: goodFrom }))
 }
 
 // Sends a change worked out from the state of that version. STALE (the state moved on since it was read) is an answer, not an error.

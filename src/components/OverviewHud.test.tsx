@@ -29,6 +29,26 @@ vi.mock("@/lib/timerApi", () => ({
     return new Promise<DayScore>((resolve, reject) => api.waiting.push({ resolve, reject }))
   },
 }))
+// Floors is replaced by a stand-in too (no real call from a test): null means Floors was never started, a floor number gives a state of the seven floors on that floor.
+const floors = vi.hoisted(() => ({ floor: null as number | null, calls: 0 }))
+vi.mock("@/lib/floorsApi", async () => {
+  const { createFloorsState } = await import("@/lib/floorsRules")
+  const seven = [
+    { floor: 1, target: 60, days: 14, skips: 1 },
+    { floor: 2, target: 90, days: 21, skips: 1 },
+    { floor: 3, target: 120, days: 28, skips: 2 },
+    { floor: 4, target: 180, days: 35, skips: 2 },
+    { floor: 5, target: 240, days: 42, skips: 3 },
+    { floor: 6, target: 270, days: 49, skips: 3 },
+    { floor: 7, target: 300, days: 56, skips: 3 },
+  ]
+  return {
+    floorsLoad: () => {
+      floors.calls += 1
+      return Promise.resolve(floors.floor === null ? null : { version: 1, state: createFloorsState(seven, "2020-01-01", floors.floor), looks: [] })
+    },
+  }
+})
 const lite = vi.hoisted(() => ({ level: 0 }))
 vi.mock("@/lib/lite", () => ({
   get LITE_LEVEL() {
@@ -36,6 +56,7 @@ vi.mock("@/lib/lite", () => ({
   },
 }))
 
+import { forgetConditionFloors } from "@/lib/conditionFloors"
 import OverviewHud from "./OverviewHud"
 
 // AB:OVERVIEW.TESTS:START
@@ -110,6 +131,9 @@ beforeEach(() => {
   api.zone = "Asia/Kolkata"
   api.days = []
   api.waiting = []
+  floors.floor = null
+  floors.calls = 0
+  forgetConditionFloors()
   lite.level = 0
   visibility = "visible"
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility })
@@ -429,6 +453,30 @@ describe("the button of the whole day", () => {
     await answer(0, score({ creditedMinutes }))
     await click(button())
     expect(dayBox()?.getAttribute("data-condition")).toBe(condition)
+  })
+
+  it.each([
+    // floor, credited minutes, condition the screen gets
+    [1, 59, "notEnough"],
+    [1, 60, "okay"],
+    [1, 90, "good"],
+    [3, 150, "okay"],
+    [4, 150, "notEnough"],
+    [7, 360, "good"],
+  ] as const)("gives the screen the condition by the cut-offs of the floor: on floor %s, %s credited minutes is %s", async (floor, creditedMinutes, condition) => {
+    floors.floor = floor
+    await showWith(ready)
+    await answer(0, score({ creditedMinutes }))
+    await click(button())
+    expect(dayBox()?.getAttribute("data-condition")).toBe(condition)
+  })
+
+  it("asks Floors next to the day score, and judges by the old numbers when Floors was never started", async () => {
+    await showWith(ready)
+    expect(floors.calls).toBe(1)
+    await answer(0, score({ creditedMinutes: 100 }))
+    await click(button())
+    expect(dayBox()?.getAttribute("data-condition")).toBe("notEnough")
   })
 
   it("says that it is busy while the screen loads, and takes no second tap", async () => {

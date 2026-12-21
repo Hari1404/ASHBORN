@@ -6,6 +6,7 @@ import {
   CATCH_UP_CHUNK_DAYS,
   MAX_STALE_ROUNDS,
   SCORE_READS_AT_ONCE,
+  changeGoodFrom,
   changeSetting,
   openFloors,
   pressMoveUpFrom,
@@ -592,6 +593,35 @@ describe("changeSetting (Packet 13C, F9)", () => {
     const before = stored(w)
     await expect(changeSetting(ports, 1, 0, 14, 1)).rejects.toMatchObject({ kind: "BAD_SETTING" })
     await expect(changeSetting(ports, 9, 60, 14, 1)).rejects.toMatchObject({ kind: "BAD_FLOOR" })
+    expect(stored(w)).toEqual(before)
+  })
+})
+
+describe("changeGoodFrom (Day colour)", () => {
+  it("saves the number, gives the state read again, and leaves the version, the settings and the attempts alone", async () => {
+    const { w, ports } = await begin()
+    const before = stored(w)
+    const opened = await changeGoodFrom(ports, 1, 100)
+    if (opened.kind !== "ready") throw new Error("not ready")
+    expect(opened.loaded.goodFrom).toEqual({ 1: 100 })
+    expect(opened.loaded.version).toBe(before.version)
+    expect(opened.loaded.state.settings).toEqual(before.state.settings)
+    expect(opened.loaded.state.attempts).toEqual(before.state.attempts)
+  })
+
+  it("empties the number with null", async () => {
+    const { ports } = await begin()
+    await changeGoodFrom(ports, 2, 140)
+    const opened = await changeGoodFrom(ports, 2, null)
+    if (opened.kind !== "ready") throw new Error("not ready")
+    expect(opened.loaded.goodFrom).toEqual({})
+  })
+
+  it("passes on a refused number or floor without changing anything", async () => {
+    const { w, ports } = await begin()
+    const before = stored(w)
+    await expect(changeGoodFrom(ports, 1, 0)).rejects.toMatchObject({ kind: "BAD_SETTING" })
+    await expect(changeGoodFrom(ports, 9, 90)).rejects.toMatchObject({ kind: "BAD_FLOOR" })
     expect(stored(w)).toEqual(before)
   })
 })

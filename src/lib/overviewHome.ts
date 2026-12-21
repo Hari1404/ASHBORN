@@ -1,5 +1,5 @@
 import { DAY_LEARN_NO_SUBJECT } from "@/lib/dayLearn"
-import { conditionFromMinutes, dayPaletteOf, type OverviewCondition, type OverviewDayPalette } from "@/lib/overviewCondition"
+import { conditionFromMinutes, dayPaletteOf, type ConditionCutoffs, type OverviewCondition, type OverviewDayPalette } from "@/lib/overviewCondition"
 import { buildDayView } from "@/lib/overviewDay"
 import { formatSpan } from "@/lib/overviewHud"
 import type { DayScore, DaySession } from "@/lib/timerApi"
@@ -58,8 +58,8 @@ export function shareText(share: number): string {
 type Group = { key: string; label: string; seconds: number; colour: string }
 
 // The panel for one day. It throws what buildDayView throws (a day that is not a day, a zone the browser does not know), so the screen can show its error line.
-export function homeModel(input: { day: string; zone: string; score: DayScore; sessions: readonly DaySession[] }): HomeModel {
-  const condition = conditionFromMinutes(input.score.creditedMinutes)
+export function homeModel(input: { day: string; zone: string; score: DayScore; sessions: readonly DaySession[]; cutoffs?: ConditionCutoffs }): HomeModel {
+  const condition = conditionFromMinutes(input.score.creditedMinutes, input.cutoffs)
   const palette = dayPaletteOf(condition)
   const view = buildDayView({ day: input.day, sessions: input.sessions, score: input.score, deviceZone: input.zone })
   const byId = new Map(input.sessions.map((session) => [session.id, session]))
