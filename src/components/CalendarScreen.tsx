@@ -1,4 +1,4 @@
-import { useEffect, useReducer, type CSSProperties } from "react"
+import { useEffect, useReducer, useState, type CSSProperties } from "react"
 import { CalendarIconPicture } from "@/components/CalendarBadges"
 import CalendarMonth from "@/components/CalendarMonth"
 import CalendarTrack from "@/components/CalendarTrack"
@@ -8,6 +8,7 @@ import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, c
 import { MONTH_NAMES, dayInWords, monthRange, monthTitle, periodLine, weekSummary, yearRange, firstOfMonth, daysInMonth } from "@/lib/calendarRules"
 import { OVERVIEW_CONDITIONS, dayPaletteOf, type OverviewCondition } from "@/lib/overviewCondition"
 import { TRACK_AT_FIRST, trackFiltersStep } from "@/lib/calendarTrack"
+import type { StatsAsk } from "@/lib/calendarStats"
 import { useCalendar } from "@/lib/useCalendar"
 import { addDays } from "@/lib/floorsRules"
 import "../calendar.css"
@@ -20,9 +21,11 @@ import "../calendar.css"
 const LEGEND: readonly OverviewCondition[] = ["good", "okay", "notEnough", "unknown"]
 
 export default function CalendarScreen() {
-  const cal = useCalendar()
-  const { view, ym, status, context, today, selected, select } = cal
   const [trackFilters, onTrackFilter] = useReducer(trackFiltersStep, TRACK_AT_FIRST)
+  const [statsAsk, setStatsAsk] = useState<StatsAsk>({ period: "week", anchor: null })
+  const inStats = trackFilters.mode === "stats"
+  const cal = useCalendar(inStats ? statsAsk : null)
+  const { view, ym, status, context, today, selected, select } = cal
 
   useEffect(() => {
     if (selected === null) return
@@ -66,7 +69,9 @@ export default function CalendarScreen() {
       <div className="ab-cal-col">
         <header className="ab-cal-head">
           <h1 className="ab-cal-title">
-            {view !== "year" ? (
+            {view === "track" && inStats ? (
+              "Stats"
+            ) : view !== "year" ? (
               <>
                 {monthWord} <span>{ym.year}</span>
               </>
@@ -85,7 +90,7 @@ export default function CalendarScreen() {
               Year
             </button>
           </div>
-          <div className="ab-cal-nav">
+          <div className="ab-cal-nav" hidden={view === "track" && inStats}>
             <button type="button" aria-label={view === "year" ? "Previous year" : "Previous month"} onClick={() => cal.step(-1)}>
               ‹
             </button>
@@ -128,7 +133,7 @@ export default function CalendarScreen() {
         {view === "month" ? (
           <CalendarMonth ym={ym} context={context} today={today} selected={selected} layersOn={cal.layersOn} conditionOf={cal.conditionOf} onSelect={cal.select} />
         ) : view === "track" ? (
-          <CalendarTrack key={monthTitle(ym)} ym={ym} context={context} loading={status === "loading"} today={today} filters={trackFilters} onFilter={onTrackFilter} conditionOf={cal.conditionOf} goodFromOf={cal.goodFromOf} />
+          <CalendarTrack key={monthTitle(ym)} ym={ym} context={context} loading={status === "loading"} today={today} filters={trackFilters} onFilter={onTrackFilter} conditionOf={cal.conditionOf} goodFromOf={cal.goodFromOf} stats={statsAsk} onStats={setStatsAsk} />
         ) : (
           <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.yearConditionOf} layer={cal.yearLayer} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
         )}

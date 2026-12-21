@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import CalendarDock, { type DockMenu } from "@/components/CalendarDock"
+import CalendarStats from "@/components/CalendarStats"
 import CalendarTrackBars from "@/components/CalendarTrackBars"
 import CalendarTrackLines, { type TrackLineGroup } from "@/components/CalendarTrackLines"
 import { CALENDAR_LAYERS, type CalendarContext } from "@/lib/calendarLayers"
@@ -9,6 +10,7 @@ import {
   daysWords, floorRow, learnFactsOfRegions, oathRows, pickedRegions, regionLanes, regionRow, regionWords, shownRegions, trackRegionLine, trackRegions, trackSummary, weekdayShort,
   NO_FOCUS, TRACK_STATUS_WORDS, type TrackAction, type TrackFilters, type TrackFocus,
 } from "@/lib/calendarTrack"
+import type { StatsAsk } from "@/lib/calendarStats"
 import { LEARN_INDEX } from "@/lib/learnRules"
 import type { OverviewCondition } from "@/lib/overviewCondition"
 
@@ -47,9 +49,11 @@ type Props = {
   onFilter: (action: TrackAction) => void
   conditionOf: (day: string) => OverviewCondition | null
   goodFromOf: (day: string) => number
+  stats: StatsAsk
+  onStats: (ask: StatsAsk) => void
 }
 
-export default function CalendarTrack({ ym, context, loading, today, filters, onFilter, conditionOf, goodFromOf }: Props) {
+export default function CalendarTrack({ ym, context, loading, today, filters, onFilter, conditionOf, goodFromOf, stats, onStats }: Props) {
   const phone = useSyncExternalStore(watchPhone, isPhone, () => false)
   const [menu, setMenu] = useState<DockMenu>(null)
   const [tapped, setTapped] = useState<TrackFocus>(NO_FOCUS)
@@ -115,7 +119,9 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
   }, [context, lines, show, status, days, today, shown])
 
   let say = loading ? "Loading the days\u2026" : ""
-  if (context !== null) {
+  const inStats = filters.mode === "stats"
+  if (context !== null && inStats) say = ""
+  else if (context !== null) {
     const parts: string[] = []
     if (focused !== undefined) parts.push(trackRegionLine(focused, names(focused.key).name))
     if (focus.day !== null) parts.push(dayLine(focus.day, context))
@@ -128,9 +134,10 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
       <p className="ab-cal-say" role="status">
         {say}
       </p>
-      {context === null ? null : (
+      {inStats ? <CalendarStats ask={stats} onAsk={onStats} data={context?.data ?? null} floors={context?.floors ?? null} today={today} conditionOf={conditionOf} /> : null}
+      {context === null && !inStats ? null : (
         <>
-          {lines ? (
+          {context === null || inStats ? null : lines ? (
             <CalendarTrackLines days={days} groups={groups} tapped={tapped} focus={focus} onTap={setTapped} onHover={hoverTo} />
           ) : (
             <CalendarTrackBars

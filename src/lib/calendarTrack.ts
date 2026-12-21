@@ -60,7 +60,7 @@ export function regionWords(index: LearnIndex, key: string): RegionWords {
   return { code: (subject === undefined ? at.subject : subject.code) + "\u00b7" + letter, name: (subject === undefined ? at.subject : subject.name) + " " + letter, title: at.region.n }
 }
 // ---- The filters of the Track (the dock changes them) ----
-export type TrackMode = "lines" | "weeks"
+export type TrackMode = "lines" | "weeks" | "stats"
 export type TrackShow = "all" | "regions" | "oath" | "floors"
 // a status is a tone of Learn; a set-aside region under its limit ("aside") is listed under All only
 export type TrackStatus = "all" | "running" | "late" | "done"

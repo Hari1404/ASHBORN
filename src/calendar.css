@@ -1137,3 +1137,36 @@
   }
 }
 /* AB:CALENDAR.DOCK:END */
+
+/* AB:CALENDAR.STATS:START */
+/* The Stats drawing of the Track. data-k is the meaning of a colour. */
+.ab-cal-nav[hidden] { display: none; }
+.ab-cal-st { display: grid; gap: 18px; padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+.ab-cal-st-head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.ab-cal-st-head .ab-cal-nav { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 360px; margin: 0; }
+.ab-cal-st-head .ab-cal-nav button:disabled { opacity: 0.3; }
+.ab-cal-st h3 { margin: 0 0 8px; font-size: 13px; }
+.ab-cal-st-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin: 0; }
+.ab-cal-st-big dt, .ab-cal-st-big dd + dd, .ab-cal-st-note, .ab-cal-st-split p { color: var(--ab-cal-ink2); font-size: 12px; }
+.ab-cal-st-big dd { margin: 0; }
+.ab-cal-st-big dt + dd { font: 700 24px Syne, sans-serif; }
+.ab-cal-st-bars { display: flex; gap: 2px; height: 160px; }
+.ab-cal .ab-cal-st-bars button { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--ab-cal-ink3); }
+.ab-cal .ab-cal-st-bars button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.08); color: var(--ab-cal-ink); }
+.ab-cal-st-bars i { width: 70%; max-width: 34px; border-radius: 3px 3px 0 0; background: var(--ab-cal-accent); }
+.ab-cal-st-bars small { font-size: 9px; }
+.ab-cal-st-note { margin: 6px 0 0; }
+.ab-cal-st-split { margin-bottom: 12px; font-size: 12px; }
+.ab-cal-st-line { display: flex; gap: 2px; height: 8px; margin: 5px 0; border-radius: 99px; overflow: hidden; background: var(--ab-cal-line); }
+.ab-cal-st-split p { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.ab-cal-st-split span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--ab-cal-k); }
+.ab-cal-st [data-k="good"], .ab-cal-st [data-k="hit"], .ab-cal-st [data-k="kept"] { --ab-cal-k: var(--ab-cal-c-good); }
+.ab-cal-st [data-k="okay"], .ab-cal-st [data-k="mediocre"], .ab-cal-st [data-k="skip"] { --ab-cal-k: var(--ab-cal-c-okay); }
+.ab-cal-st [data-k="notEnough"], .ab-cal-st [data-k="low"], .ab-cal-st [data-k="miss"], .ab-cal-st [data-k="broke"] { --ab-cal-k: var(--ab-cal-c-not-enough); }
+.ab-cal-st [data-k="unknown"] { --ab-cal-k: var(--ab-cal-c-unknown); }
+.ab-cal-st-line i, .ab-cal-st-bars i[data-k] { background: var(--ab-cal-k); }
+.ab-cal-st-week { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.ab-cal-st-week li { display: grid; grid-template-columns: 34px 1fr 76px; align-items: center; gap: 8px; }
+.ab-cal-st-week u { height: 8px; border-radius: 99px; background: var(--ab-cal-accent); }
+.ab-cal-st-week em { font-style: normal; text-align: right; color: var(--ab-cal-ink2); }
+/* AB:CALENDAR.STATS:END */

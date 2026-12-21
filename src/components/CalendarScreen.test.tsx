@@ -591,8 +591,8 @@ describe("CalendarScreen: the Track view", () => {
     expect(rowsOf(view)).toEqual([])
     expect(view.querySelectorAll(".ab-cal-bar").length).toBeGreaterThan(0)
     const drawing = [...dock(view).querySelectorAll<HTMLButtonElement>(".ab-cal-dock-seg button")]
-    expect(drawing.map((el) => el.textContent)).toEqual(["Weeks", "Lines"])
-    expect(drawing.map((el) => el.getAttribute("aria-pressed"))).toEqual(["true", "false"])
+    expect(drawing.map((el) => el.textContent)).toEqual(["Weeks", "Lines", "Stats"])
+    expect(drawing.map((el) => el.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"])
   })
 
   it("draws lines second, once Lines is pressed, with one row for each thing, no chips and no second call", async () => {
@@ -666,6 +666,25 @@ describe("CalendarScreen: the Track view", () => {
     press(button(view, "Track"))
     press(button(view, "Lines"))
     expect(text(view, ".ab-cal-tl-empty")).toBe("No region ran this month.")
+  })
+})
+describe("the Stats drawing of the Track", () => {
+  it("opens from the dock on this week, asks for two weeks and shows the study time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(NOW))
+    const box = open()
+    const press = (word: string) => act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === word)?.click())
+    await press("Track")
+    await act(async () => api.calls.at(-1)?.resolve(data(DECEMBER)))
+    await press("Stats")
+    const call = api.calls.at(-1)
+    expect(call).toMatchObject({ from: "2026-12-07", to: "2026-12-20" })
+    await act(async () => call?.resolve(data({ from: "2026-12-07", to: "2026-12-20" })))
+    expect(box.querySelector(".ab-cal-st-big")?.textContent).toContain("5 h 10 min")
+    expect(box.querySelectorAll(".ab-cal-st-bars button")).toHaveLength(7)
+    await press("Weeks")
+    expect(box.querySelector(".ab-cal-st")).toBeNull()
+    expect(api.calls.at(-1)).toMatchObject(DECEMBER)
   })
 })
 // AB:CALENDAR.TESTS:END

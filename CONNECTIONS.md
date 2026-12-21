@@ -2049,3 +2049,11 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = .ab-cal-tl-cells i[data-v="running"] {`
 - Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = .ab-cal .ab-cal-bar[data-tone="aside"] {`
 - Anchor: `AB:CALENDAR.SCREEN @ src/components/CalendarScreen.tsx = <CalendarTrack key={monthTitle(ym)}`
+
+### C120: The Stats drawing: its view, calendar.css and the hook are tied together
+- Tags: `AB:CALENDAR.STATS`, `AB:CALENDAR.HOOK`
+- If you change: a data-k value or an ab-cal-st class; statsRange or StatsAsk.
+- Then also: calendar.css colours the data-k values; useCalendar asks the database for statsRange, which must stay under CALENDAR_RANGE_MAX_DAYS.
+- If you forget: bars with no colour, or a period with days missing.
+- Anchor: `AB:CALENDAR.STATS @ src/lib/calendarStats.ts = export type StatsPeriod = "week" | "month" | "year"`
+- Anchor: `AB:CALENDAR.STATS @ src/calendar.css = .ab-cal-st [data-k="unknown"] { --ab-cal-k: var(--ab-cal-c-unknown); }`

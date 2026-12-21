@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarError, calendarRange, type CalendarErrorKind } from "@/lib/calendarApi"
 import { CALENDAR_LAYERS, yearConditionOf, type CalendarContext, type YearLayerId } from "@/lib/calendarLayers"
 import { addMonths, conditionOfDay, floorIndexOf, monthRange, yearMonthOf, yearRange, type CalendarData, type YearMonth } from "@/lib/calendarRules"
+import { statsRange, type StatsAsk } from "@/lib/calendarStats"
 import { cutoffsOfDay, readConditionFloors } from "@/lib/conditionFloors"
 import type { FloorsLoaded } from "@/lib/floorsApi"
 import { floorsToday } from "@/lib/floorsRules"
@@ -67,7 +68,8 @@ function initialLayers(): Record<string, boolean> {
   return Object.fromEntries(CALENDAR_LAYERS.map((layer) => [layer.id, layer.onAtFirst]))
 }
 
-export function useCalendar(): CalendarUse {
+// statsAsk: not null while the Track draws Stats; the days asked for are then those of its period.
+export function useCalendar(statsAsk: StatsAsk | null = null): CalendarUse {
   const [today, setToday] = useState(deviceToday)
   const [view, setViewState] = useState<CalendarView>("month")
   const [ym, setYm] = useState<YearMonth>(() => yearMonthOf(today))
@@ -78,7 +80,7 @@ export function useCalendar(): CalendarUse {
   const [failed, setFailed] = useState<{ key: string; kind: CalendarErrorKind } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
-  const range = view === "year" ? yearRange(ym.year) : monthRange(ym)
+  const range = view === "year" ? yearRange(ym.year) : view === "track" && statsAsk !== null ? statsRange(statsAsk.period, statsAsk.anchor ?? today) : monthRange(ym)
   const { from, to } = range
   const key = from + "/" + to
   // A failure of a range is old once a new call for that range is on its way (the person left the month and came back, or pressed Try again): it must not be shown as the answer to the new call. So the failure is dropped in the same draw in which the call changes (the state is settled while drawing, as in OathBath.tsx).
