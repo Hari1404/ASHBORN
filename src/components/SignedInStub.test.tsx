@@ -3,7 +3,8 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-// The menu, the Pro Timer screen, the Guide screen, the two backgrounds and the database client are replaced by small stand-ins: this file only tests which screen the stub chooses, which background it has and where the menu sits. The Guide screen has its own tests (GuideScreen.test.tsx).
+// The menu, the Pro Timer screen, the Guide screen, the Floors screen, the Calendar screen, the two backgrounds and the database client are replaced by small stand-ins: this file only tests which screen the stub chooses, which background it has and where the menu sits. The Guide screen has its own tests (GuideScreen.test.tsx), the Calendar screen too (CalendarScreen.test.tsx).
+// Every screen of the list now has a screen of its own, so the placeholder with Dark Veil (the fallback) is reached only by a screen id that has none yet. A test makes such an id with the stand-in of @/lib/screens below (force.id), because no real id is left to open it with.
 const db = vi.hoisted(() => ({ signOuts: 0 }))
 vi.mock("@/lib/supabase", () => ({
   supabase: {
@@ -16,6 +17,21 @@ vi.mock("@/lib/supabase", () => ({
   },
 }))
 vi.mock("@/lib/lite", () => ({ LITE_LEVEL: 1 }))
+// The page address is still read by the real useScreen; only while force.id is set is its answer replaced by that id, and the list of screens has a name for it.
+// (the name is kept in a constant: a line that sets an id to a text is read by the checker as the id of an element, and a repeated one as a fault)
+const LATER = "later"
+const force = vi.hoisted(() => ({ id: null as string | null }))
+vi.mock("@/lib/screens", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/screens")>("@/lib/screens")
+  return {
+    ...actual,
+    SCREENS: [...actual.SCREENS, { id: "later", label: "Later" }],
+    useScreen: () => {
+      const real = actual.useScreen()
+      return force.id ?? real
+    },
+  }
+})
 vi.mock("@/components/DarkVeil", async () => {
   const { createElement: h } = await import("react")
   return { default: () => h("canvas", { id: "veil-stub" }) }
@@ -58,6 +74,10 @@ vi.mock("@/components/FloorsScreen", async () => {
   const { createElement: h } = await import("react")
   return { default: () => h("main", { id: "floors-stub" }) }
 })
+vi.mock("@/components/CalendarScreen", async () => {
+  const { createElement: h } = await import("react")
+  return { default: () => h("main", { id: "calendar-stub" }) }
+})
 
 import SignedInStub from "./SignedInStub"
 
@@ -81,6 +101,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   warm.calls = []
   db.signOuts = 0
+  force.id = null
 })
 
 afterEach(() => {
@@ -107,12 +128,37 @@ describe("SignedInStub: which screen is shown", () => {
     expect(container?.querySelectorAll("main").length).toBe(1)
   })
 
-  it.each(["#overview", "#calendar", "", "#nonsense"])("shows the placeholder with the menu beside it at %j", (hash) => {
+  it.each(["#overview", "", "#nonsense"])("shows the placeholder with the menu beside it at %j", (hash) => {
     open(hash)
     expect(has(".ab-stub")).toBe(true)
     expect(has("#timer-stub")).toBe(false)
     expect(has("#guide-stub")).toBe(false)
+    expect(has("#calendar-stub")).toBe(false)
     expect(container?.querySelector("#menu-stub")?.closest("main")).toBeNull()
+  })
+
+  it("shows the Calendar screen at #calendar, and not the placeholder, with the menu beside it and no Dark Veil, title line or Sign out button", () => {
+    open("#calendar")
+    expect(has("#calendar-stub")).toBe(true)
+    expect(has(".ab-stub")).toBe(false)
+    expect(has("#timer-stub")).toBe(false)
+    expect(has("#guide-stub")).toBe(false)
+    expect(has("#floors-stub")).toBe(false)
+    expect(has("#veil-stub")).toBe(false)
+    expect(has("#ascii-stub")).toBe(false)
+    expect(has("#hud-stub")).toBe(false)
+    expect(has(".ab-bg")).toBe(false)
+    expect(has(".ab-stub-title")).toBe(false)
+    expect(has(".ab-stub-button")).toBe(false)
+    const menu = container?.querySelector("#menu-stub") ?? null
+    expect(menu).not.toBeNull()
+    expect(menu?.closest("main")).toBeNull()
+    expect(container?.querySelectorAll("main").length).toBe(1)
+  })
+
+  it.each(["#overview", "", "#timer", "#guide", "#floors", "#nonsense", "#calendar/1"])("does not draw the Calendar screen at %j", (hash) => {
+    open(hash)
+    expect(has("#calendar-stub")).toBe(false)
   })
 
   it.each(["#guide", "#guide/python", "#guide/python/PY-14", "#guide/nonsense"])("shows the Guide screen, and not the placeholder, with the menu beside it at %j", (hash) => {
@@ -180,12 +226,14 @@ describe("SignedInStub: which screen is shown", () => {
     expect(has("#hud-stub")).toBe(false)
   })
 
-  it("keeps the Dark Veil background in the half-size box ab-bg, and not the Gradient ASCII one, on the Calendar", () => {
-    open("#calendar")
+  it("keeps the Dark Veil background in the half-size box ab-bg, and not the Gradient ASCII one, for a screen that has no screen of its own yet", () => {
+    force.id = LATER
+    open("#overview")
     expect(has("#veil-stub")).toBe(true)
     expect(has("#ascii-stub")).toBe(false)
     expect(container?.querySelector("#veil-stub")?.closest(".ab-bg")).not.toBeNull()
-    expect(container?.querySelector(".ab-stub-title")?.textContent).toBe("Calendar")
+    expect(container?.querySelector(".ab-stub-title")?.textContent).toBe("Later")
+    expect(container?.querySelector("#menu-stub")?.closest("main")).toBeNull()
   })
 
   it.each(["#overview", "", "#nonsense"])("shows the glass panel instead of the placeholder block on the Overview at %j, and its Sign out signs out", (hash) => {
@@ -200,9 +248,11 @@ describe("SignedInStub: which screen is shown", () => {
     expect(db.signOuts).toBe(1)
   })
 
-  it("keeps the placeholder and its Sign out on the Calendar, with no panel", () => {
-    open("#calendar")
+  it("keeps the placeholder and its Sign out for a screen that has no screen of its own yet, with no panel", () => {
+    force.id = LATER
+    open("#overview")
     expect(has("#home-stub")).toBe(false)
+    expect(has("#hud-stub")).toBe(false)
     expect(container?.querySelector("main.ab-stub")?.hasAttribute("data-screen")).toBe(false)
     act(() => container?.querySelector<HTMLElement>(".ab-stub-button")?.click())
     expect(db.signOuts).toBe(1)
@@ -230,7 +280,7 @@ describe("SignedInStub: which screen is shown", () => {
     expect(has("#guide-stub")).toBe(true)
   })
 
-  it("changes the background with the screen: Gradient ASCII on the Overview, Dark Veil on the Calendar, and back", () => {
+  it("changes the screen with the address: Gradient ASCII on the Overview, the Calendar screen with no background of the stub, and back", () => {
     open("#overview")
     expect(has("#ascii-stub")).toBe(true)
     expect(has("#veil-stub")).toBe(false)
@@ -239,13 +289,15 @@ describe("SignedInStub: which screen is shown", () => {
       window.dispatchEvent(new Event("hashchange"))
     })
     expect(has("#ascii-stub")).toBe(false)
-    expect(has("#veil-stub")).toBe(true)
+    expect(has("#veil-stub")).toBe(false)
+    expect(has("#calendar-stub")).toBe(true)
     act(() => {
       window.location.hash = "#overview"
       window.dispatchEvent(new Event("hashchange"))
     })
     expect(has("#ascii-stub")).toBe(true)
     expect(has("#veil-stub")).toBe(false)
+    expect(has("#calendar-stub")).toBe(false)
   })
 })
 

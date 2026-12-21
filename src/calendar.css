@@ -1,0 +1,522 @@
+/* Styles of the Calendar screen. Tag: see CODE_MAP.md in the project root. */
+
+@import "@fontsource-variable/syne";
+@import "@fontsource-variable/space-grotesk";
+
+/* AB:CALENDAR.SCREEN:START */
+/* DECISIONS_CALENDAR.md. Month title and big numbers in Syne, everything else in Space Grotesk with tabular figures. The background is two soft glows in the colours of TODAY's condition (--ab-cal-beam and --ab-cal-accent, set by CalendarScreen.tsx from the palette of the Overview) on the page colour: no canvas, no script, no blur filter, no backdrop-filter, and nothing moves.
+   The colour of a day is data-condition on its tile (good, okay, notEnough, unknown) and its pattern is data-pattern (solid, dashes, dots): the four colours are --ab-cal-c-good, --ab-cal-c-okay, --ab-cal-c-not-enough and --ab-cal-c-unknown (written in lower case with a dash: notEnough is not-enough there, because the project checker reads a variable name only up to its first capital), set by the screen from the same palette. The badge look is data-tone (low, mediocre, good for the habits; hit, skip, miss, open, rest for the floor). A phone is under 700 px: four tiles to a row, the weekday on every tile, no header of weekdays. */
+.ab-cal {
+  --ab-cal-beam: #38bdf8;
+  --ab-cal-accent: #a5d8ff;
+  --ab-cal-c-good: #5eead4;
+  --ab-cal-c-okay: #f59e0b;
+  --ab-cal-c-not-enough: #f43f5e;
+  --ab-cal-c-unknown: #38bdf8;
+  --ab-cal-page: #07080b;
+  --ab-cal-ink: #eef0f4;
+  --ab-cal-ink2: rgba(238, 240, 244, 0.66);
+  --ab-cal-ink3: rgba(238, 240, 244, 0.46);
+  --ab-cal-line: rgba(255, 255, 255, 0.11);
+  --ab-cal-tile: rgba(255, 255, 255, 0.045);
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: 72px 14px 56px;
+  background: var(--ab-cal-page);
+  color: var(--ab-cal-ink);
+  font-family: "Space Grotesk Variable", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-x: hidden;
+}
+
+.ab-cal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vmax 46vmax at 10% -10%, color-mix(in srgb, var(--ab-cal-beam) 26%, transparent), transparent 70%),
+    radial-gradient(56vmax 46vmax at 108% 104%, color-mix(in srgb, var(--ab-cal-accent) 18%, transparent), transparent 70%),
+    var(--ab-cal-page);
+}
+
+.ab-cal-col {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.ab-cal button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.ab-cal button:focus-visible {
+  outline: 2px solid var(--ab-cal-accent);
+  outline-offset: 2px;
+}
+.ab-cal button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* The head: title, view buttons, arrows */
+.ab-cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.ab-cal-title {
+  margin: 0;
+  margin-right: auto;
+  font-family: "Syne Variable", "Space Grotesk Variable", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(26px, 6vw, 40px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.ab-cal-title span {
+  color: var(--ab-cal-ink2);
+  font-weight: 700;
+}
+.ab-cal-seg,
+.ab-cal-nav,
+.ab-cal-chips {
+  display: flex;
+  gap: 6px;
+}
+.ab-cal-seg button,
+.ab-cal-nav button,
+.ab-cal-chips button,
+.ab-cal-error button,
+.ab-cal-cardhead button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ab-cal-line);
+  border-radius: 12px;
+  background: var(--ab-cal-tile);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.ab-cal-seg button[aria-pressed="true"],
+.ab-cal-chips button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ab-cal-accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--ab-cal-accent) 60%, transparent);
+}
+.ab-cal-chips button {
+  min-height: 36px;
+  font-size: 13px;
+}
+.ab-cal-nav .ab-cal-today {
+  font-size: 14px;
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--ab-cal-accent) 45%, transparent);
+}
+.ab-cal-say {
+  min-height: 1.4em;
+  margin: 10px 0 8px;
+  color: var(--ab-cal-ink2);
+  font-size: 14px;
+}
+.ab-cal-chips {
+  margin-bottom: 12px;
+}
+
+.ab-cal-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ab-cal-c-not-enough) 55%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ab-cal-c-not-enough) 12%, transparent);
+}
+.ab-cal-error p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+
+/* The Month: a header of weekdays, then the weeks (seven tiles and the summary) */
+.ab-cal-hd,
+.ab-cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(120px, 1.4fr);
+  gap: 6px;
+}
+.ab-cal-hd {
+  margin-bottom: 6px;
+  color: var(--ab-cal-ink3);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ab-cal-hd span {
+  padding: 0 4px;
+}
+.ab-cal-weeks {
+  display: grid;
+  gap: 6px;
+}
+.ab-cal-month[data-loading="on"] .ab-cal-weeks,
+.ab-cal-year[data-loading="on"] {
+  opacity: 0.55;
+}
+
+.ab-cal-day {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 92px;
+  padding: 8px 8px 12px;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid var(--ab-cal-line);
+  border-radius: 14px;
+  background: var(--ab-cal-tile);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.ab-cal-day[data-future="on"] {
+  opacity: 0.32;
+}
+.ab-cal-dn {
+  font-family: "Syne Variable", "Space Grotesk Variable", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1;
+}
+.ab-cal-wd {
+  display: none;
+  color: var(--ab-cal-ink3);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ab-cal-mins {
+  color: var(--ab-cal-ink2);
+  font-size: 12px;
+}
+/* the tint of a day, and the bar along its foot (solid, dashes or dots), so that colour is never the only sign */
+.ab-cal-day[data-condition],
+.ab-cal-sq[data-condition],
+.ab-cal-key[data-condition] {
+  --ab-cal-tint: var(--ab-cal-c-unknown);
+}
+.ab-cal-day[data-condition="good"],
+.ab-cal-sq[data-condition="good"],
+.ab-cal-key[data-condition="good"] {
+  --ab-cal-tint: var(--ab-cal-c-good);
+}
+.ab-cal-day[data-condition="okay"],
+.ab-cal-sq[data-condition="okay"],
+.ab-cal-key[data-condition="okay"] {
+  --ab-cal-tint: var(--ab-cal-c-okay);
+}
+.ab-cal-day[data-condition="notEnough"],
+.ab-cal-sq[data-condition="notEnough"],
+.ab-cal-key[data-condition="notEnough"] {
+  --ab-cal-tint: var(--ab-cal-c-not-enough);
+}
+.ab-cal-day[data-condition="good"],
+.ab-cal-day[data-condition="okay"],
+.ab-cal-day[data-condition="notEnough"] {
+  background: color-mix(in srgb, var(--ab-cal-tint) 14%, var(--ab-cal-tile));
+}
+.ab-cal-day[data-pattern]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background: var(--ab-cal-tint);
+}
+.ab-cal-day[data-pattern="dashes"]::after {
+  background: repeating-linear-gradient(90deg, var(--ab-cal-tint) 0 6px, transparent 6px 10px);
+}
+.ab-cal-day[data-pattern="dots"]::after {
+  background: repeating-linear-gradient(90deg, var(--ab-cal-tint) 0 2px, transparent 2px 6px);
+}
+.ab-cal-day[data-pattern="none"]::after {
+  display: none;
+}
+.ab-cal-day[data-today="on"] {
+  border-color: var(--ab-cal-ink);
+  box-shadow: 0 0 0 1px var(--ab-cal-ink) inset;
+}
+.ab-cal-day[data-selected="on"] {
+  border-color: var(--ab-cal-accent);
+  box-shadow: 0 0 0 2px var(--ab-cal-accent);
+}
+.ab-cal-day:hover:not([data-future="on"]) {
+  border-color: var(--ab-cal-ink3);
+}
+
+/* The summary tile of a week */
+.ab-cal-wsum {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px dashed var(--ab-cal-line);
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--ab-cal-ink2);
+}
+.ab-cal-wsum small {
+  color: var(--ab-cal-ink3);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ab-cal-wsum b {
+  color: var(--ab-cal-ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* The badges of a day */
+.ab-cal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: auto;
+}
+.ab-cal-bd {
+  --ab-cal-bd: var(--ab-cal-ink3);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border-radius: 999px;
+  color: var(--ab-cal-bd);
+  background: color-mix(in srgb, var(--ab-cal-bd) 16%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.ab-cal-bd svg {
+  width: 12px;
+  height: 12px;
+}
+.ab-cal-bd[data-tone="good"],
+.ab-cal-bd[data-tone="hit"] {
+  --ab-cal-bd: var(--ab-cal-c-good);
+}
+.ab-cal-bd[data-tone="mediocre"],
+.ab-cal-bd[data-tone="skip"] {
+  --ab-cal-bd: var(--ab-cal-c-okay);
+}
+.ab-cal-bd[data-tone="low"],
+.ab-cal-bd[data-tone="miss"] {
+  --ab-cal-bd: var(--ab-cal-c-not-enough);
+}
+.ab-cal-bd[data-tone="skip"] {
+  outline: 1px dashed var(--ab-cal-bd);
+}
+.ab-cal-bd[data-tone="open"] {
+  outline: 1px dotted var(--ab-cal-ink2);
+}
+.ab-cal-bd[data-tone="rest"] {
+  opacity: 0.6;
+}
+.ab-cal-bd[data-ring="on"] {
+  box-shadow: 0 0 0 2px var(--ab-cal-page), 0 0 0 3.5px var(--ab-cal-bd);
+  margin: 0 2px;
+}
+
+/* The card of the selected day: plain text under the grid, no sheet and no backdrop */
+.ab-cal-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--ab-cal-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ab-cal-page) 82%, white 6%);
+}
+.ab-cal-card[data-condition="good"] {
+  border-color: color-mix(in srgb, var(--ab-cal-c-good) 60%, transparent);
+}
+.ab-cal-card[data-condition="okay"] {
+  border-color: color-mix(in srgb, var(--ab-cal-c-okay) 60%, transparent);
+}
+.ab-cal-card[data-condition="notEnough"] {
+  border-color: color-mix(in srgb, var(--ab-cal-c-not-enough) 60%, transparent);
+}
+.ab-cal-cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ab-cal-cardhead h2 {
+  margin: 0;
+  font-family: "Syne Variable", "Space Grotesk Variable", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+}
+.ab-cal-cardstudy {
+  margin: 8px 0 4px;
+  font-size: 15px;
+}
+.ab-cal-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ab-cal-ink2);
+  font-size: 14px;
+}
+.ab-cal-card li {
+  padding: 3px 0;
+}
+
+/* The Year: twelve blocks of small squares */
+.ab-cal-year {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+.ab-cal-ym {
+  min-width: 0;
+}
+.ab-cal-ymname {
+  margin: 0 0 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-family: "Syne Variable", "Space Grotesk Variable", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+}
+.ab-cal-sqs {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.ab-cal-sqpad {
+  aspect-ratio: 1;
+  min-width: 0;
+}
+.ab-cal-sq {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--ab-cal-line);
+  border-radius: 4px;
+  background: var(--ab-cal-tile);
+}
+.ab-cal-sq[data-condition="good"],
+.ab-cal-sq[data-condition="okay"],
+.ab-cal-sq[data-condition="notEnough"] {
+  border-color: transparent;
+  background: var(--ab-cal-tint);
+}
+.ab-cal-sq[data-pattern="dashes"] {
+  background: repeating-linear-gradient(135deg, var(--ab-cal-tint) 0 3px, color-mix(in srgb, var(--ab-cal-tint) 35%, transparent) 3px 5px);
+}
+.ab-cal-sq[data-pattern="dots"] {
+  background: radial-gradient(circle at center, var(--ab-cal-tint) 0 28%, color-mix(in srgb, var(--ab-cal-tint) 25%, transparent) 30%);
+}
+.ab-cal-sq[data-future="on"] {
+  opacity: 0.25;
+}
+.ab-cal-sq[data-today="on"] {
+  outline: 2px solid var(--ab-cal-ink);
+  outline-offset: 1px;
+}
+
+/* The legend */
+.ab-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ab-cal-line);
+  color: var(--ab-cal-ink2);
+  font-size: 13px;
+}
+.ab-cal-legend h3 {
+  margin: 0 0 6px;
+  color: var(--ab-cal-ink3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ab-cal-legend small {
+  display: block;
+  margin-top: 4px;
+  max-width: 260px;
+  color: var(--ab-cal-ink3);
+}
+.ab-cal-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 12px;
+}
+.ab-cal-key i {
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ab-cal-tint);
+}
+.ab-cal-key[data-pattern="dashes"] i {
+  background: repeating-linear-gradient(90deg, var(--ab-cal-tint) 0 6px, transparent 6px 10px);
+}
+.ab-cal-key[data-pattern="dots"] i {
+  background: repeating-linear-gradient(90deg, var(--ab-cal-tint) 0 2px, transparent 2px 6px);
+}
+.ab-cal-key[data-pattern="none"] i {
+  background: var(--ab-cal-line);
+}
+
+/* A phone: four tiles to a row, the weekday on every tile, no header of weekdays, the empty places of a week left out, two year blocks to a row */
+@media (max-width: 699px) {
+  .ab-cal {
+    padding: 64px 10px 48px;
+  }
+  .ab-cal-hd,
+  .ab-cal-pad {
+    display: none;
+  }
+  .ab-cal-weeks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ab-cal-week {
+    display: contents;
+  }
+  .ab-cal-wd {
+    display: block;
+  }
+  .ab-cal-day {
+    min-height: 96px;
+  }
+  .ab-cal-year {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-cal-seg button,
+  .ab-cal-nav button,
+  .ab-cal-chips button,
+  .ab-cal-error button,
+  .ab-cal-cardhead button,
+  .ab-cal-day {
+    transition: none;
+  }
+}
+/* AB:CALENDAR.SCREEN:END */
