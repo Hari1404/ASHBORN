@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { CalendarIconPicture } from "@/components/CalendarBadges"
 import { WEEKDAY_NAMES, floorOfDay, habitsOfDay, monthWeeks, shortDay, weekSummary, weekSummaryLines, weekdayHeaders, weekdayOf, type CalendarData, type FloorIndex, type YearMonth } from "@/lib/calendarRules"
 import { barArea, barHeight, barTail, daysWords, oathSpans, outlinePath, regionColour, rowBars, trackRegionLine, weekdayShort, type TrackRegion } from "@/lib/calendarTrack"
@@ -33,15 +33,85 @@ const HABITS = ["sleep", "water", "face"] as const
 // one thing that can be drawn as a bar: a region or a run of the Oath
 type Item = { id: string; from: string; to: string; code: string; colour: string | null; tone: string; open: boolean; label: (upTo: string, ends: boolean, wide: boolean) => string; aria: string; card: readonly string[] }
 
+// What one tile shows. It depends on the facts of the month only, never on what is tapped or hovered, so it is worked out once for the month and not again for every tap.
+type TileModel = {
+  condition: OverviewCondition | null
+  future: boolean
+  done: number
+  habits: ReturnType<typeof habitsOfDay>
+  floor: ReturnType<typeof floorOfDay>
+}
+
+// One day tile. It is redrawn only when its own model, today or its highlight (marked) changes, so a tap or a hover on a bar touches the tiles of that bar and nothing else.
+const DayTile = memo(function DayTile({ day, today, model, marked }: { day: string; today: string; model: TileModel; marked: boolean }) {
+  const { condition, future, done, habits, floor } = model
+  return (
+    <span
+      className="ab-cal-day"
+      role="img"
+      aria-label={(WEEKDAY_NAMES[weekdayOf(day)] ?? "") + " " + shortDay(day)}
+      data-condition={condition ?? undefined}
+      data-future={future ? "on" : undefined}
+      data-today={day === today ? "on" : undefined}
+      data-in={marked ? "on" : undefined}
+    >
+      <span className="ab-cal-ring">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="15.5" />
+          {done > 0 ? <circle cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={String(done * 100) + " 100"} /> : null}
+        </svg>
+        <span className="ab-cal-dn">{Number(day.slice(8, 10))}</span>
+      </span>
+      <span className="ab-cal-wd">{weekdayShort(day)}</span>
+      {floor === null || floor.status === "not_judged" ? null : (
+        <span className="ab-cal-flame" data-status={floor.status} aria-hidden="true">
+          <CalendarIconPicture icon={floor.status === "skip" || floor.status === "miss" ? floor.status : "floor"} />
+          <b>{floor.floor}</b>
+        </span>
+      )}
+      {habits === null ? null : (
+        <span className="ab-cal-habits" aria-hidden="true">
+          {HABITS.map((habit) => (
+            <span key={habit} className="ab-cal-habit" data-habit={habit} data-level={habits[habit] ?? "low"} data-bath={habit === "face" && habits.bathed ? "on" : undefined}>
+              <CalendarIconPicture icon={habit} />
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  )
+})
+
 export default function CalendarTrackBars({ ym, phone, today, data, floors, conditionOf, goodFromOf, oathShown, regions, lanes, names, picked, selected, focus, onSelect, onHover }: Props) {
   const [at, setAt] = useState<{ id: string; x: number; y: number } | null>(null)
-  const weeks = monthWeeks(ym)
-  const inMonth = weeks.flat().flatMap((cell) => (cell.inMonth ? [cell.day] : []))
-  const rows: (string | null)[][] = phone
-    ? Array.from({ length: Math.ceil(inMonth.length / PHONE_TILES) }, (_, i) => inMonth.slice(i * PHONE_TILES, (i + 1) * PHONE_TILES))
-    : weeks.map((week) => week.map((cell) => (cell.inMonth ? cell.day : null)))
+  // everything from here to the items depends on the month and its facts, not on what is tapped or hovered: it is worked out once and kept (useMemo)
+  const weeks = useMemo(() => monthWeeks(ym), [ym])
+  const inMonth = useMemo(() => weeks.flat().flatMap((cell) => (cell.inMonth ? [cell.day] : [])), [weeks])
+  const rows = useMemo<(string | null)[][]>(
+    () =>
+      phone
+        ? Array.from({ length: Math.ceil(inMonth.length / PHONE_TILES) }, (_, i) => inMonth.slice(i * PHONE_TILES, (i + 1) * PHONE_TILES))
+        : weeks.map((week) => week.map((cell) => (cell.inMonth ? cell.day : null))),
+    [phone, inMonth, weeks],
+  )
+  const tiles = useMemo(() => {
+    const made = new Map<string, TileModel>()
+    for (const day of inMonth) {
+      const future = day > today
+      const good = goodFromOf(day)
+      made.set(day, {
+        condition: future ? null : conditionOf(day),
+        future,
+        done: future || good <= 0 ? 0 : Math.min(1, (data.study.get(day)?.minutes ?? 0) / good),
+        habits: habitsOfDay(day, today, data.oath.get(day), data.settings),
+        floor: floorOfDay(floors, day, today),
+      })
+    }
+    return made
+  }, [inMonth, today, data, floors, conditionOf, goodFromOf])
+  const summaries = useMemo(() => (phone ? [] : weeks.map((week) => weekSummaryLines(weekSummary(week.map((cell) => cell.day), data, today)))), [phone, weeks, data, today])
 
-  const regionItems: Item[] = regions.map((r) => {
+  const regionItems = useMemo<Item[]>(() => regions.map((r) => {
     const words = names(r.key)
     const late = r.tone === "late"
     const how = r.state === "open" ? "Day " + String(r.days) + " \u00b7 running" + (late ? " late" : "") : (r.state === "passed" ? "Passed after " : "Set aside after ") + daysWords(r.days)
@@ -54,8 +124,8 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
       aria: trackRegionLine(r, words.name),
       card: [words.name, "Started " + weekdayShort(r.from) + " " + shortDay(r.from), how],
     }
-  })
-  const oathItems: Item[] = (oathShown ? oathSpans(data.oathRuns, today) : []).map((s) => {
+  }), [regions, names])
+  const oathItems = useMemo<Item[]>(() => (oathShown ? oathSpans(data.oathRuns, today) : []).map((s) => {
     const n = daysBetween(s.from, s.to) + 1
     return {
       id: "oath:" + s.from, from: s.from, to: s.to, code: "Oath", tone: "oath", open: !s.broke, colour: null,
@@ -63,7 +133,30 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
       aria: "Oath, started " + shortDay(s.from) + ", " + daysWords(n),
       card: ["Oath", "Started " + weekdayShort(s.from) + " " + shortDay(s.from), s.broke ? "Broken after " + daysWords(n) : "Day " + String(n) + " \u00b7 kept"],
     }
-  })
+  }), [oathShown, data.oathRuns, today])
+  // the bars of each row, their lanes and their height: also only the month, the regions and the width decide them
+  const plans = useMemo(
+    () =>
+      rows.map((cells) => {
+        const { rows: laneRows, bars } = rowBars(cells, regions, lanes)
+        const spot = (item: Item) => {
+          const found = cells.flatMap((day, i) => (day !== null && day >= item.from && day <= item.to ? [i] : []))
+          const first = found[0]
+          const last = found[found.length - 1]
+          return first === undefined || last === undefined ? null : { first, last }
+        }
+        const drawn = [
+          ...bars.map((bar) => ({ item: regionItems.find((item) => item.id === bar.region.key) as Item, line: bar.row, start: bar.start, end: bar.end })),
+          ...oathItems.flatMap((item) => {
+            const s = spot(item)
+            return s === null ? [] : [{ item, line: laneRows + 1, start: s.first + 1, end: s.last + 2 }]
+          }),
+        ]
+        const lines = Math.max(0, ...drawn.map((d) => d.line))
+        return { drawn, lines, height: barHeight(lines, phone) }
+      }),
+    [rows, regions, lanes, regionItems, oathItems, phone],
+  )
   const items = [...regionItems, ...oathItems]
   const lit = items.find((item) => item.id === focus)
   const marked: readonly { from: string; to: string }[] = lit !== undefined ? [lit] : picked
@@ -134,69 +227,17 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
           <path />
         </svg>
         {rows.map((cells, row) => {
-          const { rows: laneRows, bars } = rowBars(cells, regions, lanes)
-          const spot = (item: Item) => {
-            const found = cells.flatMap((day, i) => (day !== null && day >= item.from && day <= item.to ? [i] : []))
-            const first = found[0]
-            const last = found[found.length - 1]
-            return first === undefined || last === undefined ? null : { first, last }
-          }
-          const drawn = [
-            ...bars.map((bar) => ({ item: regionItems.find((item) => item.id === bar.region.key) as Item, line: bar.row, start: bar.start, end: bar.end })),
-            ...oathItems.flatMap((item) => {
-              const s = spot(item)
-              return s === null ? [] : [{ item, line: laneRows + 1, start: s.first + 1, end: s.last + 2 }]
-            }),
-          ]
-          const lines = Math.max(0, ...drawn.map((d) => d.line))
-          const height = barHeight(lines, phone)
-          const summary = phone ? null : weekSummaryLines(weekSummary(weeks[row]?.map((cell) => cell.day) ?? [], data, today))
+          const plan = plans[row]
+          if (plan === undefined) return null
+          const { drawn, lines, height } = plan
+          const summary = summaries[row] ?? null
           return (
             <div className="ab-cal-trow" key={row} style={{ "--ab-cal-area": barArea(lines, height) + "px" } as CSSProperties}>
               {cells.map((day, i) => {
                 if (day === null) return <span className="ab-cal-pad" key={"pad" + String(i)} aria-hidden="true" />
-                const future = day > today
-                const condition = future ? null : conditionOf(day)
-                const good = goodFromOf(day)
-                const done = future || good <= 0 ? 0 : Math.min(1, (data.study.get(day)?.minutes ?? 0) / good)
-                const habits = habitsOfDay(day, today, data.oath.get(day), data.settings)
-                const floor = floorOfDay(floors, day, today)
-                return (
-                  <span
-                    className="ab-cal-day"
-                    key={day}
-                    role="img"
-                    aria-label={(WEEKDAY_NAMES[weekdayOf(day)] ?? "") + " " + shortDay(day)}
-                    data-condition={condition ?? undefined}
-                    data-future={future ? "on" : undefined}
-                    data-today={day === today ? "on" : undefined}
-                    data-in={marked.some((r) => day >= r.from && day <= r.to) ? "on" : undefined}
-                  >
-                    <span className="ab-cal-ring">
-                      <svg viewBox="0 0 36 36" aria-hidden="true">
-                        <circle cx="18" cy="18" r="15.5" />
-                        {done > 0 ? <circle cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={String(done * 100) + " 100"} /> : null}
-                      </svg>
-                      <span className="ab-cal-dn">{Number(day.slice(8, 10))}</span>
-                    </span>
-                    <span className="ab-cal-wd">{weekdayShort(day)}</span>
-                    {floor === null || floor.status === "not_judged" ? null : (
-                      <span className="ab-cal-flame" data-status={floor.status} aria-hidden="true">
-                        <CalendarIconPicture icon={floor.status === "skip" || floor.status === "miss" ? floor.status : "floor"} />
-                        <b>{floor.floor}</b>
-                      </span>
-                    )}
-                    {habits === null ? null : (
-                      <span className="ab-cal-habits" aria-hidden="true">
-                        {HABITS.map((habit) => (
-                          <span key={habit} className="ab-cal-habit" data-habit={habit} data-level={habits[habit] ?? "low"} data-bath={habit === "face" && habits.bathed ? "on" : undefined}>
-                            <CalendarIconPicture icon={habit} />
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </span>
-                )
+                const model = tiles.get(day)
+                if (model === undefined) return <span className="ab-cal-pad" key={"pad" + String(i)} aria-hidden="true" />
+                return <DayTile key={day} day={day} today={today} model={model} marked={marked.some((r) => day >= r.from && day <= r.to)} />
               })}
               {summary === null ? null : (
                 <div className="ab-cal-wsum">

@@ -88,8 +88,12 @@ describe("the filters of the Track", () => {
     expect(keys({ ...TRACK_AT_FIRST, picked: ["c"] })).toEqual(["c"])
     expect(keys({ ...TRACK_AT_FIRST, picked: ["zz"] })).toEqual(["a", "b", "c"])
   })
+  it("starts on Weeks, with Lines as the second drawing", () => {
+    expect(TRACK_AT_FIRST.mode).toBe("weeks")
+    expect(trackFiltersStep(TRACK_AT_FIRST, { type: "mode", mode: "lines" }).mode).toBe("lines")
+  })
   it("sorts longest first in Lines only", () => {
-    expect(shownRegions([A, B, C], { ...TRACK_AT_FIRST, longest: true }).map((r) => r.key)).toEqual(["b", "c", "a"])
+    expect(shownRegions([A, B, C], { ...TRACK_AT_FIRST, longest: true, mode: "lines" }).map((r) => r.key)).toEqual(["b", "c", "a"])
     expect(shownRegions([A, B, C], { ...TRACK_AT_FIRST, longest: true, mode: "weeks" }).map((r) => r.key)).toEqual(["a", "b", "c"])
   })
 })

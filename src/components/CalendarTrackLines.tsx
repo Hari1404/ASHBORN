@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, type PointerEvent } from "react"
+import { memo, type CSSProperties, type MouseEvent, type PointerEvent } from "react"
 import { NO_FOCUS, type TrackFocus, type TrackRow } from "@/lib/calendarTrack"
 
 // AB:CALENDAR.TRACKVIEW:START
@@ -14,6 +14,15 @@ type Props = {
   // a mouse only: null when it left the rows
   onHover: (focus: TrackFocus) => void
 }
+
+// One cell of a row. A row has a cell for every day and a tap or a hover changes the mark of one column only, so a cell is redrawn only when its own facts (the cell comes from the kept rows, the same object until the month or a filter changes) or its mark change.
+const Cell = memo(function Cell({ cell, marked }: { cell: TrackRow["cells"][number]; marked: boolean }) {
+  return (
+    <i data-d={cell.day} data-v={cell.value ?? undefined} data-future={cell.future ? "on" : undefined} data-marked={marked ? "on" : undefined}>
+      {cell.text}
+    </i>
+  )
+})
 
 function cellDay(target: EventTarget): string | null {
   return target instanceof Element ? (target.closest("[data-d]")?.getAttribute("data-d") ?? null) : null
@@ -67,9 +76,7 @@ export default function CalendarTrackLines({ days, groups, tapped, focus, onTap,
               </span>
               <span className="ab-cal-tl-cells" aria-hidden="true">
                 {row.cells.map((cell) => (
-                  <i key={cell.day} data-d={cell.day} data-v={cell.value ?? undefined} data-future={cell.future ? "on" : undefined} data-marked={cell.day === focus.day ? "on" : undefined}>
-                    {cell.text}
-                  </i>
+                  <Cell key={cell.day} cell={cell} marked={cell.day === focus.day} />
                 ))}
               </span>
               <span className="ab-cal-tl-end" aria-hidden="true">

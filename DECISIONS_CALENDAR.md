@@ -65,8 +65,8 @@ This is the part that must stay true. A new thing on the Calendar (a new habit, 
 - That `calendar_range` and `timer_day_score` give the same minutes to the thousandth for the same day (a test on a scratch PostgreSQL compares them; the owner's check is in `calendar_verify.sql`).
 
 ## 11. Track (DECIDED by the owner's approval of the replica, 21 Dec 2026)
-- The month as **Lines** (rows: Oath run, Sleep, Water, Face, Floor hit, one for each region that ran) or as **Week bars**. No layer chips and no day card.
-- A floating **dock** holds Lines or Weeks, Show (Everything, Regions, Oath, Floors; Lines only), Status (All, Running, Late, Passed), Regions (pick many) and Longest first. It grows and fades (270 ms), and not at all when the device asks for less motion.
+- The month as **Week bars** or as **Lines** (rows: Oath run, Sleep, Water, Face, Floor hit, one for each region that ran). **Weeks come first** (the owner, 21 Dec 2026): the Track opens on Weeks and Lines is the second drawing. No layer chips and no day card.
+- A floating **dock** holds Weeks or Lines (Weeks first), Show (Everything, Regions, Oath, Floors; Lines only), Status (All, Running, Late, Passed), Regions (pick many) and Longest first. It grows and fades (270 ms), and not at all when the device asks for less motion.
 - A status is the tone Learn gives the region, so a region passed after its limit is listed under Late. A set-aside region under its limit is grey and listed under All only (DEFAULT).
 - The filters stay while the Calendar is open; nothing is saved.
 - The colour of a running region is the accent of TODAY's condition, as in the replica. On a good day that is the colour of a passed region (open for the owner).
@@ -76,3 +76,9 @@ This is the part that must stay true. A new thing on the Calendar (a new habit, 
 - Every row of a bar says in brackets the day it had reached by the end of that row.
 - A tile shows the study ring (towards a good day), the floor and the three habits. Under the mouse or tapped: glow, one joined outline in the colour of its subject round all its days (no line inside); it glows between the tiles and round the edge, and the tiles keep their day colour, the rest steps back, a small card.
 - Lines and the dock still use the colours of the status.
+
+## 12. Speed of the Track (21 Dec 2026, DEFAULT: the owner asked for it to be optimized; no look or rule changed)
+- **What was slow:** every hover or tap on the Track drew the whole month again, and worked out again what does not change with it: the colour, ring, habits and floor of all days, the week summaries, the bar lanes, the rows of Lines.
+- **What was done, nothing else:** (1) Weeks: the facts of each day tile (`TileModel`), the week summaries, the bar items and the lanes of each row are kept with `useMemo` for the month; a day tile (`DayTile`) is a `memo` component that is drawn again only when its own facts or its highlight change. (2) Lines: the rows (`groups`), the shown and picked regions are kept; a cell (`Cell`) is a `memo` component. (3) A mouse that says the same row and day again no longer sets state (`hoverTo` in CalendarTrack.tsx).
+- **What did not change:** every number and word on the screen, every `data-` attribute and class (so calendar.css and CONNECTIONS.md C118 and C119 are untouched), the data call, the hook.
+- **Measured** (a test month with 31 tiles and 11 bars, 300 taps, median of 5 runs, jsdom, the original code and the new code one after the other): Weeks about 4.9 ms to 2.7 ms per tap, Lines about 4.4 ms to 2.8 ms. NOT VERIFIED on a real phone: jsdom has no real painting, so the numbers show the relative saving of the React work only.

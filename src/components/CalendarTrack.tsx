@@ -63,8 +63,11 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
     [context, firstDay, dayCount, today],
   )
   const lanes = useMemo(() => regionLanes(regions), [regions])
-  const shown = shownRegions(regions, filters)
-  const picked = pickedRegions(regions, filters)
+  // what the filters pick out of the month: only a change of the regions or of the filters changes it, not a hover or a tap
+  const shown = useMemo(() => shownRegions(regions, filters), [regions, filters])
+  const picked = useMemo(() => pickedRegions(regions, filters), [regions, filters])
+  // a mouse that stays on the same row and day says the same thing again: that must not draw the month again
+  const hoverTo = useCallback((next: TrackFocus) => setHover((current) => (current.row === next.row && current.day === next.day ? current : next)), [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -95,16 +98,21 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
   const focus: TrackFocus = { row: hover.row ?? tapped.row, day: lines ? (hover.day ?? tapped.day) : null }
   const focused = shown.find((r) => (lines ? "region:" + r.key : r.key) === focus.row)
 
-  const groups: TrackLineGroup[] = []
-  if (context !== null && lines) {
-    const show = filters.show
-    if (show === "all" || show === "oath") groups.push({ id: "oath", title: "Oath", rows: oathRows(days, context.data, today), empty: "" })
-    if (show === "all" || show === "floors") groups.push({ id: "floors", title: "Floors", rows: [floorRow(days, context.floors, today)], empty: "" })
-    if (show === "all" || show === "regions") {
-      const empty = filters.status === "all" ? "No region ran this month." : "No region is " + TRACK_STATUS_WORDS[filters.status].toLowerCase() + " this month."
-      groups.push({ id: "regions", title: "Regions and items", rows: shown.map((r) => regionRow(days, today, r, names(r.key))), empty })
+  // the rows of Lines: the facts of the month and the filters decide them, a hover or a tap does not, so they are kept
+  const show = filters.show
+  const status = filters.status
+  const groups = useMemo(() => {
+    const made: TrackLineGroup[] = []
+    if (context !== null && lines) {
+      if (show === "all" || show === "oath") made.push({ id: "oath", title: "Oath", rows: oathRows(days, context.data, today), empty: "" })
+      if (show === "all" || show === "floors") made.push({ id: "floors", title: "Floors", rows: [floorRow(days, context.floors, today)], empty: "" })
+      if (show === "all" || show === "regions") {
+        const empty = status === "all" ? "No region ran this month." : "No region is " + TRACK_STATUS_WORDS[status].toLowerCase() + " this month."
+        made.push({ id: "regions", title: "Regions and items", rows: shown.map((r) => regionRow(days, today, r, names(r.key))), empty })
+      }
     }
-  }
+    return made
+  }, [context, lines, show, status, days, today, shown])
 
   let say = loading ? "Loading the days\u2026" : ""
   if (context !== null) {
@@ -123,7 +131,7 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
       {context === null ? null : (
         <>
           {lines ? (
-            <CalendarTrackLines days={days} groups={groups} tapped={tapped} focus={focus} onTap={setTapped} onHover={setHover} />
+            <CalendarTrackLines days={days} groups={groups} tapped={tapped} focus={focus} onTap={setTapped} onHover={hoverTo} />
           ) : (
             <CalendarTrackBars
               ym={ym}
@@ -144,7 +152,7 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
                 setTapped({ row, day: null })
                 setHover(NO_FOCUS)
               }}
-              onHover={(row) => setHover({ row, day: null })}
+              onHover={(row) => hoverTo({ row, day: null })}
             />
           )}
           <CalendarDock filters={filters} onFilter={filter} menu={menu} onMenu={setMenu} regions={regions} firstDay={firstDay} dayCount={dayCount} names={names} />

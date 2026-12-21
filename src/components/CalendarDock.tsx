@@ -89,8 +89,8 @@ export default function CalendarDock({ filters, onFilter, menu, onMenu, regions,
         {menu === null ? (
           <>
             <div className="ab-cal-dock-seg" role="group" aria-label="Drawing">
-              {option("lines", lines, { type: "mode", mode: "lines" }, "Lines", false)}
               {option("weeks", !lines, { type: "mode", mode: "weeks" }, "Weeks", false)}
+              {option("lines", lines, { type: "mode", mode: "lines" }, "Lines", false)}
             </div>
             <button type="button" className="ab-cal-dock-sum" aria-expanded={false} onClick={() => open("home")}>
               {picked.slice(0, 4).map((r) => (

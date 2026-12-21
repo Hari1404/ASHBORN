@@ -66,7 +66,7 @@ export type TrackShow = "all" | "regions" | "oath" | "floors"
 export type TrackStatus = "all" | "running" | "late" | "done"
 // show and longest are for Lines only. picked holds region keys; it outlives a change of month.
 export type TrackFilters = { mode: TrackMode; show: TrackShow; status: TrackStatus; longest: boolean; picked: readonly string[] }
-export const TRACK_AT_FIRST: TrackFilters = { mode: "lines", show: "all", status: "all", longest: false, picked: [] }
+export const TRACK_AT_FIRST: TrackFilters = { mode: "weeks", show: "all", status: "all", longest: false, picked: [] }
 export const TRACK_SHOW_WORDS: Readonly<Record<TrackShow, string>> = { all: "Everything", regions: "Regions", oath: "Oath", floors: "Floors" }
 export const TRACK_STATUS_WORDS: Readonly<Record<TrackStatus, string>> = { all: "All", running: "Running", late: "Late", done: "Passed" }
 

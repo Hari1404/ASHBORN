@@ -571,15 +571,32 @@ describe("CalendarScreen: the Track view", () => {
     press(button(view, "Track"))
     return view
   }
-  const rowsOf = (view: HTMLElement) => [...view.querySelectorAll<HTMLElement>("button[data-row]")].map((el) => el.dataset.row)
+  // the Track opens on Weeks; Lines is the second drawing
+  async function trackLines(): Promise<HTMLElement> {
+    const view = await track()
+    press(button(view, "Lines"))
+    return view
+  }
+  const rowsOf =(view: HTMLElement) => [...view.querySelectorAll<HTMLElement>("button[data-row]")].map((el) => el.dataset.row)
   const rowOf = (view: HTMLElement, row: string) => view.querySelector<HTMLButtonElement>('button[data-row="' + row + '"]') as HTMLButtonElement
   const say = (view: HTMLElement) => text(view, ".ab-cal-say")
   const dock = (view: HTMLElement) => view.querySelector<HTMLElement>(".ab-cal-dock") as HTMLElement
   const summary = (view: HTMLElement) => view.querySelector<HTMLButtonElement>(".ab-cal-dock-sum") as HTMLButtonElement
   const dockButton = (view: HTMLElement, start: string) => [...dock(view).querySelectorAll("button")].find((el) => (el.textContent ?? "").startsWith(start)) as HTMLButtonElement
 
-  it("draws lines first, with one row for each thing, no chips and no second call", async () => {
+  it("opens on Weeks first: the Weeks button comes before Lines in the dock, the bars are drawn, no rows, no chips and no second call", async () => {
     const view = await track()
+    expect(api.calls).toHaveLength(1)
+    expect(view.querySelector(".ab-cal-chips")).toBeNull()
+    expect(rowsOf(view)).toEqual([])
+    expect(view.querySelectorAll(".ab-cal-bar").length).toBeGreaterThan(0)
+    const drawing = [...dock(view).querySelectorAll<HTMLButtonElement>(".ab-cal-dock-seg button")]
+    expect(drawing.map((el) => el.textContent)).toEqual(["Weeks", "Lines"])
+    expect(drawing.map((el) => el.getAttribute("aria-pressed"))).toEqual(["true", "false"])
+  })
+
+  it("draws lines second, once Lines is pressed, with one row for each thing, no chips and no second call", async () => {
+    const view = await trackLines()
     expect(api.calls).toHaveLength(1)
     expect(view.querySelector(".ab-cal-chips")).toBeNull()
     expect(rowsOf(view)).toEqual(["oath", "sleep", "water", "face", "floor", "region:python/A", "region:python/B"])
@@ -590,7 +607,7 @@ describe("CalendarScreen: the Track view", () => {
   })
 
   it("says the region and the day that are tapped, and Escape lets go", async () => {
-    const view = await track()
+    const view = await trackLines()
     press(rowOf(view, "region:python/A").querySelector('i[data-d="2026-12-03"]') as HTMLElement)
     expect(say(view)).toContain("Python A \u00b7 started Tue 1 Dec \u00b7 passed after 7 days | Thu 3 Dec \u00b7 no study")
     expect(rowOf(view, "oath").dataset.dim).toBe("on")
@@ -600,9 +617,8 @@ describe("CalendarScreen: the Track view", () => {
     expect(rowOf(view, "oath").dataset.dim).toBeUndefined()
   })
 
-  it("draws week bars with a line that counts them", async () => {
+  it("draws week bars with a line that counts them, with no press needed", async () => {
     const view = await track()
-    press(button(view, "Weeks"))
     expect(say(view)).toContain("2 items \u00b7 1 open")
     const bars = [...view.querySelectorAll<HTMLButtonElement>(".ab-cal-bar")]
     expect(bars.length).toBeGreaterThan(2)
@@ -612,7 +628,7 @@ describe("CalendarScreen: the Track view", () => {
   })
 
   it("filters by status in the dock, and the filter stays after another view", async () => {
-    const view = await track()
+    const view = await trackLines()
     press(summary(view))
     press(dockButton(view, "Status"))
     press(dockButton(view, "1Passed"))
@@ -624,7 +640,7 @@ describe("CalendarScreen: the Track view", () => {
   })
 
   it("picks a region, names it, and shows all again", async () => {
-    const view = await track()
+    const view = await trackLines()
     press(summary(view))
     press(dockButton(view, "Regions"))
     press(dockButton(view, "PY\u00b7B"))
@@ -648,6 +664,7 @@ describe("CalendarScreen: the Track view", () => {
   it("says when no region ran in the month", async () => {
     const view = await ready()
     press(button(view, "Track"))
+    press(button(view, "Lines"))
     expect(text(view, ".ab-cal-tl-empty")).toBe("No region ran this month.")
   })
 })
