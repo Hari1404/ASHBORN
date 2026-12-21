@@ -4,7 +4,7 @@ import { daysBetween } from "@/lib/floorsRules"
 
 // AB:CALENDAR.DOCK:START
 // The dock of the Track: a pill that floats at the foot of the view (sticky, calendar.css). Closed: Lines or Weeks, and one button that sums up the filters. Open: View, and from there Show (Lines only), Status and Regions. Which view is open lives in CalendarTrack (Escape closes the dock before anything else there); a click outside closes it.
-// It is the one thing on the Calendar that moves: the pill grows from the old size to the new one and the new view fades in (the Web Animations API, not css, and not at all when the device asks for less motion).
+// It moves: the pill grows from the old size to the new one and the new view fades in (the Web Animations API, not css, and not at all when the device asks for less motion).
 export type DockMenu = "home" | "show" | "status" | "regions" | null
 
 type Props = {

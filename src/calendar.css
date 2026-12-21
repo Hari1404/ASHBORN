@@ -4,7 +4,7 @@
 @import "@fontsource-variable/space-grotesk";
 
 /* AB:CALENDAR.SCREEN:START */
-/* DECISIONS_CALENDAR.md. Month title and big numbers in Syne, everything else in Space Grotesk with tabular figures. The background is two soft glows in the colours of TODAY's condition (--ab-cal-beam and --ab-cal-accent, set by CalendarScreen.tsx from the palette of the Overview) on the page colour: no canvas, no script, no blur filter, no backdrop-filter; the one thing that moves is the dock of the Track.
+/* DECISIONS_CALENDAR.md. Month title and big numbers in Syne, everything else in Space Grotesk with tabular figures. The background is two soft glows in the colours of TODAY's condition (--ab-cal-beam and --ab-cal-accent, set by CalendarScreen.tsx from the palette of the Overview) on the page colour: no canvas, no script, no blur filter, no backdrop-filter; what moves is the dock of the Track and the highlight of its week bars.
    The colour of a day is data-condition on its tile (good, okay, notEnough, unknown) and its pattern is data-pattern (solid, dashes, dots): the four colours are --ab-cal-c-good, --ab-cal-c-okay, --ab-cal-c-not-enough and --ab-cal-c-unknown (written in lower case with a dash: notEnough is not-enough there, because the project checker reads a variable name only up to its first capital), set by the screen from the same palette. The badge look is data-tone (low, mediocre, good for the habits; hit, skip, miss, open, rest for the floor; oath and miss for the Oath). A phone is under 700 px: four tiles to a row, the weekday on every tile, no header of weekdays. */
 .ab-cal {
   --ab-cal-beam: #38bdf8;
@@ -680,7 +680,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: auto;
-  transition: opacity 160ms ease;
+  transition: opacity 300ms ease, box-shadow 300ms ease, filter 300ms ease;
 }
 .ab-cal .ab-cal-bar[data-tone="oath"] {
   --ab-cal-bc: var(--ab-cal-oath);
@@ -715,7 +715,7 @@
 }
 .ab-cal-track .ab-cal-day,
 .ab-cal-track .ab-cal-wsum {
-  transition: opacity 160ms ease;
+  transition: opacity 300ms ease, background-color 300ms ease, border-color 300ms ease, box-shadow 300ms ease;
 }
 .ab-cal-track[data-focus="on"] .ab-cal-day:not([data-in="on"]),
 .ab-cal-track[data-focus="on"] .ab-cal-wsum {
@@ -734,6 +734,28 @@
   z-index: -1;
   overflow: visible;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+.ab-cal-blob[data-on="on"] {
+  opacity: 1;
+}
+/* the arrival: the glow swells out of the days and the line thickens into place */
+.ab-cal-blob[data-on="on"] path {
+  animation: ab-cal-arrive 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ab-cal-arrive {
+  from {
+    stroke-width: 0;
+    stroke-opacity: 0;
+    fill-opacity: 0;
+  }
+}
+@keyframes ab-cal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
 }
 /* three strokes of one path make the glow: wide and faint, narrower, then the line. No filter: a filter this big stutters on a phone */
 .ab-cal-blob path {
@@ -780,6 +802,14 @@
   color: var(--ab-cal-ink2);
   font-size: 12px;
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 220ms ease, visibility 220ms;
+}
+.ab-cal-tip[data-on="on"] {
+  opacity: 1;
+  visibility: visible;
+  animation: ab-cal-rise 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ab-cal-tip b {
   color: var(--ab-cal-ink);
@@ -931,8 +961,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ab-cal .ab-cal-tl-row,
-  .ab-cal .ab-cal-bar {
+  .ab-cal .ab-cal-bar,
+  .ab-cal-track .ab-cal-day,
+  .ab-cal-track .ab-cal-wsum,
+  .ab-cal-blob,
+  .ab-cal-tip {
     transition: none;
+  }
+  .ab-cal-blob[data-on="on"] path,
+  .ab-cal-tip[data-on="on"] {
+    animation: none;
   }
 }
 /* AB:CALENDAR.TRACKVIEW:END */

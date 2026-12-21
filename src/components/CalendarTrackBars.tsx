@@ -170,7 +170,7 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
     const draw = () => {
       const box = grid.current
       const svg = blob.current
-      if (box === null || svg === null) return
+      if (box === null || svg === null || cover === "") return
       const trows = [...box.querySelectorAll<HTMLElement>(":scope > .ab-cal-trow")]
       const tiles = ([...(trows[0]?.children ?? [])] as HTMLElement[]).slice(0, phone ? PHONE_TILES : 7)
       const lines = (starts: number[], sizes: number[]) => [...starts, Infinity].map((start, i) => (i === 0 ? start - 3 : i === starts.length ? (starts[i - 1] ?? 0) + (sizes[i - 1] ?? 0) + 3 : ((starts[i - 1] ?? 0) + (sizes[i - 1] ?? 0) + start) / 2))
@@ -183,9 +183,19 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
       for (const path of svg.children) path.setAttribute("d", d)
     }
     draw()
+    // The outline keeps its path and colour when nothing is lit, so that it can fade out. The mark is taken off and put back so that the css starts the arrival again for new days (not on a resize).
+    const svg = blob.current
+    if (svg !== null) {
+      svg.removeAttribute("data-on")
+      if (cover !== "") {
+        if (hue !== undefined) svg.style.setProperty("--ab-cal-hl", hue)
+        svg.getBoundingClientRect()
+        svg.setAttribute("data-on", "on")
+      }
+    }
     window.addEventListener("resize", draw)
     return () => window.removeEventListener("resize", draw)
-  }, [cover, phone, lanes, data])
+  }, [cover, hue, phone, lanes, data])
 
   // a short wait before letting go, so that crossing a gap between two parts of a bar does not flash the whole month
   const leaving = useRef(0)
@@ -205,6 +215,9 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
     if (box !== undefined) setAt({ id, x: Math.max(0, Math.min(box.width - 190, bar.left - box.left + bar.width / 2 - 95)), y: bar.bottom - box.top + 8 })
   }
 
+  // the card of the last bar stays in the page after letting go, so that it can fade out
+  const told = at === null ? undefined : items.find((item) => item.id === at.id)
+
   return (
     <div className="ab-cal-month ab-cal-track" data-focus={lit === undefined ? undefined : "on"} onPointerLeave={leave}
       // a tap or click anywhere but on a bar lets go of the chosen one
@@ -221,7 +234,7 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
         </div>
       )}
       <div className="ab-cal-trows" ref={grid}>
-        <svg className="ab-cal-blob" ref={blob} aria-hidden="true" style={(hue === undefined ? {} : { "--ab-cal-hl": hue }) as CSSProperties}>
+        <svg className="ab-cal-blob" ref={blob} aria-hidden="true">
           <path />
           <path />
           <path />
@@ -287,11 +300,11 @@ export default function CalendarTrackBars({ ym, phone, today, data, floors, cond
           )
         })}
       </div>
-      {lit === undefined || at === null || at.id !== lit.id ? null : (
-        <div className="ab-cal-tip" aria-hidden="true" style={{ left: at.x, top: at.y }}>
-          <b>{lit.card[0]}</b>
-          <span>{lit.card[1]}</span>
-          <span>{lit.card[2]}</span>
+      {told === undefined || at === null ? null : (
+        <div className="ab-cal-tip" key={told.id} data-on={lit?.id === told.id ? "on" : undefined} aria-hidden="true" style={{ left: at.x, top: at.y }}>
+          <b>{told.card[0]}</b>
+          <span>{told.card[1]}</span>
+          <span>{told.card[2]}</span>
         </div>
       )}
     </div>

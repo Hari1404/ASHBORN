@@ -88,3 +88,7 @@ This is the part that must stay true. A new thing on the Calendar (a new habit, 
 - Shown: study time (against the period before), time per day, sessions, days studied, longest streak inside the period, best day, a bar for every day (every month in a year), the count of day colours, habit levels, floor verdicts, Oath days, and for a month or year the average of each weekday.
 - A running week or month is compared with the same number of days of the one before. A year is not compared (two years are more than one call may ask for).
 - Averages count every day up to today, also days with no study. No SQL and no new package: it uses calendar_range.
+
+## 14. The highlight of the week bars moves (2026-12-21; the owner: it appeared too suddenly; replaces "no animation but the dock")
+- The outline and glow of a bar swell into place (420 ms) and fade out (280 ms). The card rises (320 ms) and fades. The bar glow and the tiles ease (300 ms). DEFAULT times, in calendar.css.
+- Nothing moves when the device asks for less motion. Lines and Stats are unchanged.

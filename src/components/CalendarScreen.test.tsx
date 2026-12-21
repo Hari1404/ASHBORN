@@ -668,6 +668,25 @@ describe("CalendarScreen: the Track view", () => {
     expect(text(view, ".ab-cal-tl-empty")).toBe("No region ran this month.")
   })
 })
+describe("the highlight of the Week bars", () => {
+  it("is marked as shown while a bar is tapped, and stays in the page to fade out after", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(NOW))
+    const box = open()
+    await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Track")?.click())
+    await act(async () => api.calls.at(-1)?.resolve({ ...data(DECEMBER), oathRuns: [{ startedDay: "2026-12-14", endedDay: null }] }))
+    await act(async () => box.querySelector<HTMLButtonElement>(".ab-cal-bar")?.click())
+    const blob = box.querySelector(".ab-cal-blob")
+    const tip = box.querySelector(".ab-cal-tip")
+    expect(blob?.getAttribute("data-on")).toBe("on")
+    expect(tip?.getAttribute("data-on")).toBe("on")
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })))
+    expect(blob?.getAttribute("data-on")).toBeNull()
+    expect(box.querySelector(".ab-cal-tip")).toBe(tip)
+    expect(tip?.getAttribute("data-on")).toBeNull()
+  })
+})
+
 describe("the Stats drawing of the Track", () => {
   it("opens from the dock on this week, asks for two weeks and shows the study time", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })

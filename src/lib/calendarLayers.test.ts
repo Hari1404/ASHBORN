@@ -322,8 +322,10 @@ describe("the css knows what the layers give (calendar.css)", () => {
     expect(css).toContain("@media (prefers-reduced-motion: reduce)")
   })
 
-  it("has no animation, no blur and no backdrop filter (DECISIONS_CALENDAR.md section 5)", () => {
-    expect(css).not.toMatch(/@keyframes|animation\s*:|backdrop-filter|filter\s*:\s*blur|will-change/)
+  it("has no blur, no backdrop filter and no animation but the two of the highlight (DECISIONS_CALENDAR.md sections 5 and 14)", () => {
+    expect(css).not.toMatch(/backdrop-filter|filter\s*:\s*blur|will-change/)
+    expect([...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])).toEqual(["ab-cal-arrive", "ab-cal-rise"])
+    expect([...css.matchAll(/animation\s*:\s*([\w-]+)/g)].map((m) => m[1]).filter((name) => name !== "none")).toEqual(["ab-cal-arrive", "ab-cal-rise"])
   })
 
   it("shows every condition in the legend with the same look as the tiles", () => {
