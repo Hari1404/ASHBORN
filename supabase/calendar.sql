@@ -1,4 +1,4 @@
--- ASHBORN Calendar (DECISIONS_CALENDAR.md). Run ONCE in the Supabase SQL Editor AFTER timer_schema.sql, day_score.sql and oath_schema.sql (safe to run again).
+-- ASHBORN Calendar (DECISIONS_CALENDAR.md). Run ONCE in the Supabase SQL Editor AFTER timer_schema.sql, day_score.sql oath_schema.sql and learn_schema.sql (safe to run again).
 -- ONE read-only function: calendar_range(from, to) gives the facts of every day from "from" to "to" of the signed-in person in a single call.
 -- It writes nothing, changes no table and no other function. The Calendar screen (Month and Year) reads it.
 --
@@ -47,6 +47,16 @@ begin
         select jsonb_agg(jsonb_build_object('day', o.day, 'water', o.water, 'sleep_half_hours', o.sleep_half_hours, 'face', o.face, 'bathed', o.bathed) order by o.day)
         from public.oath_days o
         where o.user_id = v_uid and o.day between p_from and p_to
+      ), '[]'::jsonb),
+      'regions', coalesce((
+        select jsonb_agg(jsonb_build_object('region_key', r.region_key, 'started_day', r.started_day, 'gate_passed_day', r.gate_passed_day, 'gate_set_aside_day', r.gate_set_aside_day) order by r.started_day, r.region_key)
+        from public.learn_region_state r
+        where r.user_id = v_uid and r.started_day <= p_to and coalesce(r.gate_passed_day, r.gate_set_aside_day, p_to) >= p_from
+      ), '[]'::jsonb),
+      'oath_runs', coalesce((
+        select jsonb_agg(jsonb_build_object('started_day', (k.started_at at time zone k.tz)::date, 'ended_day', (k.ended_at at time zone k.tz)::date) order by k.started_at)
+        from public.oath_runs k
+        where k.user_id = v_uid and (k.started_at at time zone k.tz)::date <= p_to and (k.ended_at is null or (k.ended_at at time zone k.tz)::date >= p_from)
       ), '[]'::jsonb)
     ),
     'oath_settings', public.oath_settings_json(v_uid)

@@ -418,7 +418,9 @@ describe("the SQL file says what the app expects (the text of supabase/calendar.
   })
 
   it("gives a layer with no days as an empty list, and the days in order", () => {
-    expect(code.match(/'\[\]'::jsonb/g)).toHaveLength(2)
+    expect(code.match(/'\[\]'::jsonb/g)).toHaveLength(4)
+    expect(code).toContain("from public.learn_region_state r")
+    expect(code).toContain("from public.oath_runs k")
     expect(code).toContain("order by d.day")
     expect(code).toContain("order by o.day")
   })
