@@ -1,25 +1,28 @@
-import { useEffect, type CSSProperties } from "react"
+import { useEffect, useReducer, type CSSProperties } from "react"
 import { CalendarIconPicture } from "@/components/CalendarBadges"
 import CalendarMonth from "@/components/CalendarMonth"
+import CalendarTrack from "@/components/CalendarTrack"
 import CalendarYear from "@/components/CalendarYear"
 import { calendarErrorText } from "@/lib/calendarApi"
 import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, conditionVarName, studyLine } from "@/lib/calendarLayers"
 import { MONTH_NAMES, dayInWords, monthRange, monthTitle, periodLine, weekSummary, yearRange, firstOfMonth, daysInMonth } from "@/lib/calendarRules"
 import { OVERVIEW_CONDITIONS, dayPaletteOf, type OverviewCondition } from "@/lib/overviewCondition"
+import { TRACK_AT_FIRST, trackFiltersStep } from "@/lib/calendarTrack"
 import { useCalendar } from "@/lib/useCalendar"
 import { addDays } from "@/lib/floorsRules"
 import "../calendar.css"
 
 // AB:CALENDAR.SCREEN:START
-// The Calendar screen (#calendar, DECISIONS_CALENDAR.md): the title and the view buttons, the month or year arrows, the chips (the Month shows one layer at a time; the Year shows the colour of the day or one layer), one line about the period, the Month or the Year view, the card of the selected day and the legend. It only READS (useCalendar). The menu (AppMenu) sits beside it, in the top right corner, as for the other screens, so the head leaves room for it.
-// The background is plain css (calendar.css): two soft glows in the colours of TODAY's condition, which this file hands to the css as variables from the palette of the Overview (dayPaletteOf), so the Calendar changes mood with the floor rules and the colours are written once. Nothing moves.
+// The Calendar screen (#calendar, DECISIONS_CALENDAR.md): the title and the view buttons, the month or year arrows, the chips (the Month shows one layer at a time; the Year shows the colour of the day or one layer), one line about the period, the Month, Track or Year view, the card of the selected day and the legend. It only READS (useCalendar). The menu (AppMenu) sits beside it, in the top right corner, as for the other screens, so the head leaves room for it.
+// The background is plain css (calendar.css): two soft glows in the colours of TODAY's condition, which this file hands to the css as variables from the palette of the Overview (dayPaletteOf), so the Calendar changes mood with the floor rules and the colours are written once. Nothing moves but the dock of the Track.
 // Everything on the page that says a word about a day comes from the layers (calendarLayers.ts): the chips of the Month are CALENDAR_LAYERS, the badges and the lines of the card are theirs (the card lists the lines of ALL layers, also of the ones that are not on). A new layer needs no change here (the Year has its own short list, YEAR_LAYERS).
-// Escape closes the card of a day. Track is shown shut: it needs the learning regions (DECISIONS_CALENDAR.md section 9).
+// Escape closes the card of a day. The Track (CalendarTrack.tsx) writes its own line under the title, has no chips (its dock filters) and no card; its filters live here so they stay between views.
 const LEGEND: readonly OverviewCondition[] = ["good", "okay", "notEnough", "unknown"]
 
 export default function CalendarScreen() {
   const cal = useCalendar()
   const { view, ym, status, context, today, selected, select } = cal
+  const [trackFilters, onTrackFilter] = useReducer(trackFiltersStep, TRACK_AT_FIRST)
 
   useEffect(() => {
     if (selected === null) return
@@ -40,7 +43,7 @@ export default function CalendarScreen() {
   if (status === "loading") say = "Loading the days…"
   else if (status === "error") say = ""
   else if (context !== null) {
-    if (view === "month") {
+    if (view !== "year") {
       const first = firstOfMonth(ym)
       const days = Array.from({ length: daysInMonth(ym) }, (_, i) => addDays(first, i))
       say = periodLine(weekSummary(days, context.data, today))
@@ -53,7 +56,7 @@ export default function CalendarScreen() {
 
   if (view === "year" && status === "ready" && cal.yearLayer !== "study") say = YEAR_SENTENCE[cal.yearLayer]
 
-  const title = view === "month" ? monthTitle(ym) : String(ym.year)
+  const title = view === "year" ? String(ym.year) : monthTitle(ym)
   const monthWord = MONTH_NAMES[ym.month - 1] ?? ""
   const range = view === "month" ? monthRange(ym) : yearRange(ym.year)
 
@@ -63,7 +66,7 @@ export default function CalendarScreen() {
       <div className="ab-cal-col">
         <header className="ab-cal-head">
           <h1 className="ab-cal-title">
-            {view === "month" ? (
+            {view !== "year" ? (
               <>
                 {monthWord} <span>{ym.year}</span>
               </>
@@ -75,7 +78,7 @@ export default function CalendarScreen() {
             <button type="button" aria-pressed={view === "month"} onClick={() => cal.setView("month")}>
               Month
             </button>
-            <button type="button" disabled title="Planned: the Track view needs the learning regions">
+            <button type="button" aria-pressed={view === "track"} onClick={() => cal.setView("track")}>
               Track
             </button>
             <button type="button" aria-pressed={view === "year"} onClick={() => cal.setView("year")}>
@@ -83,10 +86,10 @@ export default function CalendarScreen() {
             </button>
           </div>
           <div className="ab-cal-nav">
-            <button type="button" aria-label={view === "month" ? "Previous month" : "Previous year"} onClick={() => cal.step(-1)}>
+            <button type="button" aria-label={view === "year" ? "Previous year" : "Previous month"} onClick={() => cal.step(-1)}>
               ‹
             </button>
-            <button type="button" aria-label={view === "month" ? "Next month" : "Next year"} onClick={() => cal.step(1)}>
+            <button type="button" aria-label={view === "year" ? "Next year" : "Next month"} onClick={() => cal.step(1)}>
               ›
             </button>
             <button type="button" className="ab-cal-today" onClick={cal.goToday}>
@@ -94,22 +97,26 @@ export default function CalendarScreen() {
             </button>
           </div>
         </header>
-        <p className="ab-cal-say" role="status">
-          {say}
-        </p>
-        <div className="ab-cal-chips" role="group" aria-label="Layers">
-          {view === "year"
-            ? YEAR_LAYERS.map((layer) => (
-                <button type="button" key={layer.id} aria-pressed={cal.yearLayer === layer.id} onClick={() => cal.setYearLayer(layer.id)}>
-                  {layer.label}
-                </button>
-              ))
-            : CALENDAR_LAYERS.map((layer) => (
-                <button type="button" key={layer.id} aria-pressed={cal.layersOn[layer.id] === true} onClick={() => cal.chooseLayer(layer.id)}>
-                  {layer.label}
-                </button>
-              ))}
-        </div>
+        {view === "track" ? null : (
+          <>
+            <p className="ab-cal-say" role="status">
+              {say}
+            </p>
+            <div className="ab-cal-chips" role="group" aria-label="Layers">
+              {view === "year"
+                ? YEAR_LAYERS.map((layer) => (
+                    <button type="button" key={layer.id} aria-pressed={cal.yearLayer === layer.id} onClick={() => cal.setYearLayer(layer.id)}>
+                      {layer.label}
+                    </button>
+                  ))
+                : CALENDAR_LAYERS.map((layer) => (
+                    <button type="button" key={layer.id} aria-pressed={cal.layersOn[layer.id] === true} onClick={() => cal.chooseLayer(layer.id)}>
+                      {layer.label}
+                    </button>
+                  ))}
+            </div>
+          </>
+        )}
         {status === "error" ? (
           <div className="ab-cal-error" role="alert">
             <p>{calendarErrorText(cal.errorKind ?? "UNKNOWN")}</p>
@@ -120,6 +127,8 @@ export default function CalendarScreen() {
         ) : null}
         {view === "month" ? (
           <CalendarMonth ym={ym} context={context} today={today} selected={selected} layersOn={cal.layersOn} conditionOf={cal.conditionOf} onSelect={cal.select} />
+        ) : view === "track" ? (
+          <CalendarTrack key={monthTitle(ym)} ym={ym} context={context} loading={status === "loading"} today={today} filters={trackFilters} onFilter={onTrackFilter} />
         ) : (
           <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.yearConditionOf} layer={cal.yearLayer} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
         )}

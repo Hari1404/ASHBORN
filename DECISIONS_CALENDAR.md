@@ -1,4 +1,4 @@
-# CALENDAR: DECISIONS (Month, Year, the data behind them, and how to add to it later)
+# CALENDAR: DECISIONS (Month, Year, Track, the data behind them, and how to add to it later)
 
 Project ASHBORN, owner Hari. Written 2026-12-20 from the plan (PLAN_dynamic_day_habits_oath_look.md, sections 5 to 7), the two mockups (v10, v11) and the owner's voice note of 2026-12-20: "do what is best, do not ask, and make it so that I can add something in future."
 Labels follow DECISIONS_DAY_SCORE.md: **DECIDED** = the owner said yes. **DEFAULT** = the planner's pick, cheap to change. **NOT VERIFIED** = needs a look before it is called done.
@@ -6,7 +6,7 @@ Because the owner asked not to be asked, every open question of the plan is answ
 
 ## 1. What it is
 - The Calendar screen (#calendar) is a real screen. It replaces the placeholder and its Dark Veil background (CONNECTIONS.md C23 and C59 are changed in the same packet).
-- Two views, both read-only: **Month** (this packet) and **Year** (this packet). **Track** is NOT built yet (section 9): it needs the learning regions, which are a second read.
+- Two views, both read-only: **Month** (this packet) and **Year** (this packet). **Track** was added later (section 11).
 - Nothing on the Calendar writes anything. It only reads, so it cannot break the timer, the Oath or Floors.
 
 ## 2. Where the numbers of a day come from (DEFAULT, the one real decision)
@@ -31,16 +31,17 @@ Because the owner asked not to be asked, every open question of the plan is answ
 ## 5. The layout (DEFAULT, from mockup v11)
 - Weeks start on **Monday** (the mockup). The one constant is `CALENDAR_WEEK_STARTS_ON` in calendarRules.ts; changing it changes the grid and the header together.
 - **Laptop:** seven days a row. **Phone (under 700 px):** four days a row, and the weekday is written on every tile (the grid has no header row there), as in v11. The week summary tile ("Week 14 to 20 Dec, 5 of 7 days studied, 9 h 40 min") ends every week.
-- A tile shows: the day number, the tint and pattern, the study time ("1 h 35 min"), the three habit badges and, when Floors judged the day, the floor chip (the floor number and a hit, skip or broken sign). Today has an outline. A tap opens the day card (section 6); it never leaves the screen.
+- A tile shows: the day number, the tint and pattern, the study time ("1 h 35 min") and the badges of ONE layer. The chips are Oath, Habits and Floors, one on at a time, Habits at first: the Oath badge has the day of the run, or a red cross on the day it broke; the habits are three badges; the floor chip has the floor number and a hit, skip or broken sign. Today has an outline. A tap opens the day card (section 6); it never leaves the screen.
 - Month title in Syne 700 to 800, everything else in Space Grotesk with tabular figures (plan section 5). Nothing is installed.
-- **The background** is plain css, no canvas and no script (plan section 6): the page colour and two big soft radial gradients in the colour of TODAY's condition. No backdrop-filter, no blur filter, no animated background-position. No motion at all in this packet; the optional slow drift of the plan stays out until it is measured.
+- **The background** is plain css, no canvas and no script (plan section 6): the page colour and two big soft radial gradients in the colour of TODAY's condition. No backdrop-filter, no blur filter, no animated background-position. No motion in this packet; the optional slow drift of the plan stays out until it is measured. (The dock of the Track, section 11, moves.)
 
 ## 6. The day card (DEFAULT)
-- A tap on a tile (or Enter or Space on it) selects the day and shows its card under the grid: the date in words, the study time and the number of sessions, the floor line ("Floor 2 · hit · day 5 of 21" is NOT shown: only what the data gives, "Floor 2, hit"), and the three habits in words ("Sleep 7 h, good"). A second tap on the same tile, or Escape, closes it. No sheet over the screen, no backdrop.
+- A tap on a tile (or Enter or Space on it) selects the day and shows its card under the grid: the date in words, the study time and the number of sessions, then the lines of ALL layers, also of the ones that are not on: the Oath ("Oath kept, day 4"), the three habits in words ("Sleep 7 h, good") and the floor with the day of its attempt ("Floor 2, day 5, hit"; a miss goes back to day 1). A second tap on the same tile, or Escape, closes it. No sheet over the screen, no backdrop.
 - The card is plain text in a region the screen reader announces politely. It shows nothing that is not in the data.
 
 ## 7. Year (DEFAULT, built by hand, no library)
 - Twelve small month blocks, one small square per day, tinted by the same function as the Month (so the Year is a heat map of the same four conditions, and follows the floor rules). Months in a row of three on a laptop and two on a phone.
+- Chips pick what the squares show: the day colour (at first), the Oath, the habits or Floors, each in the same four colours.
 - A tap on a square opens that month in the Month view with that day selected. The year arrows move one year. One range call of the whole year (at most 366 days).
 
 ## 8. How to ADD something later (the owner's request)
@@ -52,13 +53,20 @@ This is the part that must stay true. A new thing on the Calendar (a new habit, 
 - A test walks the whole registry (every layer has a unique id, a label and a badge function that never throws on an empty day), so a broken new layer is found at once.
 
 ## 9. What it does not do
-- **Track is not built.** Learning regions and floor attempts as bars over the months need the learn tables (`learn_region_state`, `learn_item_state`) in a second layer; the registry and the layers of section 8 are made so that it can be added without changing the Month. The Track tab is shown shut, with its reason, as in the mockup.
 - No editing of a day (the Oath panel and the timer are the only places that write).
 - No saved choice of layers or of the view (they start the same every time; saving them is a small later step).
-- No sound, no animation, no new package.
+- No sound, no animation but the dock of the Track, no new package.
 
 ## 10. NOT VERIFIED
-- The SQL has not run on the owner's Supabase. It ran on a scratch PostgreSQL 16 with a stand-in for Supabase (verify 7 of 7, 53 behaviour checks, mutants caught; see the worklog), not on Supabase itself. What was run on the code (20 and 21 Dec 2026): 377 Calendar tests, the full suite (121 files, 5125 tests), `tsc -b`, lint (29 warnings, none in a Calendar file, the same as master), `vite build`, `check-tags` (TAGS OK, CONNECTIONS OK). The tests run in jsdom: the css is checked by reading the file, not by looking at it.
-- The Calendar has not been looked at in a browser (390, 320 and 1280 px).
-- The look on a real phone. Syne at small sizes (plan section 5): if it is too loud, the big numbers fall back to Space Grotesk 700 in one css variable.
+- The SQL has not run on the owner's Supabase. It ran on a scratch PostgreSQL 16 with a stand-in for Supabase (the two layers of the Track too; calendar_verify.sql 7 of 7), not on Supabase itself.
+- What was run on the code (21 Dec 2026): the full suite (122 files, 5188 tests), `tsc -b`, lint (29 warnings), `vite build`, `check-tags` (TAGS OK, CONNECTIONS OK).
+- Looked at in a headless browser with made-up data: the Track (320, 390, 760 and 1280 px), the Month with its three chips, the day card and the Year with its layers (320, 390 and 1280 px). Nothing was tried on a real phone.
+- Syne at small sizes (plan section 5): if it is too loud, the big numbers fall back to Space Grotesk 700 in one css variable.
 - That `calendar_range` and `timer_day_score` give the same minutes to the thousandth for the same day (a test on a scratch PostgreSQL compares them; the owner's check is in `calendar_verify.sql`).
+
+## 11. Track (DECIDED by the owner's approval of the replica, 21 Dec 2026)
+- The month as **Lines** (rows: Oath run, Sleep, Water, Face, Floor hit, one for each region that ran) or as **Week bars**. No layer chips and no day card.
+- A floating **dock** holds Lines or Weeks, Show (Everything, Regions, Oath, Floors; Lines only), Status (All, Running, Late, Passed), Regions (pick many) and Longest first. It grows and fades (270 ms), and not at all when the device asks for less motion.
+- A status is the tone Learn gives the region, so a region passed after its limit is listed under Late. A set-aside region under its limit is grey and listed under All only (DEFAULT).
+- The filters stay while the Calendar is open; nothing is saved.
+- The colour of a running region is the accent of TODAY's condition, as in the replica. On a good day that is the colour of a passed region (open for the owner).

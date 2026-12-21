@@ -158,7 +158,7 @@ describe("CalendarScreen: the head", () => {
     expect(view.querySelector(".ab-cal-say")?.getAttribute("role")).toBe("status")
   })
 
-  it("has the buttons Month, Track and Year, Month pressed, and Track shut with its reason", () => {
+  it("has the buttons Month, Track and Year, Month pressed, and Track open to a press", () => {
     const view = open()
     const group = view.querySelector(".ab-cal-seg")
     expect(group?.getAttribute("role")).toBe("group")
@@ -167,9 +167,8 @@ describe("CalendarScreen: the head", () => {
     expect(button(view, "Month").getAttribute("aria-pressed")).toBe("true")
     expect(button(view, "Year").getAttribute("aria-pressed")).toBe("false")
     const track = button(view, "Track")
-    expect(track.disabled).toBe(true)
-    expect(track.getAttribute("title")).toBe("Planned: the Track view needs the learning regions")
-    expect(track.hasAttribute("aria-pressed")).toBe(false)
+    expect(track.disabled).toBe(false)
+    expect(track.getAttribute("aria-pressed")).toBe("false")
   })
 
   it("has one chip for every layer of the list, on at first, with the words of the layer", () => {
@@ -558,6 +557,98 @@ describe("CalendarScreen: the legend", () => {
     await answer(0, data(DECEMBER))
     press(button(view, "Year"))
     expect(view.querySelector(".ab-cal-legend")).not.toBeNull()
+  })
+})
+describe("CalendarScreen: the Track view", () => {
+  // Python A was passed after 7 days; Python B has been open since the 10th
+  const REGIONS = [
+    { regionKey: "python/A", startedDay: "2026-12-01", gatePassedDay: "2026-12-07", gateSetAsideDay: null },
+    { regionKey: "python/B", startedDay: "2026-12-10", gatePassedDay: null, gateSetAsideDay: null },
+  ]
+  async function track(): Promise<HTMLElement> {
+    const view = open()
+    await answer(0, { ...data(DECEMBER), regions: REGIONS, oathRuns: [{ startedDay: "2026-12-14", endedDay: null }] })
+    press(button(view, "Track"))
+    return view
+  }
+  const rowsOf = (view: HTMLElement) => [...view.querySelectorAll<HTMLElement>("button[data-row]")].map((el) => el.dataset.row)
+  const rowOf = (view: HTMLElement, row: string) => view.querySelector<HTMLButtonElement>('button[data-row="' + row + '"]') as HTMLButtonElement
+  const say = (view: HTMLElement) => text(view, ".ab-cal-say")
+  const dock = (view: HTMLElement) => view.querySelector<HTMLElement>(".ab-cal-dock") as HTMLElement
+  const summary = (view: HTMLElement) => view.querySelector<HTMLButtonElement>(".ab-cal-dock-sum") as HTMLButtonElement
+  const dockButton = (view: HTMLElement, start: string) => [...dock(view).querySelectorAll("button")].find((el) => (el.textContent ?? "").startsWith(start)) as HTMLButtonElement
+
+  it("draws lines first, with one row for each thing, no chips and no second call", async () => {
+    const view = await track()
+    expect(api.calls).toHaveLength(1)
+    expect(view.querySelector(".ab-cal-chips")).toBeNull()
+    expect(rowsOf(view)).toEqual(["oath", "sleep", "water", "face", "floor", "region:python/A", "region:python/B"])
+    expect(rowOf(view, "region:python/A").getAttribute("aria-label")).toBe("Python A, 7 days")
+    expect(rowOf(view, "region:python/B").getAttribute("aria-label")).toBe("Python B, 11 days")
+    expect(rowOf(view, "oath").getAttribute("aria-label")).toBe("Oath run, 7 days")
+    expect(say(view)).toBe("Hover or tap a row or a day.")
+  })
+
+  it("says the region and the day that are tapped, and Escape lets go", async () => {
+    const view = await track()
+    press(rowOf(view, "region:python/A").querySelector('i[data-d="2026-12-03"]') as HTMLElement)
+    expect(say(view)).toContain("Python A \u00b7 started Tue 1 Dec \u00b7 passed after 7 days | Thu 3 Dec \u00b7 no study")
+    expect(rowOf(view, "oath").dataset.dim).toBe("on")
+    expect(rowOf(view, "region:python/A").dataset.dim).toBeUndefined()
+    escape()
+    expect(say(view)).toBe("Hover or tap a row or a day.")
+    expect(rowOf(view, "oath").dataset.dim).toBeUndefined()
+  })
+
+  it("draws week bars with a line that counts them", async () => {
+    const view = await track()
+    press(button(view, "Weeks"))
+    expect(say(view)).toContain("2 items \u00b7 1 open")
+    const bars = [...view.querySelectorAll<HTMLButtonElement>(".ab-cal-bar")]
+    expect(bars.length).toBeGreaterThan(2)
+    press(bars[0] as HTMLButtonElement)
+    expect(bars[0]?.getAttribute("aria-pressed")).toBe("true")
+    expect(view.querySelectorAll('.ab-cal-day[data-in="on"]').length).toBeGreaterThan(0)
+  })
+
+  it("filters by status in the dock, and the filter stays after another view", async () => {
+    const view = await track()
+    press(summary(view))
+    press(dockButton(view, "Status"))
+    press(dockButton(view, "1Passed"))
+    expect(rowsOf(view).filter((row) => row?.startsWith("region:"))).toEqual(["region:python/A"])
+    press(button(view, "Month"))
+    press(button(view, "Track"))
+    expect(rowsOf(view).filter((row) => row?.startsWith("region:"))).toEqual(["region:python/A"])
+    expect(summary(view).textContent).toContain("Everything, passed")
+  })
+
+  it("picks a region, names it, and shows all again", async () => {
+    const view = await track()
+    press(summary(view))
+    press(dockButton(view, "Regions"))
+    press(dockButton(view, "PY\u00b7B"))
+    expect(rowsOf(view).filter((row) => row?.startsWith("region:"))).toEqual(["region:python/B"])
+    expect(say(view)).toBe("Python B 11 days")
+    press(dockButton(view, "Show all regions"))
+    expect(rowsOf(view).filter((row) => row?.startsWith("region:"))).toHaveLength(2)
+  })
+
+  it("closes the dock with Escape and with a press outside it", async () => {
+    const view = await track()
+    press(summary(view))
+    expect(dock(view).dataset.open).toBe("on")
+    escape()
+    expect(dock(view).dataset.open).toBeUndefined()
+    press(summary(view))
+    press(view.querySelector("h1") as HTMLElement)
+    expect(dock(view).dataset.open).toBeUndefined()
+  })
+
+  it("says when no region ran in the month", async () => {
+    const view = await ready()
+    press(button(view, "Track"))
+    expect(text(view, ".ab-cal-tl-empty")).toBe("No region ran this month.")
   })
 })
 // AB:CALENDAR.TESTS:END

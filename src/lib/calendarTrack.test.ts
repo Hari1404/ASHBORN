@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
 import { buildLearnIndex, regionLimitDays, type LearnFacts } from "@/lib/learnRules"
-import { learnFactsOfRegions, oathDayOf, oathRunOfDay, regionWords, trackRegions } from "@/lib/calendarTrack"
+import { TRACK_AT_FIRST, barHeight, learnFactsOfRegions, oathDayOf, oathRunOfDay, regionLanes, regionWords, rowBars, shownRegions, trackFiltersStep, trackRegionLine, trackRegions, trackSummary, type TrackRegion } from "@/lib/calendarTrack"
 
 // AB:CALENDAR.TESTS:START
 // Tests of the rules of the Track view (src/lib/calendarTrack.ts).
@@ -13,6 +13,10 @@ describe("trackRegions", () => {
   it("runs an open region to today and a passed one to its pass day, oldest first", () => {
     const rows = trackRegions(index, facts({ "python/B": region("2026-12-10"), "python/A": region("2026-12-01", "2026-12-07") }), "2026-12-01", "2026-12-31", "2026-12-11")
     expect(rows.map((r) => [r.key, r.from, r.to, r.days])).toEqual([["python/A", "2026-12-01", "2026-12-07", 7], ["python/B", "2026-12-10", "2026-12-11", 2]])
+  })
+  it("leaves out a region the content does not know", () => {
+    const rows = trackRegions(index, facts({ "zzz/Q": region("2026-12-01"), "python/A": region("2026-12-01") }), "2026-12-01", "2026-12-31", "2026-12-11")
+    expect(rows.map((r) => r.key)).toEqual(["python/A"])
   })
   it("leaves out a region outside the range", () => {
     expect(trackRegions(index, facts({ "python/A": region("2026-10-01", "2026-10-05") }), "2026-12-01", "2026-12-31", "2026-12-11")).toEqual([])
@@ -64,6 +68,56 @@ describe("learnFactsOfRegions and regionWords", () => {
     expect(regionWords(index, "numpy/NP-B")).toMatchObject({ code: "NP\u00b7B", name: "NumPy B" })
     expect(regionWords(index, "terminal/TA")).toMatchObject({ code: "TM\u00b7A", name: "Terminal A" })
     expect(regionWords(index, "nothing/Z")).toEqual({ code: "nothing/Z", name: "nothing/Z", title: "nothing/Z" })
+  })
+})
+const row = (key: string, from: string, to: string, tone: TrackRegion["tone"], state: TrackRegion["state"], days = 5): TrackRegion => ({ key, from, to, days, tone, state })
+const A = row("a", "2026-12-01", "2026-12-07", "done", "passed", 7)
+const B = row("b", "2026-12-05", "2026-12-20", "late", "open", 16)
+const C = row("c", "2026-12-08", "2026-12-20", "running", "open", 13)
+
+describe("the filters of the Track", () => {
+  it("clears the picks when a status is chosen, and goes back to Everything when a region is picked under Oath", () => {
+    const picked = trackFiltersStep(trackFiltersStep(TRACK_AT_FIRST, { type: "show", show: "oath" }), { type: "pick", key: "a" })
+    expect([picked.show, picked.picked]).toEqual(["all", ["a"]])
+    expect(trackFiltersStep(picked, { type: "status", status: "late" }).picked).toEqual([])
+    expect(trackFiltersStep(picked, { type: "pick", key: "a" }).picked).toEqual([])
+  })
+  it("shows by status, then by pick, and ignores a pick that is not in the month", () => {
+    const keys = (f: typeof TRACK_AT_FIRST) => shownRegions([A, B, C], f).map((r) => r.key)
+    expect(keys({ ...TRACK_AT_FIRST, status: "late" })).toEqual(["b"])
+    expect(keys({ ...TRACK_AT_FIRST, picked: ["c"] })).toEqual(["c"])
+    expect(keys({ ...TRACK_AT_FIRST, picked: ["zz"] })).toEqual(["a", "b", "c"])
+  })
+  it("sorts longest first in Lines only", () => {
+    expect(shownRegions([A, B, C], { ...TRACK_AT_FIRST, longest: true }).map((r) => r.key)).toEqual(["b", "c", "a"])
+    expect(shownRegions([A, B, C], { ...TRACK_AT_FIRST, longest: true, mode: "weeks" }).map((r) => r.key)).toEqual(["a", "b", "c"])
+  })
+})
+
+describe("the words of the Track", () => {
+  it("counts the regions", () => {
+    expect(trackSummary([A, B, C])).toBe("3 items \u00b7 2 open, 1 late")
+    expect(trackSummary([])).toBe("No region ran this month.")
+  })
+  it("says how a region stands", () => {
+    expect(trackRegionLine(B, "B")).toBe("B \u00b7 started Sat 5 Dec \u00b7 day 16, running late")
+    expect(trackRegionLine(A, "A")).toBe("A \u00b7 started Tue 1 Dec \u00b7 passed after 7 days")
+    expect(trackRegionLine(row("d", "2026-12-01", "2026-12-01", "aside", "aside", 1), "D")).toBe("D \u00b7 started Tue 1 Dec \u00b7 set aside after 1 day")
+  })
+})
+
+describe("the bars of a week", () => {
+  it("gives overlapping regions lanes of their own, late first, and reuses a free lane", () => {
+    expect([...regionLanes([A, B, C])]).toEqual([["b", 0], ["c", 1], ["a", 1]])
+  })
+  it("cuts a bar to the row, marks its true ends and closes up unused lanes", () => {
+    const cells = [null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]
+    const { rows, bars } = rowBars(cells, [A, B, C], regionLanes([A, B, C]))
+    expect(rows).toBe(2)
+    expect(bars.map((b) => [b.region.key, b.row, b.start, b.end, b.startsHere, b.endsHere])).toEqual([["a", 2, 2, 8, true, false], ["b", 1, 6, 8, true, false]])
+  })
+  it("makes bars thinner as they get more, and thicker when a few are picked", () => {
+    expect([barHeight(0, false, false), barHeight(1, false, false), barHeight(4, false, false), barHeight(12, false, false), barHeight(12, false, true), barHeight(2, true, false)]).toEqual([0, 14, 10, 3, 6, 18])
   })
 })
 // AB:CALENDAR.TESTS:END

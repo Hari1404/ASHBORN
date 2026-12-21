@@ -4,7 +4,7 @@
 @import "@fontsource-variable/space-grotesk";
 
 /* AB:CALENDAR.SCREEN:START */
-/* DECISIONS_CALENDAR.md. Month title and big numbers in Syne, everything else in Space Grotesk with tabular figures. The background is two soft glows in the colours of TODAY's condition (--ab-cal-beam and --ab-cal-accent, set by CalendarScreen.tsx from the palette of the Overview) on the page colour: no canvas, no script, no blur filter, no backdrop-filter, and nothing moves.
+/* DECISIONS_CALENDAR.md. Month title and big numbers in Syne, everything else in Space Grotesk with tabular figures. The background is two soft glows in the colours of TODAY's condition (--ab-cal-beam and --ab-cal-accent, set by CalendarScreen.tsx from the palette of the Overview) on the page colour: no canvas, no script, no blur filter, no backdrop-filter; the one thing that moves is the dock of the Track.
    The colour of a day is data-condition on its tile (good, okay, notEnough, unknown) and its pattern is data-pattern (solid, dashes, dots): the four colours are --ab-cal-c-good, --ab-cal-c-okay, --ab-cal-c-not-enough and --ab-cal-c-unknown (written in lower case with a dash: notEnough is not-enough there, because the project checker reads a variable name only up to its first capital), set by the screen from the same palette. The badge look is data-tone (low, mediocre, good for the habits; hit, skip, miss, open, rest for the floor; oath and miss for the Oath). A phone is under 700 px: four tiles to a row, the weekday on every tile, no header of weekdays. */
 .ab-cal {
   --ab-cal-beam: #38bdf8;
@@ -525,3 +525,431 @@
   }
 }
 /* AB:CALENDAR.SCREEN:END */
+
+/* AB:CALENDAR.TRACKVIEW:START */
+/* Track: the lines and the week bars (CalendarTrackLines.tsx, CalendarTrackBars.tsx). data-v is the colour of a cell of a line, data-tone the colour of a bar (the tones of Learn). The screen clips instead of hiding what sticks out sideways: with overflow hidden the dock could not stick to the foot of the window. */
+.ab-cal[data-view="track"] {
+  overflow-x: clip;
+}
+.ab-cal-tl {
+  --ab-cal-n: 31;
+  display: grid;
+  gap: 2px;
+}
+.ab-cal-tl section {
+  display: grid;
+  gap: 2px;
+}
+.ab-cal-tl h3 {
+  margin: 12px 0 2px;
+  color: var(--ab-cal-ink3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ab-cal-tl-empty {
+  margin: 4px 0;
+  color: var(--ab-cal-ink3);
+  font-size: 13px;
+}
+.ab-cal .ab-cal-tl-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 11px;
+  text-align: left;
+  transition: opacity 160ms ease;
+}
+.ab-cal .ab-cal-tl-row[data-dim="on"] {
+  opacity: 0.25;
+}
+.ab-cal-tl-lab {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ab-cal-tl-code {
+  display: none;
+}
+.ab-cal-tl-end {
+  opacity: 0.65;
+  text-align: right;
+}
+.ab-cal-tl-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--ab-cal-n), minmax(0, 1fr));
+  gap: 1px;
+}
+.ab-cal-tl-cells i {
+  --ab-cal-tc: var(--ab-cal-ink3);
+  height: 18px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.ab-cal-tl-cells i[data-v] {
+  color: #05080d;
+  background: var(--ab-cal-tc);
+}
+.ab-cal-tl-cells i[data-v="running"] {
+  --ab-cal-tc: var(--ab-cal-accent);
+}
+.ab-cal-tl-cells i[data-v="late"],
+.ab-cal-tl-cells i[data-v="low"],
+.ab-cal-tl-cells i[data-v="miss"] {
+  --ab-cal-tc: var(--ab-cal-c-not-enough);
+}
+.ab-cal-tl-cells i[data-v="done"],
+.ab-cal-tl-cells i[data-v="good"],
+.ab-cal-tl-cells i[data-v="hit"] {
+  --ab-cal-tc: var(--ab-cal-c-good);
+}
+.ab-cal-tl-cells i[data-v="mediocre"],
+.ab-cal-tl-cells i[data-v="skip"] {
+  --ab-cal-tc: var(--ab-cal-c-okay);
+}
+.ab-cal-tl-cells i[data-v="oath"] {
+  --ab-cal-tc: var(--ab-cal-oath);
+}
+.ab-cal-tl-head .ab-cal-tl-cells i {
+  overflow: visible;
+  background: none;
+}
+.ab-cal-tl-cells i[data-future="on"] {
+  opacity: 0.35;
+}
+.ab-cal-tl-cells i[data-marked="on"] {
+  box-shadow: inset 0 0 0 1.5px var(--ab-cal-ink);
+}
+
+.ab-cal-trows {
+  display: grid;
+  gap: 6px;
+}
+.ab-cal-trow {
+  --ab-cal-area: 46px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(120px, 1.4fr);
+  gap: 6px;
+}
+.ab-cal-track .ab-cal-day {
+  min-height: calc(46px + var(--ab-cal-area));
+}
+.ab-cal-track .ab-cal-day[data-in="on"] {
+  border-color: var(--ab-cal-accent);
+  box-shadow: 0 0 0 1px var(--ab-cal-accent) inset;
+}
+.ab-cal-lanes {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  bottom: 10px;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(120px, 1.4fr);
+  align-content: end;
+  gap: 2px 6px;
+  pointer-events: none;
+}
+.ab-cal .ab-cal-bar {
+  --ab-cal-bc: var(--ab-cal-accent);
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ab-cal-bc) 80%, transparent);
+  color: var(--ab-cal-page);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  transition: opacity 160ms ease, filter 160ms ease;
+}
+.ab-cal .ab-cal-bar[data-tone="done"] {
+  --ab-cal-bc: var(--ab-cal-c-good);
+}
+.ab-cal .ab-cal-bar[data-tone="late"] {
+  --ab-cal-bc: var(--ab-cal-c-not-enough);
+}
+.ab-cal .ab-cal-bar[data-tone="aside"] {
+  --ab-cal-bc: var(--ab-cal-ink2);
+}
+.ab-cal .ab-cal-bar[data-starts="on"] {
+  border-top-left-radius: 99px;
+  border-bottom-left-radius: 99px;
+}
+.ab-cal .ab-cal-bar[data-ends="on"] {
+  border-top-right-radius: 99px;
+  border-bottom-right-radius: 99px;
+}
+.ab-cal .ab-cal-bar[data-open="on"] {
+  -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
+  mask-image: linear-gradient(90deg, #000 70%, transparent);
+}
+.ab-cal .ab-cal-bar:hover {
+  filter: brightness(1.15);
+}
+.ab-cal .ab-cal-bar[aria-pressed="true"] {
+  outline: 2px solid var(--ab-cal-ink);
+  outline-offset: 1px;
+}
+.ab-cal .ab-cal-bar[data-dim="on"] {
+  opacity: 0.18;
+}
+
+@media (max-width: 699px) {
+  .ab-cal .ab-cal-tl-row {
+    grid-template-columns: 40px minmax(0, 1fr) 28px;
+    gap: 4px;
+    min-height: 32px;
+  }
+  .ab-cal-tl-name {
+    display: none;
+  }
+  .ab-cal-tl-code {
+    display: inline;
+  }
+  .ab-cal-tl-head .ab-cal-tl-cells i:not(:nth-child(7n + 1)) {
+    visibility: hidden;
+  }
+  .ab-cal-tl-cells i[data-v="hit"] {
+    color: transparent;
+  }
+  .ab-cal-trow,
+  .ab-cal-lanes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  /* the bars start under the weekday, which a phone writes on every tile */
+  .ab-cal-lanes {
+    top: 48px;
+  }
+  .ab-cal-track .ab-cal-day {
+    min-height: calc(58px + var(--ab-cal-area));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-cal .ab-cal-tl-row,
+  .ab-cal .ab-cal-bar {
+    transition: none;
+  }
+}
+/* AB:CALENDAR.TRACKVIEW:END */
+
+/* AB:CALENDAR.DOCK:START */
+/* The dock of the Track (CalendarDock.tsx): a dark pill that sticks to the foot of the window. Its growing and fading are in the tsx. */
+.ab-cal-dock {
+  position: sticky;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: 16px auto 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  background: #12141a;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+.ab-cal-dock[data-open="on"] {
+  width: min(340px, 100%);
+}
+.ab-cal-dock-in {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+}
+.ab-cal-dock[data-open="on"] .ab-cal-dock-in {
+  display: grid;
+  align-items: stretch;
+  padding: 10px;
+}
+.ab-cal .ab-cal-dock button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ab-cal .ab-cal-dock button:focus-visible {
+  outline-offset: -2px;
+}
+.ab-cal .ab-cal-dock button:active {
+  transform: scale(0.97);
+}
+.ab-cal .ab-cal-dock button[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.13);
+}
+.ab-cal-dock-seg {
+  display: flex;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.ab-cal .ab-cal-dock .ab-cal-dock-sum {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ab-cal-dock-sum i {
+  --ab-cal-bc: var(--ab-cal-accent);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ab-cal-bc);
+}
+.ab-cal-dock-hd {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  font-size: 13px;
+  text-align: center;
+}
+.ab-cal .ab-cal-dock .ab-cal-dock-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.ab-cal-dock-row em {
+  font-style: normal;
+  opacity: 0.55;
+}
+.ab-cal-dock-row .ab-cal-dock-sw {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.25);
+  opacity: 1;
+}
+.ab-cal-dock-sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 160ms ease;
+}
+.ab-cal-dock-row[aria-pressed="true"] .ab-cal-dock-sw {
+  background: var(--ab-cal-accent);
+}
+.ab-cal-dock-row[aria-pressed="true"] .ab-cal-dock-sw::after {
+  transform: translateX(12px);
+}
+.ab-cal-dock-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ab-cal .ab-cal-dock .ab-cal-dock-two button {
+  min-height: 64px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.ab-cal .ab-cal-dock .ab-cal-dock-two button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ab-cal-accent);
+}
+.ab-cal-dock-two b {
+  display: block;
+  font-size: 22px;
+}
+.ab-cal-dock-two b[data-tone="running"] {
+  color: var(--ab-cal-accent);
+}
+.ab-cal-dock-two b[data-tone="late"] {
+  color: var(--ab-cal-c-not-enough);
+}
+.ab-cal-dock-two b[data-tone="done"] {
+  color: var(--ab-cal-c-good);
+}
+.ab-cal-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-height: min(260px, 40vh);
+  overflow: auto;
+}
+.ab-cal .ab-cal-dock .ab-cal-dock-grid button {
+  --ab-cal-bc: var(--ab-cal-accent);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 4px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
+}
+.ab-cal .ab-cal-dock [data-tone="done"],
+.ab-cal .ab-cal-dock .ab-cal-dock-grid button[data-tone="done"] {
+  --ab-cal-bc: var(--ab-cal-c-good);
+}
+.ab-cal .ab-cal-dock [data-tone="late"],
+.ab-cal .ab-cal-dock .ab-cal-dock-grid button[data-tone="late"] {
+  --ab-cal-bc: var(--ab-cal-c-not-enough);
+}
+.ab-cal .ab-cal-dock [data-tone="aside"],
+.ab-cal .ab-cal-dock .ab-cal-dock-grid button[data-tone="aside"] {
+  --ab-cal-bc: var(--ab-cal-ink2);
+}
+.ab-cal .ab-cal-dock .ab-cal-dock-grid button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ab-cal-bc);
+}
+.ab-cal-dock-grid small {
+  font-size: 11px;
+  opacity: 0.5;
+}
+.ab-cal-dock-grid i {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ab-cal-dock-grid u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--ab-cal-bc);
+}
+.ab-cal-dock-none {
+  margin: 4px 0;
+  color: var(--ab-cal-ink2);
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-cal-dock-sw::after {
+    transition: none;
+  }
+}
+/* AB:CALENDAR.DOCK:END */

@@ -2037,3 +2037,14 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - Anchor: `AB:CALENDAR.TESTS @ src/lib/calendarLayers.test.ts = describe("the css knows what the layers give (calendar.css)", () => {`
 - Anchor: `AB:CALENDAR.TESTS @ src/lib/calendarApi.test.ts = describe("the SQL file says what the app expects (the text of supabase/calendar.sql is read)", () => {`
 - Check by hand: (1) the owner pastes supabase/calendar.sql in the Supabase SQL Editor (after timer_schema.sql, day_score.sql and oath_schema.sql), then supabase/calendar_verify.sql: expect 7 rows, result = expect, on the TEST account first. (2) Open #calendar on a phone (390 px) and on a laptop: the Month shows a tile for every day up to today and quiet tiles after it, four tiles to a row on the phone with the weekday on every tile and seven with a week column on the laptop; the colour and the pattern of a day follow the floor (the same colour as the Overview for the same day); the chips Oath, Habits and Floors show one layer at a time (Habits first); the Year has the chips Day colour, Oath, Habits and Floors; a tile opens the card, which closes with Close, Escape or the same tile; Year shows twelve blocks and a square opens its day. NOT looked at in a browser yet (the css is tested only through jsdom and by reading the file).
+
+### C119: The Track view: the screen, its rules, its components and calendar.css are tied together
+- Tags: `AB:CALENDAR.SCREEN`, `AB:CALENDAR.TRACK`, `AB:CALENDAR.TRACKVIEW`, `AB:CALENDAR.DOCK`
+- If you change: a data- attribute (data-v, data-tone, data-future, data-marked, data-dim, data-starts, data-ends, data-open, data-in) or an ab-cal- class of the Track or the dock; the width where the phone layout begins; a tone of a region in Learn (RegionDaysTone); the key of CalendarTrack in the screen.
+- Then also: calendar.css styles those attributes and classes; the 700 px of the phone is written twice (PHONE_QUERY in CalendarTrack.tsx chooses the rows of the week bars, the media query in calendar.css does the rest); a new tone needs a colour for a cell, a bar and the dock, and a place in the lane order; the month as the key of CalendarTrack is what lets go of a tapped row and an open dock when the month changes.
+- If you forget: cells, bars or tiles with no colour; week bars laid out for a laptop on a phone; a tapped row that stays on in another month.
+- Anchor: `AB:CALENDAR.TRACKVIEW @ src/components/CalendarTrack.tsx = const PHONE_QUERY = "(max-width: 699px)"`
+- Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = @media (max-width: 699px) {`
+- Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = .ab-cal-tl-cells i[data-v="running"] {`
+- Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = .ab-cal .ab-cal-bar[data-tone="aside"] {`
+- Anchor: `AB:CALENDAR.SCREEN @ src/components/CalendarScreen.tsx = <CalendarTrack key={monthTitle(ym)}`
