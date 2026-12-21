@@ -2043,6 +2043,7 @@ Which parts of the code are tied to which other parts. Read this BEFORE you chan
 - If you change: a data- attribute (data-v, data-tone, data-future, data-marked, data-dim, data-starts, data-ends, data-open, data-in) or an ab-cal- class of the Track or the dock; the width where the phone layout begins; a tone of a region in Learn (RegionDaysTone); the key of CalendarTrack in the screen.
 - Then also: calendar.css styles those attributes and classes; the 700 px of the phone is written twice (PHONE_QUERY in CalendarTrack.tsx chooses the rows of the week bars, the media query in calendar.css does the rest); a new tone needs a colour for a cell, a bar and the dock, and a place in the lane order; the month as the key of CalendarTrack is what lets go of a tapped row and an open dock when the month changes.
 - If you forget: cells, bars or tiles with no colour; week bars laid out for a laptop on a phone; a tapped row that stays on in another month.
+- Also (CAL3): the Week bars take their colours from SUBJECT_COLOURS (src/data/learn/subjectColours.ts, through regionColour) and the minutes of a good day from goodFromOf of useCalendar; the outline (.ab-cal-blob) is measured from the tiles of .ab-cal-trows, so it needs .ab-cal-trow as their parent.
 - Anchor: `AB:CALENDAR.TRACKVIEW @ src/components/CalendarTrack.tsx = const PHONE_QUERY = "(max-width: 699px)"`
 - Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = @media (max-width: 699px) {`
 - Anchor: `AB:CALENDAR.TRACKVIEW @ src/calendar.css = .ab-cal-tl-cells i[data-v="running"] {`

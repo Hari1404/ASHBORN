@@ -437,7 +437,7 @@
   opacity: 0.25;
 }
 .ab-cal-sq[data-today="on"] {
-  outline: 2px solid var(--ab-cal-ink);
+  outline: 2px solid var(--ab-cal-bc);
   outline-offset: 1px;
 }
 
@@ -646,17 +646,17 @@
   gap: 6px;
 }
 .ab-cal-track .ab-cal-day {
-  min-height: calc(46px + var(--ab-cal-area));
+  min-height: calc(80px + var(--ab-cal-area));
 }
-.ab-cal-track .ab-cal-day[data-in="on"] {
+.ab-cal-track:not([data-focus]) .ab-cal-day[data-in="on"] {
   border-color: var(--ab-cal-accent);
   box-shadow: 0 0 0 1px var(--ab-cal-accent) inset;
 }
 .ab-cal-lanes {
   position: absolute;
-  top: 36px;
+  top: 44px;
   right: 0;
-  bottom: 10px;
+  bottom: 34px;
   left: 0;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(120px, 1.4fr);
@@ -671,22 +671,19 @@
   overflow: hidden;
   border: 0;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--ab-cal-bc) 80%, transparent);
+  background: var(--ab-cal-bc);
   color: var(--ab-cal-page);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
   text-align: left;
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: auto;
-  transition: opacity 160ms ease, filter 160ms ease;
+  transition: opacity 160ms ease;
 }
-.ab-cal .ab-cal-bar[data-tone="done"] {
-  --ab-cal-bc: var(--ab-cal-c-good);
-}
-.ab-cal .ab-cal-bar[data-tone="late"] {
-  --ab-cal-bc: var(--ab-cal-c-not-enough);
+.ab-cal .ab-cal-bar[data-tone="oath"] {
+  --ab-cal-bc: var(--ab-cal-oath);
 }
 .ab-cal .ab-cal-bar[data-tone="aside"] {
   --ab-cal-bc: var(--ab-cal-ink2);
@@ -700,18 +697,197 @@
   border-bottom-right-radius: 99px;
 }
 .ab-cal .ab-cal-bar[data-open="on"] {
-  -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
-  mask-image: linear-gradient(90deg, #000 70%, transparent);
+  background: linear-gradient(90deg, var(--ab-cal-bc) 72%, transparent);
 }
 .ab-cal .ab-cal-bar:hover {
   filter: brightness(1.15);
 }
 .ab-cal .ab-cal-bar[aria-pressed="true"] {
-  outline: 2px solid var(--ab-cal-ink);
+  outline: 2px solid var(--ab-cal-bc);
   outline-offset: 1px;
 }
 .ab-cal .ab-cal-bar[data-dim="on"] {
-  opacity: 0.18;
+  opacity: 0.45;
+}
+/* the glow of the bar under the mouse, one outline around its days, everything else a step back */
+.ab-cal .ab-cal-bar[data-lit="on"] {
+  box-shadow: 0 0 16px 2px color-mix(in srgb, var(--ab-cal-bc) 70%, transparent);
+}
+.ab-cal-track .ab-cal-day,
+.ab-cal-track .ab-cal-wsum {
+  transition: opacity 160ms ease;
+}
+.ab-cal-track[data-focus="on"] .ab-cal-day:not([data-in="on"]),
+.ab-cal-track[data-focus="on"] .ab-cal-wsum {
+  opacity: 0.5;
+}
+.ab-cal-track .ab-cal-trows {
+  position: relative;
+  isolation: isolate;
+}
+/* the outline of the lit days: behind the tiles, in the colour of what is lit */
+.ab-cal-blob {
+  --ab-cal-hl: transparent;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  overflow: visible;
+  pointer-events: none;
+}
+/* three strokes of one path make the glow: wide and faint, narrower, then the line. No filter: a filter this big stutters on a phone */
+.ab-cal-blob path {
+  fill: none;
+  stroke: var(--ab-cal-hl);
+  stroke-linejoin: round;
+}
+.ab-cal-blob path:nth-child(1) {
+  stroke-width: 14;
+  stroke-opacity: 0.1;
+}
+.ab-cal-blob path:nth-child(2) {
+  stroke-width: 7;
+  stroke-opacity: 0.22;
+}
+.ab-cal-blob path:nth-child(3) {
+  fill: var(--ab-cal-hl);
+  fill-opacity: 0.34;
+  stroke-width: 2;
+}
+/* the lit days are solid, so the glow behind shows only between the tiles and each day keeps its own colour */
+.ab-cal-track[data-focus="on"] .ab-cal-day[data-in="on"] {
+  background: color-mix(in srgb, #fff 5%, var(--ab-cal-page));
+}
+.ab-cal-track[data-focus="on"] .ab-cal-day[data-in="on"][data-condition]:not([data-condition="unknown"]) {
+  background: color-mix(in srgb, var(--ab-cal-tint) 16%, color-mix(in srgb, #fff 5%, var(--ab-cal-page)));
+}
+.ab-cal-track[data-focus="on"] .ab-cal-day[data-today="on"] {
+  border-color: var(--ab-cal-line);
+  box-shadow: none;
+}
+.ab-cal-tip {
+  position: absolute;
+  z-index: 15;
+  display: grid;
+  gap: 2px;
+  width: 190px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--ab-cal-line);
+  border-radius: 12px;
+  background: #16181e;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+  color: var(--ab-cal-ink2);
+  font-size: 12px;
+  pointer-events: none;
+}
+.ab-cal-tip b {
+  color: var(--ab-cal-ink);
+  font-size: 13px;
+}
+/* a tile of the Track: the colour of the day is the line along its head; the ring, the floor, the habits */
+.ab-cal-track .ab-cal-day[data-pattern]::after,
+.ab-cal-track .ab-cal-day[data-condition]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--ab-cal-tint);
+}
+.ab-cal-track .ab-cal-day[data-condition="okay"]::after {
+  background: repeating-linear-gradient(90deg, var(--ab-cal-tint) 0 6px, transparent 6px 10px);
+}
+.ab-cal-track .ab-cal-day[data-condition="notEnough"]::after {
+  background: repeating-linear-gradient(90deg, var(--ab-cal-tint) 0 2px, transparent 2px 6px);
+}
+.ab-cal-track .ab-cal-day[data-condition="unknown"]::after {
+  display: none;
+}
+.ab-cal-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.ab-cal-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 3;
+}
+.ab-cal-ring circle {
+  stroke: var(--ab-cal-line);
+}
+.ab-cal-ring circle + circle {
+  stroke: var(--ab-cal-tint, var(--ab-cal-accent));
+  stroke-linecap: round;
+}
+.ab-cal-ring .ab-cal-dn {
+  font-family: "Space Grotesk Variable", system-ui, sans-serif;
+  font-size: 12px;
+}
+.ab-cal-flame {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--ab-cal-ink2);
+  font-size: 10px;
+}
+.ab-cal-flame svg {
+  width: 14px;
+  height: 14px;
+}
+.ab-cal-flame[data-status="open"] {
+  opacity: 0.45;
+}
+.ab-cal-flame[data-status="miss"] {
+  color: var(--ab-cal-c-not-enough);
+}
+.ab-cal-habits {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  gap: 5px;
+}
+.ab-cal-habit {
+  --ab-cal-hc: #ffd94a;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--ab-cal-hc);
+  border-radius: 50%;
+}
+.ab-cal-habit[data-habit="sleep"] {
+  --ab-cal-hc: #a78bfa;
+}
+.ab-cal-habit[data-habit="water"] {
+  --ab-cal-hc: #4aa8ff;
+}
+.ab-cal-habit svg {
+  width: 13px;
+  height: 13px;
+}
+.ab-cal-habit[data-level="good"] {
+  background: var(--ab-cal-hc);
+  color: var(--ab-cal-page);
+}
+.ab-cal-habit[data-level="mediocre"] {
+  background: color-mix(in srgb, var(--ab-cal-hc) 30%, transparent);
+  color: var(--ab-cal-hc);
+}
+.ab-cal-habit[data-level="low"] {
+  border: 1px dashed var(--ab-cal-ink3);
+  color: var(--ab-cal-ink3);
+}
+.ab-cal-habit[data-bath="on"] {
+  box-shadow: 0 0 0 2px var(--ab-cal-page), 0 0 0 3.5px var(--ab-cal-ink);
 }
 
 @media (max-width: 699px) {
@@ -736,12 +912,20 @@
   .ab-cal-lanes {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  .ab-cal-habits {
+    left: 5px;
+    gap: 2px;
+  }
+  .ab-cal-habit {
+    width: 18px;
+    height: 18px;
+  }
   /* the bars start under the weekday, which a phone writes on every tile */
   .ab-cal-lanes {
-    top: 48px;
+    top: 56px;
   }
   .ab-cal-track .ab-cal-day {
-    min-height: calc(58px + var(--ab-cal-area));
+    min-height: calc(92px + var(--ab-cal-area));
   }
 }
 

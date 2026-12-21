@@ -1,14 +1,22 @@
-import { type CSSProperties } from "react"
-import { WEEKDAY_NAMES, monthWeeks, shortDay, weekSummary, weekSummaryLines, weekdayHeaders, weekdayOf, type CalendarData, type YearMonth } from "@/lib/calendarRules"
-import { barArea, barHeight, rowBars, trackRegionLine, weekdayShort, type TrackRegion } from "@/lib/calendarTrack"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
+import { CalendarIconPicture } from "@/components/CalendarBadges"
+import { WEEKDAY_NAMES, floorOfDay, habitsOfDay, monthWeeks, shortDay, weekSummary, weekSummaryLines, weekdayHeaders, weekdayOf, type CalendarData, type FloorIndex, type YearMonth } from "@/lib/calendarRules"
+import { barArea, barHeight, barTail, daysWords, oathSpans, outlinePath, regionColour, rowBars, trackRegionLine, weekdayShort, type TrackRegion } from "@/lib/calendarTrack"
+import { daysBetween } from "@/lib/floorsRules"
+import { LEARN_INDEX } from "@/lib/learnRules"
+import type { OverviewCondition } from "@/lib/overviewCondition"
 
 // AB:CALENDAR.TRACKVIEW:START
-// Track, Week bars: on a laptop one row for each week (seven tiles and the summary of the week), on a phone the days of the month in rows of four. The regions lie over the tiles as bars, each in its own lane (regionLanes). A bar is round where the region starts or ends inside the row and fades out on the right while the region is still open. A tap selects a bar; the others dim and the days it covers get a ring (data-in). The picked regions get the ring while nothing is selected.
+// Track, Week bars: on a laptop one row for each week (seven tiles and the summary of the week), on a phone the days of the month in rows of four. A tile has the day number in a ring (how far the study got towards a good day), the floor at the top right and the three habits at its foot (solid good, tinted mediocre, dashed low; a ring on the face is a bath). The regions lie over the tiles as bars in the colour of their subject, each in its own lane (regionLanes), the Oath under them. A bar is round where it starts or ends inside the row and fades out while it is still open. Under the mouse, or tapped, a bar glows, its days get one joined outline in its colour, everything else steps back and a small card says what it is.
 type Props = {
   ym: YearMonth
   phone: boolean
   today: string
   data: CalendarData
+  floors: FloorIndex
+  conditionOf: (day: string) => OverviewCondition | null
+  goodFromOf: (day: string) => number
+  oathShown: boolean
   regions: readonly TrackRegion[]
   lanes: ReadonlyMap<string, number>
   names: (key: string) => { code: string; name: string }
@@ -20,18 +28,97 @@ type Props = {
 }
 
 const PHONE_TILES = 4
+const HABITS = ["sleep", "water", "face"] as const
 
-export default function CalendarTrackBars({ ym, phone, today, data, regions, lanes, names, picked, selected, focus, onSelect, onHover }: Props) {
+// one thing that can be drawn as a bar: a region or a run of the Oath
+type Item = { id: string; from: string; to: string; code: string; colour: string | null; tone: string; open: boolean; label: (upTo: string, ends: boolean, wide: boolean) => string; aria: string; card: readonly string[] }
+
+export default function CalendarTrackBars({ ym, phone, today, data, floors, conditionOf, goodFromOf, oathShown, regions, lanes, names, picked, selected, focus, onSelect, onHover }: Props) {
+  const [at, setAt] = useState<{ id: string; x: number; y: number } | null>(null)
   const weeks = monthWeeks(ym)
   const inMonth = weeks.flat().flatMap((cell) => (cell.inMonth ? [cell.day] : []))
   const rows: (string | null)[][] = phone
     ? Array.from({ length: Math.ceil(inMonth.length / PHONE_TILES) }, (_, i) => inMonth.slice(i * PHONE_TILES, (i + 1) * PHONE_TILES))
     : weeks.map((week) => week.map((cell) => (cell.inMonth ? cell.day : null)))
-  const focused = regions.find((r) => r.key === focus)
-  const ringed = focused !== undefined ? [focused] : picked
+
+  const regionItems: Item[] = regions.map((r) => {
+    const words = names(r.key)
+    const late = r.tone === "late"
+    const how = r.state === "open" ? "Day " + String(r.days) + " \u00b7 running" + (late ? " late" : "") : (r.state === "passed" ? "Passed after " : "Set aside after ") + daysWords(r.days)
+    return {
+      id: r.key, from: r.from, to: r.to, code: words.code, tone: r.tone, open: r.state === "open",
+      // a set-aside region stays grey (calendar.css)
+      colour: r.tone === "aside" ? null : regionColour(LEARN_INDEX, r.key),
+      // one tile of a phone has no room for "late": the card and the line under the title say it
+      label: (upTo, ends, wide) => words.code + " (" + barTail(r.from, upTo, ends ? { state: r.state, days: r.days, late: late && wide } : null) + ")",
+      aria: trackRegionLine(r, words.name),
+      card: [words.name, "Started " + weekdayShort(r.from) + " " + shortDay(r.from), how],
+    }
+  })
+  const oathItems: Item[] = (oathShown ? oathSpans(data.oathRuns, today) : []).map((s) => {
+    const n = daysBetween(s.from, s.to) + 1
+    return {
+      id: "oath:" + s.from, from: s.from, to: s.to, code: "Oath", tone: "oath", open: !s.broke, colour: null,
+      label: (upTo) => "Oath (day " + String(daysBetween(s.from, upTo) + 1) + ")",
+      aria: "Oath, started " + shortDay(s.from) + ", " + daysWords(n),
+      card: ["Oath", "Started " + weekdayShort(s.from) + " " + shortDay(s.from), s.broke ? "Broken after " + daysWords(n) : "Day " + String(n) + " \u00b7 kept"],
+    }
+  })
+  const items = [...regionItems, ...oathItems]
+  const lit = items.find((item) => item.id === focus)
+  const marked: readonly { from: string; to: string }[] = lit !== undefined ? [lit] : picked
+
+  // the days of the lit bar as "column,row"; the outline is measured from the tiles and written straight into the svg
+  const cover = lit === undefined ? "" : rows.flatMap((cells, r) => cells.flatMap((day, c) => (day !== null && day >= lit.from && day <= lit.to ? [c + "," + r] : []))).join(" ")
+  const hue = lit === undefined ? undefined : (lit.colour ?? (lit.tone === "oath" ? "var(--ab-cal-oath)" : "var(--ab-cal-ink2)"))
+  const grid = useRef<HTMLDivElement>(null)
+  const blob = useRef<SVGSVGElement>(null)
+  useLayoutEffect(() => {
+    const draw = () => {
+      const box = grid.current
+      const svg = blob.current
+      if (box === null || svg === null) return
+      const trows = [...box.querySelectorAll<HTMLElement>(":scope > .ab-cal-trow")]
+      const tiles = ([...(trows[0]?.children ?? [])] as HTMLElement[]).slice(0, phone ? PHONE_TILES : 7)
+      const lines = (starts: number[], sizes: number[]) => [...starts, Infinity].map((start, i) => (i === 0 ? start - 3 : i === starts.length ? (starts[i - 1] ?? 0) + (sizes[i - 1] ?? 0) + 3 : ((starts[i - 1] ?? 0) + (sizes[i - 1] ?? 0) + start) / 2))
+      const xs = lines(tiles.map((t) => t.offsetLeft), tiles.map((t) => t.offsetWidth))
+      const ys = lines(trows.map((t) => t.offsetTop), trows.map((t) => t.offsetHeight))
+      const cells = cover === "" ? [] : cover.split(" ").map((pair) => pair.split(",").map(Number) as [number, number])
+      svg.setAttribute("width", String(box.offsetWidth))
+      svg.setAttribute("height", String(box.offsetHeight))
+      const d = outlinePath(cells, xs, ys, 17)
+      for (const path of svg.children) path.setAttribute("d", d)
+    }
+    draw()
+    window.addEventListener("resize", draw)
+    return () => window.removeEventListener("resize", draw)
+  }, [cover, phone, lanes, data])
+
+  // a short wait before letting go, so that crossing a gap between two parts of a bar does not flash the whole month
+  const leaving = useRef(0)
+  const enter = (id: string) => {
+    window.clearTimeout(leaving.current)
+    onHover(id)
+  }
+  const leave = () => {
+    window.clearTimeout(leaving.current)
+    leaving.current = window.setTimeout(() => onHover(null), 90)
+  }
+  useEffect(() => () => window.clearTimeout(leaving.current), [])
+
+  const place = (id: string, el: HTMLElement) => {
+    const box = el.closest(".ab-cal-track")?.getBoundingClientRect()
+    const bar = el.getBoundingClientRect()
+    if (box !== undefined) setAt({ id, x: Math.max(0, Math.min(box.width - 190, bar.left - box.left + bar.width / 2 - 95)), y: bar.bottom - box.top + 8 })
+  }
 
   return (
-    <div className="ab-cal-month ab-cal-track" onPointerLeave={() => onHover(null)}>
+    <div className="ab-cal-month ab-cal-track" data-focus={lit === undefined ? undefined : "on"} onPointerLeave={leave}
+      // a tap or click anywhere but on a bar lets go of the chosen one
+      onClick={(event) => {
+        if (selected !== null && !(event.target as Element).closest(".ab-cal-bar")) onSelect(null)
+      }}
+    >
       {phone ? null : (
         <div className="ab-cal-hd" aria-hidden="true">
           {weekdayHeaders().map((name) => (
@@ -40,31 +127,77 @@ export default function CalendarTrackBars({ ym, phone, today, data, regions, lan
           <span>Week</span>
         </div>
       )}
-      <div className="ab-cal-trows">
-        {rows.map((cells, at) => {
+      <div className="ab-cal-trows" ref={grid}>
+        <svg className="ab-cal-blob" ref={blob} aria-hidden="true" style={(hue === undefined ? {} : { "--ab-cal-hl": hue }) as CSSProperties}>
+          <path />
+          <path />
+          <path />
+        </svg>
+        {rows.map((cells, row) => {
           const { rows: laneRows, bars } = rowBars(cells, regions, lanes)
-          const height = barHeight(laneRows, picked.length > 0, phone)
-          const summary = phone ? null : weekSummaryLines(weekSummary(weeks[at]?.map((cell) => cell.day) ?? [], data, today))
+          const spot = (item: Item) => {
+            const found = cells.flatMap((day, i) => (day !== null && day >= item.from && day <= item.to ? [i] : []))
+            const first = found[0]
+            const last = found[found.length - 1]
+            return first === undefined || last === undefined ? null : { first, last }
+          }
+          const drawn = [
+            ...bars.map((bar) => ({ item: regionItems.find((item) => item.id === bar.region.key) as Item, line: bar.row, start: bar.start, end: bar.end })),
+            ...oathItems.flatMap((item) => {
+              const s = spot(item)
+              return s === null ? [] : [{ item, line: laneRows + 1, start: s.first + 1, end: s.last + 2 }]
+            }),
+          ]
+          const lines = Math.max(0, ...drawn.map((d) => d.line))
+          const height = barHeight(lines, phone)
+          const summary = phone ? null : weekSummaryLines(weekSummary(weeks[row]?.map((cell) => cell.day) ?? [], data, today))
           return (
-            <div className="ab-cal-trow" key={at} style={{ "--ab-cal-area": barArea(laneRows, height) + "px" } as CSSProperties}>
-              {cells.map((day, i) =>
-                day === null ? (
-                  <span className="ab-cal-pad" key={"pad" + String(i)} aria-hidden="true" />
-                ) : (
+            <div className="ab-cal-trow" key={row} style={{ "--ab-cal-area": barArea(lines, height) + "px" } as CSSProperties}>
+              {cells.map((day, i) => {
+                if (day === null) return <span className="ab-cal-pad" key={"pad" + String(i)} aria-hidden="true" />
+                const future = day > today
+                const condition = future ? null : conditionOf(day)
+                const good = goodFromOf(day)
+                const done = future || good <= 0 ? 0 : Math.min(1, (data.study.get(day)?.minutes ?? 0) / good)
+                const habits = habitsOfDay(day, today, data.oath.get(day), data.settings)
+                const floor = floorOfDay(floors, day, today)
+                return (
                   <span
                     className="ab-cal-day"
                     key={day}
                     role="img"
                     aria-label={(WEEKDAY_NAMES[weekdayOf(day)] ?? "") + " " + shortDay(day)}
-                    data-future={day > today ? "on" : undefined}
+                    data-condition={condition ?? undefined}
+                    data-future={future ? "on" : undefined}
                     data-today={day === today ? "on" : undefined}
-                    data-in={ringed.some((r) => day >= r.from && day <= r.to) ? "on" : undefined}
+                    data-in={marked.some((r) => day >= r.from && day <= r.to) ? "on" : undefined}
                   >
-                    <span className="ab-cal-dn">{Number(day.slice(8, 10))}</span>
+                    <span className="ab-cal-ring">
+                      <svg viewBox="0 0 36 36" aria-hidden="true">
+                        <circle cx="18" cy="18" r="15.5" />
+                        {done > 0 ? <circle cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={String(done * 100) + " 100"} /> : null}
+                      </svg>
+                      <span className="ab-cal-dn">{Number(day.slice(8, 10))}</span>
+                    </span>
                     <span className="ab-cal-wd">{weekdayShort(day)}</span>
+                    {floor === null || floor.status === "not_judged" ? null : (
+                      <span className="ab-cal-flame" data-status={floor.status} aria-hidden="true">
+                        <CalendarIconPicture icon={floor.status === "skip" || floor.status === "miss" ? floor.status : "floor"} />
+                        <b>{floor.floor}</b>
+                      </span>
+                    )}
+                    {habits === null ? null : (
+                      <span className="ab-cal-habits" aria-hidden="true">
+                        {HABITS.map((habit) => (
+                          <span key={habit} className="ab-cal-habit" data-habit={habit} data-level={habits[habit] ?? "low"} data-bath={habit === "face" && habits.bathed ? "on" : undefined}>
+                            <CalendarIconPicture icon={habit} />
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </span>
-                ),
-              )}
+                )
+              })}
               {summary === null ? null : (
                 <div className="ab-cal-wsum">
                   <small>Week</small>
@@ -73,34 +206,37 @@ export default function CalendarTrackBars({ ym, phone, today, data, regions, lan
                   <span>{summary.time}</span>
                 </div>
               )}
-              {laneRows === 0 ? null : (
-                <div className="ab-cal-lanes" style={{ gridTemplateRows: "repeat(" + String(laneRows) + "," + String(height) + "px)" }}>
-                  {bars.map((bar) => {
-                    const { region } = bar
-                    const words = names(region.key)
-                    // a label needs a bar that is high enough and, on a laptop, wider than one tile
-                    const labelled = height >= 11 && (phone || bar.end - bar.start > 1)
-                    const tail = !bar.endsHere ? "" : region.state === "open" ? " \u00b7 day " + String(region.days) : " \u00b7 " + String(region.days) + (region.days === 1 ? " day" : " days") + (region.state === "passed" ? " \u2713" : "")
+              {drawn.length === 0 ? null : (
+                <div className="ab-cal-lanes" style={{ gridTemplateRows: "repeat(" + String(lines) + "," + String(height) + "px)" }}>
+                  {drawn.map(({ item, line, start, end }) => {
+                    const lastDay = cells[end - 2] as string
+                    const ends = lastDay === item.to
                     return (
                       <button
                         type="button"
-                        key={region.key}
+                        key={item.id}
                         className="ab-cal-bar"
-                        data-tone={region.tone}
-                        data-starts={bar.startsHere ? "on" : undefined}
-                        data-ends={bar.endsHere ? "on" : undefined}
-                        data-open={bar.endsHere && region.state === "open" ? "on" : undefined}
-                        data-dim={focused !== undefined && focused.key !== region.key ? "on" : undefined}
-                        aria-pressed={selected === region.key}
-                        aria-label={trackRegionLine(region, words.name)}
-                        style={{ gridColumn: String(bar.start) + " / " + String(bar.end), gridRow: bar.row, height }}
-                        onClick={() => onSelect(selected === region.key ? null : region.key)}
-                        onPointerOver={(event) => {
-                          if (event.pointerType === "mouse") onHover(region.key)
+                        data-tone={item.tone}
+                        data-starts={cells[start - 1] === item.from ? "on" : undefined}
+                        data-ends={ends ? "on" : undefined}
+                        data-open={ends && item.open ? "on" : undefined}
+                        data-lit={lit?.id === item.id ? "on" : undefined}
+                        data-dim={lit !== undefined && lit.id !== item.id ? "on" : undefined}
+                        aria-pressed={selected === item.id}
+                        aria-label={item.aria}
+                        style={{ gridColumn: String(start) + " / " + String(end), gridRow: line, height, ...(item.colour === null ? {} : { "--ab-cal-bc": item.colour }) } as CSSProperties}
+                        onClick={(event) => {
+                          place(item.id, event.currentTarget)
+                          onSelect(selected === item.id ? null : item.id)
                         }}
-                        onPointerOut={() => onHover(null)}
+                        onPointerOver={(event) => {
+                          if (event.pointerType !== "mouse") return
+                          place(item.id, event.currentTarget)
+                          enter(item.id)
+                        }}
+                        onPointerOut={leave}
                       >
-                        {labelled ? words.code + tail : ""}
+                        {item.label(lastDay, ends, !phone || end - start > 1)}
                       </button>
                     )
                   })}
@@ -110,6 +246,13 @@ export default function CalendarTrackBars({ ym, phone, today, data, regions, lan
           )
         })}
       </div>
+      {lit === undefined || at === null || at.id !== lit.id ? null : (
+        <div className="ab-cal-tip" aria-hidden="true" style={{ left: at.x, top: at.y }}>
+          <b>{lit.card[0]}</b>
+          <span>{lit.card[1]}</span>
+          <span>{lit.card[2]}</span>
+        </div>
+      )}
     </div>
   )
 }

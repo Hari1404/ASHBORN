@@ -45,6 +45,7 @@ export type CalendarUse = {
   context: CalendarContext | null
   // the condition (colour) of a day, or null for a day in the future and while the facts have not arrived
   conditionOf: (day: string) => OverviewCondition | null
+  goodFromOf: (day: string) => number
   // the colour a square of the Year shows: conditionOf for the colour of the day; kept, level or verdict as one of the same four for a layer
   yearConditionOf: (day: string) => OverviewCondition | null
 }
@@ -123,6 +124,9 @@ export function useCalendar(): CalendarUse {
     [ready, today],
   )
 
+  // the minutes that make a day good, for the ring of a tile of the Track
+  const goodFromOf = useCallback((day: string): number => (ready === null ? 0 : cutoffsOfDay(ready.floors, day).goodFrom), [ready])
+
   const setView = useCallback((next: CalendarView) => {
     setViewState(next)
     setSelected(null)
@@ -182,6 +186,7 @@ export function useCalendar(): CalendarUse {
     retry,
     context,
     conditionOf,
+    goodFromOf,
     yearConditionOf: yearConditionOfDay,
   }
 }

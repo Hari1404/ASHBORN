@@ -70,3 +70,9 @@ This is the part that must stay true. A new thing on the Calendar (a new habit, 
 - A status is the tone Learn gives the region, so a region passed after its limit is listed under Late. A set-aside region under its limit is grey and listed under All only (DEFAULT).
 - The filters stay while the Calendar is open; nothing is saved.
 - The colour of a running region is the accent of TODAY's condition, as in the replica. On a good day that is the colour of a passed region (open for the owner).
+
+## Week bars, second look (CAL3, 2026-12-21; replaces what section 11 says about their colours and labels)
+- A bar has the colour of its subject in Learn (subjectColours.ts). Set aside stays grey. Late is written in words, not shown by colour. The Oath is a bar of its own, orange, hidden while a status or regions are chosen.
+- Every row of a bar says in brackets the day it had reached by the end of that row.
+- A tile shows the study ring (towards a good day), the floor and the three habits. Under the mouse or tapped: glow, one joined outline in the colour of its subject round all its days (no line inside); it glows between the tiles and round the edge, and the tiles keep their day colour, the rest steps back, a small card.
+- Lines and the dock still use the colours of the status.

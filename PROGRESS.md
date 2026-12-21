@@ -174,3 +174,5 @@
 - Owner decides: should a keyword effect show only the first time a line is read? (Packet 06D shows the effects every time a line is shown; nothing remembers which lines were seen.)
 - Owner reads the 288 milestone lines (ASHBORN_MILESTONE_LINES.md) and says which to change
 - Then: the tags, as locked in DECISIONS_TAGS.md (order agreed by the owner on 2026-10-17, changed on the same day): adding a tag (Packet 10D), the use count (Packet 10E), the picker version 2 (Packet 10F), its look fixes (Packet 10F2) and renaming and removing a tag behind the pen (Packet 10G) are all done, with the plain error words; this finishes the plan of section 9 of that file, and what is left of the tags is parked in its section 6. After the tags: the real Overview (time per tag, the day score), Calendar and Guide screens, which are placeholders today. The order after the tags is not decided yet.
+
+- 2026-12-21 CAL3: the Week bars of the Track redrawn (subject colours, day counts, Oath bar, rich tiles, highlight and card). Not tried on a real phone.

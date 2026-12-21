@@ -10,6 +10,7 @@ import {
   NO_FOCUS, TRACK_STATUS_WORDS, type TrackAction, type TrackFilters, type TrackFocus,
 } from "@/lib/calendarTrack"
 import { LEARN_INDEX } from "@/lib/learnRules"
+import type { OverviewCondition } from "@/lib/overviewCondition"
 
 // AB:CALENDAR.TRACKVIEW:START
 // The Track view (DECISIONS_CALENDAR.md section 11): the month as lines or as week bars, the line under the title and the dock. The filters live in the screen (they stay when the person goes to another view and back); what is tapped, hovered or open lives here and starts again with every month (the screen gives this component the month as its key). Escape closes the dock first, then clears what is tapped.
@@ -44,9 +45,11 @@ type Props = {
   today: string
   filters: TrackFilters
   onFilter: (action: TrackAction) => void
+  conditionOf: (day: string) => OverviewCondition | null
+  goodFromOf: (day: string) => number
 }
 
-export default function CalendarTrack({ ym, context, loading, today, filters, onFilter }: Props) {
+export default function CalendarTrack({ ym, context, loading, today, filters, onFilter, conditionOf, goodFromOf }: Props) {
   const phone = useSyncExternalStore(watchPhone, isPhone, () => false)
   const [menu, setMenu] = useState<DockMenu>(null)
   const [tapped, setTapped] = useState<TrackFocus>(NO_FOCUS)
@@ -127,6 +130,10 @@ export default function CalendarTrack({ ym, context, loading, today, filters, on
               phone={phone}
               today={today}
               data={context.data}
+              floors={context.floors}
+              conditionOf={conditionOf}
+              goodFromOf={goodFromOf}
+              oathShown={filters.status === "all" && picked.length === 0}
               regions={shown}
               lanes={lanes}
               names={names}

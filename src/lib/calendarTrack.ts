@@ -1,5 +1,6 @@
 import { WEEKDAY_NAMES, floorOfDay, habitsOfDay, shortDay, weekdayOf, type CalendarData, type CalendarRegionRow, type FloorIndex } from "@/lib/calendarRules"
-import { daysBetween } from "@/lib/floorsRules"
+import { addDays, daysBetween } from "@/lib/floorsRules"
+import { SUBJECT_COLOURS, type SubjectId } from "../data/learn/subjectColours"
 import { regionDays, type LearnFacts, type LearnIndex, type RegionDaysTone } from "@/lib/learnRules"
 
 // AB:CALENDAR.TRACK:START
@@ -217,13 +218,87 @@ export function rowBars(cells: readonly (string | null)[], regions: readonly Tra
   return { rows: used.length, bars }
 }
 
-// The height of a bar (px) and of the room for the bars under the day number. Picked bars are thicker while they are few.
-export function barHeight(rows: number, picked: boolean, phone: boolean): number {
-  if (rows === 0) return 0
-  if (picked && rows < 5) return 18
-  return Math.max(phone ? 6 : 3, Math.min(14, Math.floor((46 - (rows - 1) * 2) / rows)))
+// The height of a bar (px): high enough for its label; thinner only when more than four lie over each other.
+export function barHeight(rows: number, phone: boolean): number {
+  return rows === 0 ? 0 : rows > 4 ? 14 : phone ? 17 : 20
 }
 export function barArea(rows: number, height: number): number {
   return Math.max(46, rows * height + Math.max(0, rows - 1) * 2)
+}
+
+// The colour of a region is the colour of its subject in Learn (subjectColours.ts). null: a key the content does not know.
+export function regionColour(index: LearnIndex, key: string): string | null {
+  const at = index.regions.get(key)
+  return at === undefined ? null : SUBJECT_COLOURS[at.subject as SubjectId]
+}
+
+// The days each Oath run covers: from its first day to the day before it broke, or to today.
+export function oathSpans(runs: readonly OathRunDays[], today: string): { from: string; to: string; broke: boolean }[] {
+  return runs.map((r) => ({ from: r.startedDay, to: r.endedDay === null ? today : addDays(r.endedDay, -1), broke: r.endedDay !== null })).filter((s) => s.to >= s.from)
+}
+
+// The words in brackets on a bar. upTo is the last day of the bar in this row of tiles, so every row says how far the region had got by then; "late" and the tick are written where the bar ends.
+export function barTail(from: string, upTo: string, end: { state: TrackRegionState; days: number; late: boolean } | null): string {
+  if (end === null) return "day " + String(daysBetween(from, upTo) + 1)
+  const words = end.state === "open" ? "day " + String(end.days) : daysWords(end.days) + (end.state === "passed" ? " \u2713" : "")
+  return words + (end.late ? ", late" : "")
+}
+
+// One outline round a set of days on the grid of tiles (cells are [column, row]; xs and ys are the pixel lines between the columns and between the rows). Only the sides with no neighbour in the set are kept and chained into loops, so there is never a line inside; corners are round, inward ones too. Days that touch only at a corner stay two shapes.
+export function outlinePath(cells: readonly (readonly [number, number])[], xs: readonly number[], ys: readonly number[], radius: number): string {
+  const K = 16
+  const has = new Set(cells.map(([c, r]) => r * K + c))
+  const out = new Map<number, number[]>()
+  const side = (a: number, b: number) => out.set(a, [...(out.get(a) ?? []), b])
+  for (const k of has) {
+    if (!has.has(k - K)) side(k, k + 1)
+    if (!has.has(k + 1)) side(k + 1, k + K + 1)
+    if (!has.has(k + K)) side(k + K + 1, k + K)
+    if (!has.has(k - 1)) side(k + K, k)
+  }
+  const at = (v: number): [number, number] => [v % K, Math.floor(v / K)]
+  const used = new Set<string>()
+  let d = ""
+  for (const [start, ends] of out) {
+    for (const first of ends) {
+      const loop: number[] = []
+      let v = start
+      let u = first
+      while (!used.has(v + ">" + u)) {
+        used.add(v + ">" + u)
+        loop.push(v)
+        const [vx, vy] = at(v)
+        const [ux, uy] = at(u)
+        let next = u
+        let best = -2
+        for (const o of out.get(u) ?? []) {
+          const [ox, oy] = at(o)
+          const turn = Math.sign((ux - vx) * (oy - uy) - (uy - vy) * (ox - ux))
+          if (turn > best) [best, next] = [turn, o]
+        }
+        v = u
+        u = next
+      }
+      if (loop.length > 0) d += roundLoop(loop.map((p): [number, number] => [xs[at(p)[0]] ?? 0, ys[at(p)[1]] ?? 0]), radius)
+    }
+  }
+  return d
+}
+
+function roundLoop(points: [number, number][], radius: number): string {
+  const turn = (a: [number, number], b: [number, number], c: [number, number]) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+  // a point in the middle of a straight side is dropped
+  const corners = points.filter((p, i) => turn(points[(i + points.length - 1) % points.length] ?? p, p, points[(i + 1) % points.length] ?? p) !== 0)
+  const text = (p: [number, number]) => p[0].toFixed(1) + " " + p[1].toFixed(1)
+  const parts = corners.map((b, i) => {
+    const a = corners[(i + corners.length - 1) % corners.length] ?? b
+    const c = corners[(i + 1) % corners.length] ?? b
+    const before = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const after = Math.hypot(c[0] - b[0], c[1] - b[1])
+    const r = Math.min(radius, before / 2, after / 2) || 0
+    const toward = (p: [number, number], length: number): [number, number] => (length === 0 ? b : [b[0] + ((p[0] - b[0]) / length) * r, b[1] + ((p[1] - b[1]) / length) * r])
+    return (i === 0 ? "M" : "L") + text(toward(a, before)) + "A" + r.toFixed(1) + " " + r.toFixed(1) + " 0 0 " + (turn(a, b, c) > 0 ? "1" : "0") + " " + text(toward(c, after))
+  })
+  return parts.length === 0 ? "" : parts.join("") + "Z"
 }
 // AB:CALENDAR.TRACK:END

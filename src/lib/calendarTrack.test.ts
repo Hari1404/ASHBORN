@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
 import { buildLearnIndex, regionLimitDays, type LearnFacts } from "@/lib/learnRules"
-import { TRACK_AT_FIRST, barHeight, learnFactsOfRegions, oathDayOf, oathRunOfDay, regionLanes, regionWords, rowBars, shownRegions, trackFiltersStep, trackRegionLine, trackRegions, trackSummary, type TrackRegion } from "@/lib/calendarTrack"
+import { TRACK_AT_FIRST, barHeight, barTail, oathSpans, outlinePath, learnFactsOfRegions, oathDayOf, oathRunOfDay, regionLanes, regionWords, rowBars, shownRegions, trackFiltersStep, trackRegionLine, trackRegions, trackSummary, type TrackRegion } from "@/lib/calendarTrack"
 
 // AB:CALENDAR.TESTS:START
 // Tests of the rules of the Track view (src/lib/calendarTrack.ts).
@@ -116,8 +116,25 @@ describe("the bars of a week", () => {
     expect(rows).toBe(2)
     expect(bars.map((b) => [b.region.key, b.row, b.start, b.end, b.startsHere, b.endsHere])).toEqual([["a", 2, 2, 8, true, false], ["b", 1, 6, 8, true, false]])
   })
-  it("makes bars thinner as they get more, and thicker when a few are picked", () => {
-    expect([barHeight(0, false, false), barHeight(1, false, false), barHeight(4, false, false), barHeight(12, false, false), barHeight(12, false, true), barHeight(2, true, false)]).toEqual([0, 14, 10, 3, 6, 18])
+  it("keeps bars high enough for their words, thinner only when many lie over each other", () => {
+    expect([barHeight(0, false), barHeight(1, false), barHeight(4, true), barHeight(5, false)]).toEqual([0, 20, 17, 14])
+  })
+  it("says how far a region got by the last day of a row, and how it ended", () => {
+    expect(barTail("2026-11-30", "2026-12-06", null)).toBe("day 7")
+    expect(barTail("2026-11-30", "2026-12-21", { state: "open", days: 22, late: true })).toBe("day 22, late")
+    expect(barTail("2026-12-01", "2026-12-07", { state: "passed", days: 7, late: false })).toBe("7 days \u2713")
+  })
+  it("ends an Oath run the day before it broke", () => {
+    expect(oathSpans([{ startedDay: "2026-12-01", endedDay: "2026-12-04" }, { startedDay: "2026-12-05", endedDay: "2026-12-05" }, { startedDay: "2026-12-06", endedDay: null }], "2026-12-09")).toEqual([
+      { from: "2026-12-01", to: "2026-12-03", broke: true },
+      { from: "2026-12-06", to: "2026-12-09", broke: false },
+    ])
+  })
+  it("draws one outline round days in two rows, with no line between them", () => {
+    const lines = [0, 10, 20, 30]
+    const joined = outlinePath([[1, 0], [0, 1], [1, 1]], lines, lines, 2)
+    expect([joined.split("M").length - 1, joined.split("A").length - 1]).toEqual([1, 6])
+    expect(outlinePath([[0, 0], [1, 1]], lines, lines, 2).split("M").length - 1).toBe(2)
   })
 })
 // AB:CALENDAR.TESTS:END

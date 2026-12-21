@@ -128,7 +128,7 @@ export default function CalendarScreen() {
         {view === "month" ? (
           <CalendarMonth ym={ym} context={context} today={today} selected={selected} layersOn={cal.layersOn} conditionOf={cal.conditionOf} onSelect={cal.select} />
         ) : view === "track" ? (
-          <CalendarTrack key={monthTitle(ym)} ym={ym} context={context} loading={status === "loading"} today={today} filters={trackFilters} onFilter={onTrackFilter} />
+          <CalendarTrack key={monthTitle(ym)} ym={ym} context={context} loading={status === "loading"} today={today} filters={trackFilters} onFilter={onTrackFilter} conditionOf={cal.conditionOf} goodFromOf={cal.goodFromOf} />
         ) : (
           <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.yearConditionOf} layer={cal.yearLayer} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
         )}
