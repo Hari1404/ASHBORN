@@ -23,6 +23,7 @@ vi.mock("@/lib/lite", () => ({
 }))
 
 import OathPanel, { FADE_IN_MS, FADE_OUT_MS, GROW_MS, SHRINK_MS, type OathPhase } from "./OathPanel"
+import { OATH_SETTINGS_DEFAULTS, type OathSettings } from "@/lib/oathMaths"
 import { BOTTLE_STAGGER_MS } from "@/lib/oathView"
 
 // AB:OATH.TESTS:START
@@ -66,12 +67,17 @@ type View = {
   bestSeconds: number | null
   outsideUntilMs: number | null
   serverNowMs: number | null
-  counters: { water: number; sleepHalfHours: number | null; face: number } | null
+  counters: { water: number; sleepHalfHours: number | null; face: number; bathed: boolean } | null
   sleepDay: string | null
   canEdit: boolean
+  settings: OathSettings
+  settingsSaved: boolean
   tapWater: ReturnType<typeof vi.fn>
   moveSleep: ReturnType<typeof vi.fn>
   moveFace: ReturnType<typeof vi.fn>
+  setBathed: ReturnType<typeof vi.fn>
+  saveSettings: ReturnType<typeof vi.fn>
+  resetSettings: ReturnType<typeof vi.fn>
   drinkWater: ReturnType<typeof vi.fn>
   adoptRun: ReturnType<typeof vi.fn>
   reload: ReturnType<typeof vi.fn>
@@ -87,12 +93,17 @@ function makeView(over: Partial<View> = {}): View {
     bestSeconds: null,
     outsideUntilMs: null,
     serverNowMs: Date.parse("2026-12-14T10:00:00Z"),
-    counters: { water: 0, sleepHalfHours: null, face: 0 },
+    counters: { water: 0, sleepHalfHours: null, face: 0, bathed: false },
     sleepDay: "2026-12-13",
     canEdit: true,
+    settings: OATH_SETTINGS_DEFAULTS,
+    settingsSaved: false,
     tapWater: vi.fn(),
     moveSleep: vi.fn(),
     moveFace: vi.fn(),
+    setBathed: vi.fn(),
+    saveSettings: vi.fn(),
+    resetSettings: vi.fn(),
     drinkWater: vi.fn(),
     adoptRun: vi.fn(),
     reload: vi.fn(),
@@ -285,7 +296,7 @@ describe("OathPanel: the panel", () => {
 
 describe("OathPanel: W, S and F", () => {
   it("shows the water in ml, three bottles with their levels, and the full ones lit", () => {
-    show({ counters: { water: 5, sleepHalfHours: null, face: 0 } }, "open")
+    show({ counters: { water: 5, sleepHalfHours: null, face: 0, bathed: false } }, "open")
     expect(q(".ab-oath-rs").textContent).toBe("1000 ml")
     expect(byLabel("Bottle 1, 800 of 800 ml").getAttribute("data-full")).toBe("true")
     expect(byLabel("Bottle 2, 200 of 800 ml").hasAttribute("data-full")).toBe(false)
@@ -319,14 +330,14 @@ describe("OathPanel: W, S and F", () => {
     show({}, "open")
     expect(q(".ab-oath-v").textContent).toBe("Not set")
     expect(q(".ab-oath-barfill").style.width).toBe("0%")
-    show({ counters: { water: 0, sleepHalfHours: 15, face: 3 } }, "open")
+    show({ counters: { water: 0, sleepHalfHours: 15, face: 3, bathed: false } }, "open")
     const values = Array.from(document.querySelectorAll(".ab-oath-v")).map((v) => v.textContent)
     expect(values).toEqual(["7.5 h", "3"])
     expect(q(".ab-oath-barfill").style.width).toBe("63%")
   })
 
   it("says which day each counter is for: water and face are of today, sleep is of yesterday with its date", () => {
-    show({ counters: { water: 0, sleepHalfHours: 12, face: 1 } }, "open")
+    show({ counters: { water: 0, sleepHalfHours: 12, face: 1, bathed: false } }, "open")
     const lines = Array.from(document.querySelectorAll(".ab-oath-rs")).map((line) => line.textContent)
     expect(lines).toEqual(["800 ml bottles", "yesterday, 13 Dec", "times today"])
     show({ sleepDay: null }, "open")
@@ -334,7 +345,7 @@ describe("OathPanel: W, S and F", () => {
   })
 
   it("moves sleep and the face count by the buttons, and tells the hook which way", () => {
-    const view = show({ counters: { water: 0, sleepHalfHours: 14, face: 2 } }, "open")
+    const view = show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: false } }, "open")
     press(byLabel("More sleep"))
     press(byLabel("Less sleep"))
     expect(view.moveSleep.mock.calls).toEqual([[1], [-1]])
@@ -344,7 +355,7 @@ describe("OathPanel: W, S and F", () => {
   })
 
   it("rolls a changed number the way it moved", () => {
-    show({ counters: { water: 0, sleepHalfHours: 14, face: 2 } }, "open")
+    show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: false } }, "open")
     press(byLabel("One more"))
     expect(document.querySelectorAll(".ab-oath-v")[1].getAttribute("data-dir")).toBe("up")
     press(byLabel("One less"))
@@ -352,12 +363,12 @@ describe("OathPanel: W, S and F", () => {
   })
 
   it("shuts the button at the end of a counter: S at 0 and at 14 hours, F at 0 and at 30", () => {
-    show({ counters: { water: 0, sleepHalfHours: 0, face: 0 } }, "open")
+    show({ counters: { water: 0, sleepHalfHours: 0, face: 0, bathed: false } }, "open")
     expect(byLabel("Less sleep").disabled).toBe(true)
     expect(byLabel("More sleep").disabled).toBe(false)
     expect(byLabel("One less").disabled).toBe(true)
     expect(byLabel("One more").disabled).toBe(false)
-    show({ counters: { water: 0, sleepHalfHours: 28, face: 30 } }, "open")
+    show({ counters: { water: 0, sleepHalfHours: 28, face: 30, bathed: false } }, "open")
     expect(byLabel("Less sleep").disabled).toBe(false)
     expect(byLabel("More sleep").disabled).toBe(true)
     expect(byLabel("One less").disabled).toBe(false)
@@ -376,6 +387,98 @@ describe("OathPanel: W, S and F", () => {
     expect(byLabel("Bottle 2, 0 of 800 ml").disabled).toBe(true)
     expect(byLabel("Bottle 3, 0 of 800 ml").disabled).toBe(true)
     for (const label of ["Less sleep", "More sleep", "One less", "One more"]) expect(byLabel(label).disabled).toBe(true)
+  })
+})
+
+describe("OathPanel: the bath on the Face washes row", () => {
+  it("puts the held label in place of the plain label, with the plus and minus of the face count beside it", () => {
+    show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: false } }, "open")
+    const row = q(".ab-oath-bath").parentElement as HTMLElement
+    expect(row.classList.contains("ab-oath-row")).toBe(true)
+    expect(q(".ab-oath-bath .ab-oath-rn").textContent).toBe("Face washes")
+    expect(row.querySelector(".ab-oath-stp")).not.toBeNull()
+    expect(row.querySelector('.ab-oath-stp [aria-label="One more"]')).not.toBeNull()
+    expect(row.querySelector('.ab-oath-stp [aria-label="One less"]')).not.toBeNull()
+    expect(row.querySelectorAll(".ab-oath-v")[0].textContent).toBe("2")
+    // the plus and minus are outside the held label (the fill never runs under them)
+    expect(q(".ab-oath-bath").querySelector(".ab-oath-stp")).toBeNull()
+  })
+
+  it("says bathed today under the words once the day is marked, and times today before", () => {
+    show({}, "open")
+    expect(q(".ab-oath-bhold .ab-oath-rs").textContent).toBe("times today")
+    expect(q(".ab-oath-bhold").getAttribute("aria-pressed")).toBe("false")
+    show({ counters: { water: 0, sleepHalfHours: null, face: 0, bathed: true } }, "open")
+    expect(q(".ab-oath-bhold .ab-oath-rs").textContent).toBe("bathed today")
+    expect(q(".ab-oath-bhold").getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("takes the hold time from the settings of the hook (3 s at the start, 4 s and 2 s when the owner changed it)", () => {
+    show({}, "open")
+    expect(q(".ab-oath-bath").style.getPropertyValue("--ab-oath-hold")).toBe("3000ms")
+    show({ settings: { ...OATH_SETTINGS_DEFAULTS, bathHoldSeconds: 4 }, settingsSaved: true }, "open")
+    expect(q(".ab-oath-bath").style.getPropertyValue("--ab-oath-hold")).toBe("4000ms")
+    show({ settings: { ...OATH_SETTINGS_DEFAULTS, bathHoldSeconds: 2 }, settingsSaved: true }, "open")
+    expect(q(".ab-oath-bath").style.getPropertyValue("--ab-oath-hold")).toBe("2000ms")
+  })
+
+  it("hands a whole hold to the hook as setBathed, both ways, and moves no face count", () => {
+    vi.useFakeTimers()
+    try {
+      const view = show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: false } }, "open")
+      act(() => {
+        q(".ab-oath-bhold").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }))
+      })
+      act(() => {
+        vi.advanceTimersByTime(2999)
+      })
+      expect(view.setBathed).not.toHaveBeenCalled()
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(view.setBathed.mock.calls).toEqual([[true]])
+      expect(view.moveFace).not.toHaveBeenCalled()
+      const again = show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: true } }, "open")
+      act(() => {
+        q(".ab-oath-bhold").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }))
+      })
+      act(() => {
+        vi.advanceTimersByTime(3000)
+      })
+      expect(again.setBathed.mock.calls).toEqual([[false]])
+      expect(document.querySelectorAll(".ab-oath-v")[1].textContent).toBe("2")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("lets a screen reader's press mark and unmark the day, and leaves the face count as it is", () => {
+    const view = show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: false } }, "open")
+    press(q(".ab-oath-bhold"))
+    expect(view.setBathed.mock.calls).toEqual([[true]])
+    const marked = show({ counters: { water: 0, sleepHalfHours: 14, face: 2, bathed: true } }, "open")
+    press(q(".ab-oath-bhold"))
+    expect(marked.setBathed.mock.calls).toEqual([[false]])
+    expect(view.moveFace).not.toHaveBeenCalled()
+    expect(marked.moveFace).not.toHaveBeenCalled()
+    expect(document.querySelectorAll(".ab-oath-v")[1].textContent).toBe("2")
+  })
+
+  it("shuts the held label with the other counters while nothing can be edited", () => {
+    show({ canEdit: false, link: "offline", problem: "No connection. Waiting to reconnect." }, "open")
+    expect((q(".ab-oath-bhold") as HTMLButtonElement).disabled).toBe(true)
+    expect(q(".ab-oath-bath").getAttribute("data-shut")).toBe("on")
+    show({}, "open")
+    expect((q(".ab-oath-bhold") as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("takes a panel with no counters read yet as not bathed, and shut", () => {
+    const view = show({ counters: null, canEdit: false, loaded: false, link: "loading" }, "open")
+    expect(q(".ab-oath-bhold").getAttribute("aria-pressed")).toBe("false")
+    expect(q(".ab-oath-bhold .ab-oath-rs").textContent).toBe("times today")
+    expect((q(".ab-oath-bhold") as HTMLButtonElement).disabled).toBe(true)
+    press(q(".ab-oath-bhold"))
+    expect(view.setBathed).not.toHaveBeenCalled()
   })
 })
 
@@ -667,6 +770,93 @@ describe("the css of the Oath", () => {
     expect(vars).toBe("#ff9444")
     expect(decl(oathCss, ".ab-oath", "--ab-oath-cold")).toBe("#409be9")
     expect(decl(oathCss, ".ab-oath", "--ab-oath-red")).toBe("#ff7a6a")
+  })
+})
+
+describe("OathPanel: the sheet Habit levels", () => {
+  function sheetButton(text: string): HTMLButtonElement {
+    const found = [...(container?.querySelectorAll<HTMLButtonElement>(".ab-oath-lv button") ?? [])].find((one) => one.textContent === text)
+    if (found === undefined) throw new Error("no button with the words: " + text)
+    return found
+  }
+
+  it("has a small button above the rows, and no sheet until it is pressed", () => {
+    show({}, "open")
+    expect(q(".ab-oath-lvbtn").textContent).toBe("Habit levels")
+    const text = q(".ab-oath-text")
+    const bar = q(".ab-oath-lvbar")
+    const firstRow = q(".ab-oath-row")
+    expect(bar.contains(q(".ab-oath-lvbtn"))).toBe(true)
+    expect(Boolean(text.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(Boolean(bar.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(has(".ab-oath-lv")).toBe(false)
+  })
+
+  it("shows the sheet in place of the home view: the stopwatch stays, the rows and the two big buttons go, the panel still has three blocks", () => {
+    show({}, "open")
+    press(q(".ab-oath-lvbtn"))
+    expect(has(".ab-oath-lv")).toBe(true)
+    expect(has(".ab-oath-home")).toBe(false)
+    expect(has(".ab-oath-row")).toBe(false)
+    expect(has(".ab-oath-cta")).toBe(false)
+    expect(has(".ab-oath-sw")).toBe(true)
+    expect(q(".ab-oath-in").children.length).toBe(3)
+  })
+
+  it("goes back to the counters with Back, and the focus goes back to the button that opened it", () => {
+    show({}, "open")
+    press(q(".ab-oath-lvbtn"))
+    expect(document.activeElement).toBe(sheetButton("Back"))
+    press(sheetButton("Back"))
+    expect(has(".ab-oath-lv")).toBe(false)
+    expect(has(".ab-oath-home")).toBe(true)
+    expect(document.activeElement).toBe(q(".ab-oath-lvbtn"))
+  })
+
+  it("reads the numbers and whether they were saved from the hook", () => {
+    show({ settings: { levels: { ...OATH_SETTINGS_DEFAULTS.levels, sleep: { mediocreFrom: 10, goodFrom: 16 } }, bathHoldSeconds: 4 }, settingsSaved: true }, "open")
+    press(q(".ab-oath-lvbtn"))
+    expect([...document.querySelectorAll(".ab-oath-lv .ab-oath-v")].map((one) => one.textContent)).toEqual(["5 h", "8 h", "1200 ml", "2000 ml", "2 times", "3 times", "4 s"])
+    expect(sheetButton("Back to the starting numbers").disabled).toBe(false)
+  })
+
+  it("offers no way back to the starting numbers while nothing was saved", () => {
+    show({ settingsSaved: false }, "open")
+    press(q(".ab-oath-lvbtn"))
+    expect(() => sheetButton("Back to the starting numbers")).toThrow()
+  })
+
+  it("hands Save to the hook with all seven numbers, and Back to the starting numbers to the hook too", async () => {
+    const view = show({ saveSettings: vi.fn(async () => ({ ok: true })), resetSettings: vi.fn(async () => ({ ok: true })), settingsSaved: true }, "open")
+    press(q(".ab-oath-lvbtn"))
+    press(document.querySelector<HTMLElement>('[aria-label="Raise bath, hold time"]') as HTMLElement)
+    await act(async () => {
+      sheetButton("Save").click()
+    })
+    expect(view.saveSettings).toHaveBeenCalledTimes(1)
+    expect(view.saveSettings.mock.calls[0][0]).toEqual({ ...OATH_SETTINGS_DEFAULTS, bathHoldSeconds: 4 })
+    await act(async () => {
+      sheetButton("Back to the starting numbers").click()
+    })
+    expect(view.resetSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it("opens without a connection and says that Save needs one", () => {
+    show({ link: "offline", canEdit: false, loaded: true }, "open")
+    press(q(".ab-oath-lvbtn"))
+    expect(has(".ab-oath-lv")).toBe(true)
+    expect(sheetButton("Save").disabled).toBe(true)
+    expect(q(".ab-oath-lvstatus").textContent).toBe("Saving needs a connection.")
+  })
+
+  it("is shut again when the panel closes: the next time the panel opens it starts at the counters", () => {
+    show({}, "open")
+    press(q(".ab-oath-lvbtn"))
+    press(byLabel("Close The Oath"))
+    expect(has(".ab-oath")).toBe(false)
+    press(q(".ab-oath-icon"))
+    expect(has(".ab-oath-home")).toBe(true)
+    expect(has(".ab-oath-lv")).toBe(false)
   })
 })
 // AB:OATH.TESTS:END

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
+import OathBath from "@/components/OathBath"
+import OathLevels from "@/components/OathLevels"
 import OathSteps from "@/components/OathSteps"
 import { LITE_LEVEL } from "@/lib/lite"
-import { FACE_MAX, SLEEP_MAX_HALF_HOURS, WATER_STEPS_PER_BOTTLE, bottleLevel, tapBottle, waterLabel } from "@/lib/oathMaths"
+import { FACE_MAX, SLEEP_MAX_HALF_HOURS, WATER_STEPS_PER_BOTTLE, bathHoldMs, bottleLevel, tapBottle, waterLabel } from "@/lib/oathMaths"
 import { bottleDelays, bottleFillY, bottleName, iconTip, sleepBarPercent, sleepDayWords, sleepShown, statusLine, stopwatchText, stopwatchWidthEm } from "@/lib/oathView"
 import { countdownText, OATH_WORDS, outsideHour } from "@/lib/oathWords"
 import { useOath } from "@/lib/useOath"
@@ -12,7 +14,8 @@ import "../oath.css"
 // The Oath inside the Pro Timer (TimerScreen.tsx shows it, see CONNECTIONS.md C111). Two things, both children of the timer screen (.ab-timer):
 // 1. The icon at the top LEFT (the menu button of the app is top right). A ring and a flame. On hover or focus the ring draws itself and the flame flickers; while an oath is kept the flame is lit and breathes (transform and opacity only).
 // 2. The panel: a plain dark layer over the whole screen (no blur, like the stop alert, see CONNECTIONS.md C43) that grows out of the icon as a circle (a fade on lite level 2, nothing with reduced motion). It holds, from the top: the title and the time kept,
-//    the stopwatch, the oath text, W (water: three bottles of 800 ml, four levels of 200 ml each), S (sleep in half hours, of YESTERDAY: the line under Sleep says which day), F (face washes, 0 to 30), Start the oath and Break my oath.
+//    the stopwatch, the oath text, W (water: three bottles of 800 ml, four levels of 200 ml each), S (sleep in half hours, of YESTERDAY: the line under Sleep says which day), F (face washes, 0 to 30; its label is held to mark the day as bathed: OathBath.tsx, CONNECTIONS.md C116), Start the oath and Break my oath.
+// A small button above the rows ("Habit levels") opens the sheet of the numbers behind the levels and the bath hold (OathLevels.tsx, CONNECTIONS.md C117) in place of the home view; the panel only keeps whether it is open and shuts it again when the panel closes.
 // The phase of the panel is kept by the screen (closed, opening, open, closing) so that the screen can make the timer behind it inert and hide it while the panel is open (see CONNECTIONS.md C111).
 // Start the oath opens the pledge and Break my oath opens the break path (useOathFlow.ts, Packet OATH2C): a step (OathSteps.tsx) then stands where W, S and F stand, under the title and the stopwatch. Both buttons are shut until the first reading and while there is no connection.
 // While one hour outside is counting, the home view shows how much is left, and for three hours after it says that the urge was got through (oathWords.ts, outsideHour).
@@ -53,6 +56,16 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
   const lastStep = useRef(flow.step)
   const [delays, setDelays] = useState<number[]>([0, 0, 0])
   const [rolls, setRolls] = useState<{ s: "up" | "down"; f: "up" | "down" }>({ s: "up", f: "up" })
+  const [levelsOpen, setLevelsOpen] = useState(false)
+  const levelsRef = useRef<HTMLButtonElement>(null)
+  const lastLevels = useRef(false)
+
+  // The sheet is shut again when the panel is: the next time the panel opens it starts at the counters. The state is settled while drawing (React's way to follow a prop).
+  const [seenPhase, setSeenPhase] = useState(phase)
+  if (seenPhase !== phase) {
+    setSeenPhase(phase)
+    if (phase === "closed") setLevelsOpen(false)
+  }
 
   useLayoutEffect(() => {
     phaseRef.current = onPhase
@@ -106,6 +119,12 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
     lastStep.current = flow.step
   }, [flow.step, phase])
 
+  // Back from the sheet, the button that opened it is back too: the focus goes to it.
+  useEffect(() => {
+    if (!levelsOpen && lastLevels.current) levelsRef.current?.focus({ preventScroll: true })
+    lastLevels.current = levelsOpen
+  }, [levelsOpen])
+
   useEffect(() => {
     if (phase !== "opening" && phase !== "open") return
     const onKey = (event: KeyboardEvent) => {
@@ -118,6 +137,8 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
   const water = oath.counters === null ? 0 : oath.counters.water
   const sleep = oath.counters === null ? null : oath.counters.sleepHalfHours
   const face = oath.counters === null ? 0 : oath.counters.face
+  const bathed = oath.counters === null ? false : oath.counters.bathed
+  const holdMs = bathHoldMs(oath.settings.bathHoldSeconds)
   const edit = oath.canEdit
   const status = oath.loaded ? statusLine(oath.running, oath.seconds, oath.bestSeconds) : oath.link === "loading" ? "Reading…" : "Not read"
   const online = oath.link === "online"
@@ -188,7 +209,9 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
                 </span>
               ))}
             </div>
-            {flow.step === "home" ? (
+            {flow.step === "home" && levelsOpen ? (
+              <OathLevels settings={oath.settings} saved={oath.settingsSaved} online={online} onSave={oath.saveSettings} onReset={oath.resetSettings} onBack={() => setLevelsOpen(false)} />
+            ) : flow.step === "home" ? (
               <div className="ab-oath-home" data-back={flow.returned ? "true" : undefined}>
                 {outside === null || outside.kind === "none" ? null : (
                   <p className="ab-oath-out">{outside.kind === "running" ? "Outside hour: " + countdownText(outside.left) + " left" : OATH_WORDS.outsideDone}</p>
@@ -202,6 +225,11 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
                   </button>
                 ) : null}
                 <p className="ab-oath-text">I take this oath for my own wellbeing. I will not go back to who I was.</p>
+                <div className="ab-oath-lvbar">
+                  <button ref={levelsRef} className="ab-oath-lvbtn" type="button" onClick={() => setLevelsOpen(true)}>
+                    Habit levels
+                  </button>
+                </div>
                 <div>
                   <div className="ab-oath-row">
                     <span className="ab-oath-letter">W</span>
@@ -256,11 +284,7 @@ export default function OathPanel({ phase, onPhase, blocked = false }: OathPanel
                     </div>
                   </div>
                   <div className="ab-oath-row">
-                    <span className="ab-oath-letter">F</span>
-                    <div>
-                      <div className="ab-oath-rn">Face washes</div>
-                      <div className="ab-oath-rs">times today</div>
-                    </div>
+                    <OathBath bathed={bathed} holdMs={holdMs} shut={!edit} onChange={oath.setBathed} />
                     <div className="ab-oath-stp">
                       <button type="button" aria-label="One less" disabled={!edit || face <= 0} onClick={() => moveFace(-1)}>
                         −

@@ -35,6 +35,7 @@ const facts = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/useOath", async () => {
   const react = await vi.importActual<typeof import("react")>("react")
+  const maths = await vi.importActual<typeof import("@/lib/oathMaths")>("@/lib/oathMaths")
   return {
     useOath: () => {
       const [view, setView] = react.useState(facts.start)
@@ -48,12 +49,17 @@ vi.mock("@/lib/useOath", async () => {
         bestSeconds: 86400,
         outsideUntilMs: view.outsideUntilMs,
         serverNowMs: Date.parse("2026-12-14T10:00:00Z"),
-        counters: { water: 0, sleepHalfHours: null, face: 0 },
+        counters: { water: 0, sleepHalfHours: null, face: 0, bathed: false },
         sleepDay: "2026-12-13",
         canEdit: view.link === "online",
+        settings: maths.OATH_SETTINGS_DEFAULTS,
+        settingsSaved: false,
         tapWater: facts.spies.tapWater,
         moveSleep: facts.spies.moveSleep,
         moveFace: facts.spies.moveFace,
+        setBathed: facts.spies.setBathed,
+        saveSettings: facts.spies.saveSettings,
+        resetSettings: facts.spies.resetSettings,
         drinkWater: facts.spies.drinkWater,
         adoptRun: (run: { outsideUntilMs: number | null } | null, ...rest: unknown[]) => {
           facts.spies.adoptRun(run, ...rest)
@@ -159,7 +165,7 @@ beforeEach(() => {
     pick: vi.fn(async (kind: unknown) => message(kind as OathStep)),
   }
   api.calls = calls
-  for (const name of ["tapWater", "moveSleep", "moveFace", "drinkWater", "adoptRun", "reload"]) facts.spies[name] = vi.fn<(...args: unknown[]) => void>()
+  for (const name of ["tapWater", "moveSleep", "moveFace", "setBathed", "saveSettings", "resetSettings", "drinkWater", "adoptRun", "reload"]) facts.spies[name] = vi.fn<(...args: unknown[]) => void>()
 })
 
 afterEach(() => {

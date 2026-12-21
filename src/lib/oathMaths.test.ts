@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 import oathSql from "../../supabase/oath_schema.sql?raw"
 import {
+  BATH_HOLD_DEFAULT_SECONDS,
+  BATH_HOLD_MAX_SECONDS,
+  BATH_HOLD_MIN_SECONDS,
   FACE_MAX,
+  OATH_HABITS,
+  OATH_LEVEL_DEFAULTS,
+  OATH_LEVEL_LIMITS,
+  OATH_SETTINGS_DEFAULTS,
   OATH_TRIGGERS,
   SLEEP_MAX_HALF_HOURS,
   WATER_BOTTLES,
@@ -10,10 +17,20 @@ import {
   WATER_STEPS_PER_BOTTLE,
   WATER_STEP_ML,
   addWaterStep,
+  bathHoldMs,
   bottleLevel,
+  canStepCutoff,
+  cutoffRange,
+  habitLevel,
+  isBathHoldSeconds,
+  isLevelCutoffs,
+  isOathSettings,
   isOathTrigger,
   isWaterSteps,
+  sameSettings,
   sleepText,
+  stepBathHold,
+  stepCutoff,
   stepFace,
   stepSleep,
   tapBottle,
@@ -183,6 +200,235 @@ describe("the limits agree with supabase/oath_schema.sql (the text of the file i
 
   it("accepts the same five triggers", () => {
     for (const trigger of OATH_TRIGGERS) expect(oathSql, trigger.key).toContain("'" + trigger.key + "'")
+  })
+})
+
+describe("habit levels (DECISIONS_OATH_HABITS.md section 2)", () => {
+  const sleep = OATH_LEVEL_DEFAULTS.sleep
+  const water = OATH_LEVEL_DEFAULTS.water
+  const face = OATH_LEVEL_DEFAULTS.face
+
+  it("starts at the numbers of the mockup that the owner liked: sleep 5 h and 7 h, water 1.2 L and 2.0 L, face 2 and 3", () => {
+    expect(sleep).toEqual({ mediocreFrom: 10, goodFrom: 14 })
+    expect(water).toEqual({ mediocreFrom: 6, goodFrom: 10 })
+    expect(face).toEqual({ mediocreFrom: 2, goodFrom: 3 })
+    expect(sleepText(sleep.mediocreFrom)).toBe("5 h")
+    expect(sleepText(sleep.goodFrom)).toBe("7 h")
+    expect(waterMl(water.mediocreFrom)).toBe(1200)
+    expect(waterMl(water.goodFrom)).toBe(2000)
+  })
+
+  it("is low below the mediocre number, mediocre from it up to below the good number, good from the good number (every value, all three habits)", () => {
+    for (const habit of OATH_HABITS) {
+      const { mediocreFrom, goodFrom } = OATH_LEVEL_DEFAULTS[habit]
+      const top = OATH_LEVEL_LIMITS[habit].max
+      for (let value = 0; value <= top; value++) {
+        const expected = value >= goodFrom ? "good" : value >= mediocreFrom ? "mediocre" : "low"
+        expect(habitLevel(value, OATH_LEVEL_DEFAULTS[habit]), habit + " " + value).toBe(expected)
+      }
+    }
+  })
+
+  it("sits exactly on the numbers: one below each is the level below", () => {
+    expect(habitLevel(9, sleep)).toBe("low")
+    expect(habitLevel(10, sleep)).toBe("mediocre")
+    expect(habitLevel(13, sleep)).toBe("mediocre")
+    expect(habitLevel(14, sleep)).toBe("good")
+    expect(habitLevel(5, water)).toBe("low")
+    expect(habitLevel(6, water)).toBe("mediocre")
+    expect(habitLevel(9, water)).toBe("mediocre")
+    expect(habitLevel(10, water)).toBe("good")
+    expect(habitLevel(1, face)).toBe("low")
+    expect(habitLevel(2, face)).toBe("mediocre")
+    expect(habitLevel(3, face)).toBe("good")
+  })
+
+  it("gives sleep that was never entered no level (it is not a bad night), but 0 water and 0 face washes are low", () => {
+    expect(habitLevel(null, sleep)).toBeNull()
+    expect(habitLevel(0, sleep)).toBe("low")
+    expect(habitLevel(0, water)).toBe("low")
+    expect(habitLevel(0, face)).toBe("low")
+  })
+
+  it("follows the numbers that are given: changing them re-scores the same counter", () => {
+    expect(habitLevel(12, sleep)).toBe("mediocre")
+    expect(habitLevel(12, { mediocreFrom: 8, goodFrom: 12 })).toBe("good")
+    expect(habitLevel(12, { mediocreFrom: 13, goodFrom: 16 })).toBe("low")
+    expect(habitLevel(4, { mediocreFrom: 1, goodFrom: 2 })).toBe("good")
+  })
+
+  it("accepts numbers inside the limits with mediocre below good, and refuses everything else", () => {
+    expect(OATH_LEVEL_LIMITS.sleep).toEqual({ min: 1, max: SLEEP_MAX_HALF_HOURS })
+    expect(OATH_LEVEL_LIMITS.water).toEqual({ min: 1, max: WATER_MAX_STEPS })
+    expect(OATH_LEVEL_LIMITS.face).toEqual({ min: 1, max: FACE_MAX })
+    for (const habit of OATH_HABITS) {
+      const { min, max } = OATH_LEVEL_LIMITS[habit]
+      expect(isLevelCutoffs(habit, OATH_LEVEL_DEFAULTS[habit]), habit).toBe(true)
+      expect(isLevelCutoffs(habit, { mediocreFrom: min, goodFrom: min + 1 })).toBe(true)
+      expect(isLevelCutoffs(habit, { mediocreFrom: max - 1, goodFrom: max })).toBe(true)
+      expect(isLevelCutoffs(habit, { mediocreFrom: min + 1, goodFrom: min + 1 })).toBe(false)
+      expect(isLevelCutoffs(habit, { mediocreFrom: min + 2, goodFrom: min + 1 })).toBe(false)
+      expect(isLevelCutoffs(habit, { mediocreFrom: min - 1, goodFrom: min + 1 })).toBe(false)
+      expect(isLevelCutoffs(habit, { mediocreFrom: min, goodFrom: max + 1 })).toBe(false)
+      expect(isLevelCutoffs(habit, { mediocreFrom: min + 0.5, goodFrom: min + 2 })).toBe(false)
+      expect(isLevelCutoffs(habit, { mediocreFrom: Number.NaN, goodFrom: min + 2 })).toBe(false)
+    }
+  })
+
+  it("keeps the limits of the three habits the same as the ends of their counters", () => {
+    expect(OATH_LEVEL_LIMITS.sleep.max).toBe(28)
+    expect(OATH_LEVEL_LIMITS.water.max).toBe(12)
+    expect(OATH_LEVEL_LIMITS.face.max).toBe(30)
+  })
+
+  it("has the same limits in the table oath_settings of the SQL file (the SQL text is read)", () => {
+    const sql = oathSql.replace(/\s+/g, " ")
+    for (const [habit, name] of [["sleep", "sleep"], ["water", "water"], ["face", "face"]] as const) {
+      const { max } = OATH_LEVEL_LIMITS[habit]
+      expect(sql, habit).toContain(name + "_mediocre_from between 1 and " + max + " and " + name + "_good_from between 1 and " + max + " and " + name + "_mediocre_from < " + name + "_good_from")
+      // the function checks the same numbers, with the same words
+      expect(sql, habit).toContain("p_" + name + "_mediocre between 1 and " + max + " and p_" + name + "_good between 1 and " + max + " and p_" + name + "_mediocre < p_" + name + "_good")
+    }
+  })
+
+  it("has settings that are all right at the start, and a changed set is checked as a whole", () => {
+    expect(isOathSettings(OATH_SETTINGS_DEFAULTS)).toBe(true)
+    expect(isOathSettings({ levels: { ...OATH_LEVEL_DEFAULTS, face: { mediocreFrom: 3, goodFrom: 3 } }, bathHoldSeconds: 3 })).toBe(false)
+    expect(isOathSettings({ levels: OATH_LEVEL_DEFAULTS, bathHoldSeconds: 5 })).toBe(false)
+    expect(isOathSettings({ levels: { ...OATH_LEVEL_DEFAULTS, sleep: { mediocreFrom: 8, goodFrom: 15 } }, bathHoldSeconds: 4 })).toBe(true)
+  })
+})
+
+describe("the hold of the bath", () => {
+  it("is 3 seconds at the start, and may be 2 to 4 whole seconds", () => {
+    expect(BATH_HOLD_DEFAULT_SECONDS).toBe(3)
+    expect(BATH_HOLD_MIN_SECONDS).toBe(2)
+    expect(BATH_HOLD_MAX_SECONDS).toBe(4)
+    expect([1, 2, 3, 4, 5].map(isBathHoldSeconds)).toEqual([false, true, true, true, false])
+    expect(isBathHoldSeconds(2.5)).toBe(false)
+    expect(isBathHoldSeconds("3")).toBe(false)
+    expect(isBathHoldSeconds(null)).toBe(false)
+  })
+
+  it("is worked out in milliseconds, and a number that is not allowed is the starting 3 seconds", () => {
+    expect(bathHoldMs(2)).toBe(2000)
+    expect(bathHoldMs(3)).toBe(3000)
+    expect(bathHoldMs(4)).toBe(4000)
+    expect(bathHoldMs(0)).toBe(3000)
+    expect(bathHoldMs(9)).toBe(3000)
+    expect(bathHoldMs(Number.NaN)).toBe(3000)
+  })
+
+  it("has the same range in the SQL file (the table check and the function)", () => {
+    const sql = oathSql.replace(/\s+/g, " ")
+    expect(sql).toContain("check (bath_hold_seconds between " + BATH_HOLD_MIN_SECONDS + " and " + BATH_HOLD_MAX_SECONDS + ")")
+    expect(sql).toContain("not (p_bath_hold_seconds between " + BATH_HOLD_MIN_SECONDS + " and " + BATH_HOLD_MAX_SECONDS + ")")
+  })
+
+  it("has no starting number in the SQL file (the starting numbers are written once, in oathMaths.ts)", () => {
+    expect(oathSql).not.toMatch(/bath_hold_seconds integer[^,]*default/i)
+    expect(oathSql).not.toMatch(/_from integer[^,]*default/i)
+  })
+})
+
+describe("the steppers of the sheet Habit levels", () => {
+  it("keeps mediocre below good and both inside the limits of the habit", () => {
+    expect(cutoffRange("sleep", "mediocreFrom", { mediocreFrom: 10, goodFrom: 14 })).toEqual({ min: 1, max: 13 })
+    expect(cutoffRange("sleep", "goodFrom", { mediocreFrom: 10, goodFrom: 14 })).toEqual({ min: 11, max: SLEEP_MAX_HALF_HOURS })
+    expect(cutoffRange("water", "mediocreFrom", { mediocreFrom: 6, goodFrom: 10 })).toEqual({ min: 1, max: 9 })
+    expect(cutoffRange("water", "goodFrom", { mediocreFrom: 6, goodFrom: 10 })).toEqual({ min: 7, max: WATER_MAX_STEPS })
+    expect(cutoffRange("face", "mediocreFrom", { mediocreFrom: 2, goodFrom: 3 })).toEqual({ min: 1, max: 2 })
+    expect(cutoffRange("face", "goodFrom", { mediocreFrom: 2, goodFrom: 3 })).toEqual({ min: 3, max: FACE_MAX })
+  })
+
+  it("moves a cut-off by one step, and moves nothing else", () => {
+    expect(stepCutoff("sleep", "goodFrom", { mediocreFrom: 10, goodFrom: 14 }, 1)).toEqual({ mediocreFrom: 10, goodFrom: 15 })
+    expect(stepCutoff("sleep", "goodFrom", { mediocreFrom: 10, goodFrom: 14 }, -1)).toEqual({ mediocreFrom: 10, goodFrom: 13 })
+    expect(stepCutoff("water", "mediocreFrom", { mediocreFrom: 6, goodFrom: 10 }, -1)).toEqual({ mediocreFrom: 5, goodFrom: 10 })
+    expect(stepCutoff("face", "mediocreFrom", { mediocreFrom: 1, goodFrom: 3 }, 1)).toEqual({ mediocreFrom: 2, goodFrom: 3 })
+  })
+
+  it("stops at the limit of the habit and returns the very same object when nothing moves", () => {
+    const lowest = { mediocreFrom: 1, goodFrom: 5 }
+    const highest = { mediocreFrom: 5, goodFrom: SLEEP_MAX_HALF_HOURS }
+    expect(stepCutoff("sleep", "mediocreFrom", lowest, -1)).toBe(lowest)
+    expect(stepCutoff("sleep", "goodFrom", highest, 1)).toBe(highest)
+    expect(canStepCutoff("sleep", "mediocreFrom", lowest, -1)).toBe(false)
+    expect(canStepCutoff("sleep", "goodFrom", highest, 1)).toBe(false)
+    expect(canStepCutoff("water", "goodFrom", { mediocreFrom: 6, goodFrom: WATER_MAX_STEPS }, 1)).toBe(false)
+    expect(canStepCutoff("face", "goodFrom", { mediocreFrom: 2, goodFrom: FACE_MAX }, 1)).toBe(false)
+  })
+
+  it("never lets mediocre reach good, from either side", () => {
+    const touching = { mediocreFrom: 13, goodFrom: 14 }
+    expect(canStepCutoff("sleep", "mediocreFrom", touching, 1)).toBe(false)
+    expect(canStepCutoff("sleep", "goodFrom", touching, -1)).toBe(false)
+    expect(stepCutoff("sleep", "mediocreFrom", touching, 1)).toBe(touching)
+    expect(stepCutoff("sleep", "goodFrom", touching, -1)).toBe(touching)
+    expect(canStepCutoff("sleep", "mediocreFrom", touching, -1)).toBe(true)
+    expect(canStepCutoff("sleep", "goodFrom", touching, 1)).toBe(true)
+  })
+
+  it("can only ever make a set that the database accepts, from every set it accepts", () => {
+    for (const habit of OATH_HABITS) {
+      const { min, max } = OATH_LEVEL_LIMITS[habit]
+      for (let mediocreFrom = min; mediocreFrom <= max; mediocreFrom++) {
+        for (let goodFrom = mediocreFrom + 1; goodFrom <= max; goodFrom++) {
+          const from = { mediocreFrom, goodFrom }
+          for (const side of ["mediocreFrom", "goodFrom"] as const) {
+            for (const direction of [1, -1] as const) {
+              const moved = stepCutoff(habit, side, from, direction)
+              expect(isLevelCutoffs(habit, moved)).toBe(true)
+              if (canStepCutoff(habit, side, from, direction)) {
+                expect(moved[side]).toBe(from[side] + direction)
+                const other = side === "mediocreFrom" ? "goodFrom" : "mediocreFrom"
+                expect(moved[other]).toBe(from[other])
+              } else {
+                expect(moved).toBe(from)
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it("reaches every allowed number: from the starting numbers each cut-off walks to both ends of its range", () => {
+    for (const habit of OATH_HABITS) {
+      for (const side of ["mediocreFrom", "goodFrom"] as const) {
+        let up = OATH_LEVEL_DEFAULTS[habit]
+        while (canStepCutoff(habit, side, up, 1)) up = stepCutoff(habit, side, up, 1)
+        let down = OATH_LEVEL_DEFAULTS[habit]
+        while (canStepCutoff(habit, side, down, -1)) down = stepCutoff(habit, side, down, -1)
+        const high = cutoffRange(habit, side, OATH_LEVEL_DEFAULTS[habit])
+        expect(up[side]).toBe(high.max)
+        expect(down[side]).toBe(high.min)
+      }
+    }
+  })
+
+  it("moves the hold of the bath by one second and stops at 2 and 4", () => {
+    expect(stepBathHold(3, 1)).toBe(4)
+    expect(stepBathHold(3, -1)).toBe(2)
+    expect(stepBathHold(4, 1)).toBe(4)
+    expect(stepBathHold(2, -1)).toBe(2)
+    expect(stepBathHold(BATH_HOLD_DEFAULT_SECONDS, 1)).toBeLessThanOrEqual(BATH_HOLD_MAX_SECONDS)
+    expect(isBathHoldSeconds(stepBathHold(BATH_HOLD_MIN_SECONDS, -1))).toBe(true)
+  })
+
+  it("sees a change in any one of the seven numbers, and none in a new object with the same numbers", () => {
+    const copy = () => ({ levels: { sleep: { ...OATH_LEVEL_DEFAULTS.sleep }, water: { ...OATH_LEVEL_DEFAULTS.water }, face: { ...OATH_LEVEL_DEFAULTS.face } }, bathHoldSeconds: BATH_HOLD_DEFAULT_SECONDS })
+    expect(sameSettings(copy(), OATH_SETTINGS_DEFAULTS)).toBe(true)
+    for (const habit of OATH_HABITS) {
+      for (const side of ["mediocreFrom", "goodFrom"] as const) {
+        const changed = copy()
+        changed.levels[habit][side] += 1
+        expect(sameSettings(changed, OATH_SETTINGS_DEFAULTS)).toBe(false)
+        expect(sameSettings(OATH_SETTINGS_DEFAULTS, changed)).toBe(false)
+      }
+    }
+    const slower = { ...copy(), bathHoldSeconds: 4 }
+    expect(sameSettings(slower, OATH_SETTINGS_DEFAULTS)).toBe(false)
   })
 })
 // AB:OATH.TESTS:END

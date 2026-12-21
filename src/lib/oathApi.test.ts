@@ -18,19 +18,24 @@ import {
   oathDaySet,
   oathOutside,
   oathPickMessage,
+  oathResetSettings,
+  oathSetSettings,
   oathSetTrigger,
   oathState,
   oathTake,
   readBreakReply,
   readDay,
   readOathMessage,
+  readOathSettings,
   readOathState,
   readOutsideReply,
   readRun,
+  readSettingsReply,
   readTakeReply,
   readTriggerReply,
   type OathErrorKind,
 } from "@/lib/oathApi"
+import { OATH_LEVEL_DEFAULTS, OATH_SETTINGS_DEFAULTS } from "@/lib/oathMaths"
 import { REQUEST_TIMEOUT_MS } from "@/lib/timerApi"
 import { parseServerTimeMs } from "@/lib/timerMaths"
 
@@ -46,10 +51,14 @@ function run(extra: Record<string, unknown> = {}) {
   return { id: RUN_ID, started_at: T0, tz: TZ, outside_until: null, ...extra }
 }
 function day(extra: Record<string, unknown> = {}) {
-  return { day: "2026-12-14", sleep_day: "2026-12-13", water: 4, sleep_half_hours: 14, face: 2, ...extra }
+  return { day: "2026-12-14", sleep_day: "2026-12-13", water: 4, sleep_half_hours: 14, face: 2, bathed: false, ...extra }
+}
+// The saved settings as the database sends them (oath_settings_json): the starting numbers of the app, written out.
+function settingsJson(extra: Record<string, unknown> = {}) {
+  return { sleep_mediocre: 10, sleep_good: 14, water_mediocre: 6, water_good: 10, face_mediocre: 2, face_good: 3, bath_hold_seconds: 3, ...extra }
 }
 function state(extra: Record<string, unknown> = {}) {
-  return { server_now: T1, run: run(), best_seconds: 86400, day: day(), ...extra }
+  return { server_now: T1, run: run(), best_seconds: 86400, day: day(), settings: null, ...extra }
 }
 function broke(extra: Record<string, unknown> = {}) {
   return { server_now: T1, saved: true, run_id: RUN_ID, seconds: 3600, best_seconds: 86400, is_new_best: false, ...extra }
@@ -106,9 +115,9 @@ describe("reading a run", () => {
 
 describe("reading a day", () => {
   it("reads water in steps, sleep in half hours (or none) and the face count", () => {
-    expect(readDay(day())).toEqual({ day: "2026-12-14", sleepDay: "2026-12-13", water: 4, sleepHalfHours: 14, face: 2 })
+    expect(readDay(day())).toEqual({ day: "2026-12-14", sleepDay: "2026-12-13", water: 4, sleepHalfHours: 14, face: 2, bathed: false })
     expect(readDay(day({ sleep_half_hours: null })).sleepHalfHours).toBeNull()
-    expect(readDay(day({ water: 12, face: 30, sleep_half_hours: 28 }))).toEqual({ day: "2026-12-14", sleepDay: "2026-12-13", water: 12, sleepHalfHours: 28, face: 30 })
+    expect(readDay(day({ water: 12, face: 30, sleep_half_hours: 28 }))).toEqual({ day: "2026-12-14", sleepDay: "2026-12-13", water: 12, sleepHalfHours: 28, face: 30, bathed: false })
   })
 
   it("reads the sleep as the sleep of YESTERDAY: sleep_day is the day before day, also over a month and a year", () => {
@@ -135,6 +144,75 @@ describe("reading a day", () => {
     expect(kindOf(() => readDay(day({ face: 31 })))).toBe("BAD_REPLY")
     expect(kindOf(() => readDay(day({ day: "14 December" })))).toBe("BAD_REPLY")
     expect(kindOf(() => readDay(null))).toBe("BAD_REPLY")
+  })
+})
+
+
+describe("reading the bath of the day and the saved settings", () => {
+  it("reads bathed as true or false, and as false from a database that was not updated yet (no key)", () => {
+    expect(readDay(day({ bathed: true })).bathed).toBe(true)
+    expect(readDay(day({ bathed: false })).bathed).toBe(false)
+    const { bathed: _gone, ...old } = day()
+    expect(readDay(old).bathed).toBe(false)
+    expect(kindOf(() => readDay(day({ bathed: "yes" })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readDay(day({ bathed: 1 })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readDay(day({ bathed: null })))).toBe("BAD_REPLY")
+  })
+
+  it("reads the saved settings into levels of the three habits and the seconds of the hold", () => {
+    expect(readOathSettings(settingsJson())).toEqual({ levels: OATH_LEVEL_DEFAULTS, bathHoldSeconds: 3 })
+    expect(readOathSettings(settingsJson({ sleep_mediocre: 8, sleep_good: 15, bath_hold_seconds: 4 }))).toEqual({
+      levels: { ...OATH_LEVEL_DEFAULTS, sleep: { mediocreFrom: 8, goodFrom: 15 } },
+      bathHoldSeconds: 4,
+    })
+  })
+
+  it("reads no settings (null, or no key at all from a database that was not updated yet) as none saved", () => {
+    expect(readOathSettings(null)).toBeNull()
+    expect(readOathSettings(undefined)).toBeNull()
+    expect(readOathState(state()).settings).toBeNull()
+    const { settings: _gone, ...old } = state()
+    expect(readOathState(old).settings).toBeNull()
+    expect(readOathState(old).day.bathed).toBe(false)
+  })
+
+  it("brings the settings and the bath with the state", () => {
+    const read = readOathState(state({ settings: settingsJson({ face_good: 4 }), day: day({ bathed: true }) }))
+    expect(read.settings?.levels.face).toEqual({ mediocreFrom: 2, goodFrom: 4 })
+    expect(read.day.bathed).toBe(true)
+  })
+
+  it("refuses settings that are not whole, not inside their limits, or not in order", () => {
+    for (const [key, value] of [
+      ["sleep_good", 29],
+      ["sleep_mediocre", 0],
+      ["water_good", 13],
+      ["face_good", 31],
+      ["face_mediocre", 2.5],
+      ["bath_hold_seconds", 1],
+      ["bath_hold_seconds", 5],
+      ["bath_hold_seconds", null],
+      ["water_good", "10"],
+    ] as const) {
+      expect(kindOf(() => readOathSettings(settingsJson({ [key]: value }))), key + " " + String(value)).toBe("BAD_REPLY")
+    }
+    // mediocre must be below good, for each habit
+    expect(kindOf(() => readOathSettings(settingsJson({ sleep_mediocre: 14, sleep_good: 14 })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readOathSettings(settingsJson({ water_mediocre: 11, water_good: 10 })))).toBe("BAD_REPLY")
+    expect(kindOf(() => readOathSettings(settingsJson({ face_mediocre: 3, face_good: 3 })))).toBe("BAD_REPLY")
+    // a missing number, and something that is not an object
+    const { face_good: _gone, ...missing } = settingsJson()
+    expect(kindOf(() => readOathSettings(missing))).toBe("BAD_REPLY")
+    expect(kindOf(() => readOathSettings("settings"))).toBe("BAD_REPLY")
+    expect(kindOf(() => readOathSettings([]))).toBe("BAD_REPLY")
+  })
+
+  it("reads the answer of a save (settings must be there) and of a reset (settings must be gone)", () => {
+    expect(readSettingsReply({ server_now: T1, settings: settingsJson() }, true).settings).toEqual(OATH_SETTINGS_DEFAULTS)
+    expect(readSettingsReply({ server_now: T1, settings: null }, false)).toEqual({ serverNowMs: parseServerTimeMs(T1), settings: null })
+    expect(kindOf(() => readSettingsReply({ server_now: T1, settings: null }, true))).toBe("BAD_REPLY")
+    expect(kindOf(() => readSettingsReply({ server_now: T1, settings: settingsJson() }, false))).toBe("BAD_REPLY")
+    expect(kindOf(() => readSettingsReply({ settings: settingsJson() }, true))).toBe("BAD_REPLY")
   })
 })
 
@@ -320,6 +398,56 @@ describe("the calls", () => {
     expect(rpc).not.toHaveBeenCalled()
   })
 
+  it("send bathed true or false with the other values, and refuse anything else before any call", async () => {
+    rpc.mockResolvedValue({ data: { server_now: T1, day: day({ bathed: true }) }, error: null })
+    const answer = await oathDaySet(TZ, { bathed: true })
+    expect(rpc).toHaveBeenLastCalledWith("oath_day_set", { p_tz: TZ, p_bathed: true })
+    expect(answer.day.bathed).toBe(true)
+    await oathDaySet(TZ, { bathed: false })
+    expect(rpc).toHaveBeenLastCalledWith("oath_day_set", { p_tz: TZ, p_bathed: false })
+    await oathDaySet(TZ, { water: 3, bathed: true })
+    expect(rpc).toHaveBeenLastCalledWith("oath_day_set", { p_tz: TZ, p_water: 3, p_bathed: true })
+    rpc.mockClear()
+    // @ts-expect-error bathed is true or false
+    expect(await kindOfCall(() => oathDaySet(TZ, { bathed: 1 }))).toBe("BAD_COUNT")
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it("send all seven numbers of the settings together, under the names of the SQL file", async () => {
+    rpc.mockResolvedValue({ data: { server_now: T1, settings: settingsJson({ sleep_good: 16, bath_hold_seconds: 4 }) }, error: null })
+    const answer = await oathSetSettings({ levels: { ...OATH_LEVEL_DEFAULTS, sleep: { mediocreFrom: 10, goodFrom: 16 } }, bathHoldSeconds: 4 })
+    expect(rpc).toHaveBeenCalledWith("oath_set_settings", {
+      p_sleep_mediocre: 10,
+      p_sleep_good: 16,
+      p_water_mediocre: 6,
+      p_water_good: 10,
+      p_face_mediocre: 2,
+      p_face_good: 3,
+      p_bath_hold_seconds: 4,
+    })
+    expect(answer.settings?.levels.sleep.goodFrom).toBe(16)
+    expect(answer.settings?.bathHoldSeconds).toBe(4)
+  })
+
+  it("refuse numbers that are not allowed as BAD_SETTINGS before any call", async () => {
+    expect(await kindOfCall(() => oathSetSettings({ levels: OATH_LEVEL_DEFAULTS, bathHoldSeconds: 5 }))).toBe("BAD_SETTINGS")
+    expect(await kindOfCall(() => oathSetSettings({ levels: { ...OATH_LEVEL_DEFAULTS, face: { mediocreFrom: 3, goodFrom: 3 } }, bathHoldSeconds: 3 }))).toBe("BAD_SETTINGS")
+    expect(await kindOfCall(() => oathSetSettings({ levels: { ...OATH_LEVEL_DEFAULTS, water: { mediocreFrom: 6, goodFrom: 13 } }, bathHoldSeconds: 3 }))).toBe("BAD_SETTINGS")
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it("turn BAD_SETTINGS raised by the database into that name", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "BAD_SETTINGS", code: "P0001" } })
+    expect(await kindOfCall(() => oathSetSettings(OATH_SETTINGS_DEFAULTS))).toBe("BAD_SETTINGS")
+  })
+
+  it("reset the settings with no arguments, and answer none saved", async () => {
+    rpc.mockResolvedValue({ data: { server_now: T1, settings: null }, error: null })
+    const answer = await oathResetSettings()
+    expect(rpc).toHaveBeenCalledWith("oath_reset_settings", undefined)
+    expect(answer.settings).toBeNull()
+  })
+
   it("ask for one message of a step and refuse a step that has none", async () => {
     rpc.mockResolvedValue({ data: message({ step: "aggressive" }), error: null })
     const answer = await oathPickMessage("aggressive")
@@ -357,16 +485,18 @@ describe("the calls", () => {
 
 describe("the SQL file says what the app expects (the text of supabase/oath_schema.sql is read)", () => {
   // A signature may run over a line break in the file, so the spaces in it are read as \s+.
-  const has = (signature: string) => new RegExp("create or replace function public\\." + signature.replace(/[()]/g, "\\$&").replace(/ /g, "\\s+")).test(oathSql)
+  const has = (signature: string) => new RegExp("create or replace function public\\." + signature.replace(/\(/g, "\\(\\s*").replace(/\)/g, "\\s*\\)").replace(/ /g, "\\s+")).test(oathSql)
 
-  it("has the seven functions with the argument names the app sends", () => {
+  it("has the nine functions with the argument names the app sends", () => {
     for (const signature of [
       "oath_state(p_tz text)",
       "oath_take(p_tz text)",
       "oath_break(p_trigger text default null)",
       "oath_set_trigger(p_run_id uuid, p_trigger text)",
       "oath_outside()",
-      "oath_day_set(p_tz text, p_water integer default null, p_sleep_half_hours integer default null, p_face integer default null)",
+      "oath_day_set(p_tz text, p_water integer default null, p_sleep_half_hours integer default null, p_face integer default null, p_bathed boolean default null)",
+      "oath_set_settings(p_sleep_mediocre integer, p_sleep_good integer, p_water_mediocre integer, p_water_good integer, p_face_mediocre integer, p_face_good integer, p_bath_hold_seconds integer)",
+      "oath_reset_settings()",
       "oath_pick_message(p_step text)",
     ]) {
       expect(has(signature), signature).toBe(true)
@@ -411,11 +541,16 @@ describe("the SQL file says what the app expects (the text of supabase/oath_sche
     }
   })
 
-  it("writes water and face into TODAY and sleep into YESTERDAY (the day before today), in oath_day_set and in oath_state", () => {
+  it("writes water, face and bathed into TODAY and sleep into YESTERDAY (the day before today), in oath_day_set and in oath_state", () => {
     const body = (name: string) => oathSql.slice(oathSql.indexOf("create or replace function public." + name), oathSql.indexOf("$$;", oathSql.indexOf("create or replace function public." + name) + 10))
     const set = body("oath_day_set").replace(/\s+/g, " ")
-    // water and face go to the row of today (v_day), only when one of them is sent
-    expect(set).toContain("if p_water is not null or p_face is not null then insert into public.oath_days (user_id, day, water, face) values (auth.uid(), v_day, coalesce(p_water, 0), coalesce(p_face, 0))")
+    // water, face and bathed go to the row of today (v_day), only when one of them is sent
+    expect(set).toContain(
+      "if p_water is not null or p_face is not null or p_bathed is not null then insert into public.oath_days (user_id, day, water, face, bathed) values (auth.uid(), v_day, coalesce(p_water, 0), coalesce(p_face, 0), coalesce(p_bathed, false))",
+    )
+    // a value that is not sent keeps what the row has (a bath keeps the water, a water tap keeps the bath), and the bath adds nothing to face
+    expect(set).toContain("bathed = coalesce(p_bathed, public.oath_days.bathed)")
+    expect(set).toContain("face = coalesce(p_face, public.oath_days.face)")
     // sleep goes to the row of the day before (v_day - 1), only when it is sent, and never touches water or face there
     expect(set).toContain("if p_sleep_half_hours is not null then insert into public.oath_days (user_id, day, sleep_half_hours) values (auth.uid(), v_day - 1, p_sleep_half_hours)")
     expect(set).toContain("sleep_half_hours = p_sleep_half_hours, updated_at = now();")
@@ -435,8 +570,18 @@ describe("the SQL file says what the app expects (the text of supabase/oath_sche
     expect(oathSql).toContain("check (step in ('first', 'second', 'aggressive', 'restart'))")
   })
 
-  it("lets a signed-in person call the seven functions and nobody else", () => {
-    for (const signature of ["oath_state(text)", "oath_take(text)", "oath_break(text)", "oath_set_trigger(uuid, text)", "oath_outside()", "oath_day_set(text, integer, integer, integer)", "oath_pick_message(text)"]) {
+  it("lets a signed-in person call the nine functions and nobody else", () => {
+    for (const signature of [
+      "oath_state(text)",
+      "oath_take(text)",
+      "oath_break(text)",
+      "oath_set_trigger(uuid, text)",
+      "oath_outside()",
+      "oath_day_set(text, integer, integer, integer, boolean)",
+      "oath_set_settings(integer, integer, integer, integer, integer, integer, integer)",
+      "oath_reset_settings()",
+      "oath_pick_message(text)",
+    ]) {
       expect(oathSql, signature).toContain("revoke all on function public." + signature + " from public, anon;")
       expect(oathSql, signature).toContain("grant execute on function public." + signature + " to authenticated;")
     }

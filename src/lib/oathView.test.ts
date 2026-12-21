@@ -1,18 +1,28 @@
 import { describe, expect, it } from "vitest"
 import { OATH_ERRORS, type OathErrorKind } from "@/lib/oathApi"
 import { TIME_BASE_JITTER_MS, keepTimeBase } from "@/lib/useTimer"
-import { WATER_MAX_STEPS, tapBottle } from "@/lib/oathMaths"
+import { FACE_MAX, OATH_HABITS, OATH_LEVEL_DEFAULTS, SLEEP_MAX_HALF_HOURS, WATER_MAX_STEPS, habitLevel, tapBottle } from "@/lib/oathMaths"
 import {
   BOTTLE_STAGGER_MS,
+  CUTOFF_SIDE_WORDS,
+  HABIT_NAMES,
   OATH_BASE_JITTER_MS,
   SLEEP_START_HALF_HOURS,
+  bathHint,
+  bathLine,
+  bathSaid,
+  bathSecondsText,
   bottleDelays,
   bottleFillY,
   bottleName,
+  cutoffName,
+  holdSecondsText,
   iconTip,
   keepOathBase,
   keptSeconds,
   keptWords,
+  levelValueText,
+  levelsLine,
   moveSleep,
   oathProblemText,
   oathServerNowMs,
@@ -195,6 +205,73 @@ describe("oathView: what the panel says about a problem", () => {
 
   it("says No connection in the same words as the Pro Timer", () => {
     expect(oathProblemText("NO_CONNECTION")).toBe("No connection. Waiting to reconnect.")
+  })
+})
+describe("oathView: the words of the bath", () => {
+  it("says times today under the words of the face count, and bathed today once the day is marked", () => {
+    expect(bathLine(false)).toBe("times today")
+    expect(bathLine(true)).toBe("bathed today")
+  })
+
+  it("says the seconds of a hold the way a person says them", () => {
+    expect(holdSecondsText(2000)).toBe("2")
+    expect(holdSecondsText(3000)).toBe("3")
+    expect(holdSecondsText(4000)).toBe("4")
+    expect(holdSecondsText(2500)).toBe("2.5")
+    expect(holdSecondsText(3040)).toBe("3")
+  })
+
+  it("tells a screen reader what the hold does, and what it did", () => {
+    expect(bathHint(3000, false)).toBe("Press and hold for 3 seconds to mark today as bathed")
+    expect(bathHint(4000, true)).toBe("Press and hold for 4 seconds to take the bath mark off today")
+    expect(bathSaid(true)).toBe("Today is marked as bathed.")
+    expect(bathSaid(false)).toBe("Today is no longer marked as bathed.")
+  })
+})
+
+describe("the words of the sheet Habit levels", () => {
+  it("shows a cut-off in the unit people think in: hours, ml and times", () => {
+    expect(levelValueText("sleep", 10)).toBe("5 h")
+    expect(levelValueText("sleep", 15)).toBe("7.5 h")
+    expect(levelValueText("sleep", SLEEP_MAX_HALF_HOURS)).toBe("14 h")
+    expect(levelValueText("water", 6)).toBe("1200 ml")
+    expect(levelValueText("water", WATER_MAX_STEPS)).toBe("2400 ml")
+    expect(levelValueText("face", 1)).toBe("1 time")
+    expect(levelValueText("face", 2)).toBe("2 times")
+    expect(levelValueText("face", FACE_MAX)).toBe("30 times")
+  })
+
+  it("names the habits and the two sides of a cut-off", () => {
+    expect(HABIT_NAMES).toEqual({ sleep: "Sleep", water: "Water", face: "Face washes" })
+    expect(CUTOFF_SIDE_WORDS).toEqual({ mediocreFrom: "Mediocre from", goodFrom: "Good from" })
+    expect(cutoffName("sleep", "mediocreFrom")).toBe("Sleep, mediocre from")
+    expect(cutoffName("face", "goodFrom")).toBe("Face washes, good from")
+  })
+
+  it("says the three ranges of the starting numbers in words", () => {
+    expect(levelsLine("sleep", OATH_LEVEL_DEFAULTS.sleep)).toBe("Low under 5 h. Mediocre 5 h to under 7 h. Good 7 h and more.")
+    expect(levelsLine("water", OATH_LEVEL_DEFAULTS.water)).toBe("Low under 1200 ml. Mediocre 1200 ml to under 2000 ml. Good 2000 ml and more.")
+    expect(levelsLine("face", OATH_LEVEL_DEFAULTS.face)).toBe("Low under 2 times. Mediocre 2 times to under 3 times. Good 3 times and more.")
+  })
+
+  it("follows the numbers it is given", () => {
+    expect(levelsLine("sleep", { mediocreFrom: 11, goodFrom: 15 })).toBe("Low under 5.5 h. Mediocre 5.5 h to under 7.5 h. Good 7.5 h and more.")
+    expect(levelsLine("face", { mediocreFrom: 1, goodFrom: 2 })).toBe("Low under 1 time. Mediocre 1 time to under 2 times. Good 2 times and more.")
+  })
+
+  it("agrees with habitLevel at every edge of the words: low under the first number, mediocre up to under the second, good from it", () => {
+    for (const habit of OATH_HABITS) {
+      const cutoffs = OATH_LEVEL_DEFAULTS[habit]
+      expect(habitLevel(cutoffs.mediocreFrom - 1, cutoffs)).toBe("low")
+      expect(habitLevel(cutoffs.mediocreFrom, cutoffs)).toBe("mediocre")
+      expect(habitLevel(cutoffs.goodFrom - 1, cutoffs)).toBe("mediocre")
+      expect(habitLevel(cutoffs.goodFrom, cutoffs)).toBe("good")
+    }
+  })
+
+  it("says the seconds of the bath hold", () => {
+    expect(bathSecondsText(2)).toBe("2 s")
+    expect(bathSecondsText(4)).toBe("4 s")
   })
 })
 // AB:OATH.TESTS:END

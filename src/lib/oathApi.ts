@@ -1,15 +1,31 @@
 import { supabase } from "@/lib/supabase"
 import { REQUEST_TIMEOUT_MS, classifyError, isOnline } from "@/lib/timerApi"
 import { parseServerTimeMs } from "@/lib/timerMaths"
-import { FACE_MAX, SLEEP_MAX_HALF_HOURS, WATER_MAX_STEPS, isOathTrigger, type OathTrigger } from "@/lib/oathMaths"
+import {
+  BATH_HOLD_MAX_SECONDS,
+  BATH_HOLD_MIN_SECONDS,
+  FACE_MAX,
+  OATH_HABITS,
+  OATH_LEVEL_LIMITS,
+  SLEEP_MAX_HALF_HOURS,
+  WATER_MAX_STEPS,
+  isLevelCutoffs,
+  isOathSettings,
+  isOathTrigger,
+  type LevelCutoffs,
+  type OathHabit,
+  type OathSettings,
+  type OathTrigger,
+} from "@/lib/oathMaths"
 
 // AB:OATH.API:START
-// The calls from the app to the seven Oath functions of the database (supabase/oath_schema.sql, Packet OATH1), and the reading of their answers.
+// The calls from the app to the nine Oath functions of the database (supabase/oath_schema.sql, Packet OATH1; the two of the settings and the bathed day: DECISIONS_OATH_HABITS.md), and the reading of their answers.
 // Every function here either gives an answer that was checked, or throws an OathError with a name that the screen understands.
 // The database keeps FACTS only (when the oath was taken, when it broke, the counters of a local day). What the stopwatch shows is worked out from the
 // server time of the answer, never from the clock of the phone. The messages live only in the database: oathPickMessage asks for ONE at a time and the text
 // still holds its slots ({time}, {best_time}); the screen fills them. What is tied to the SQL file: see CONNECTIONS.md C110.
-// The tests are in src/lib/oathApi.test.ts. The panel (useOath.ts, Packet OATH2B) calls oathState and oathDaySet (water and face are of today, sleep is of yesterday); the other five are called by the pledge and the break path (useOathFlow.ts, Packet OATH2C).
+// The tests are in src/lib/oathApi.test.ts. The panel (useOath.ts, Packet OATH2B) calls oathState and oathDaySet (water, face and bathed are of today, sleep is of yesterday) and, for the settings sheet, oathSetSettings and oathResetSettings; the other five are called by the pledge and the break path (useOathFlow.ts, Packet OATH2C).
+// A database that was not updated yet sends no "bathed" and no "settings": they are read as not bathed and as no saved settings, so the panel keeps working before the SQL is run.
 
 // The error names that the Oath functions raise (raise exception 'NAME').
 export const OATH_ERRORS = [
@@ -22,6 +38,7 @@ export const OATH_ERRORS = [
   "RUN_NOT_FOUND",
   "BAD_STEP",
   "BAD_COUNT",
+  "BAD_SETTINGS",
   "NO_MESSAGE",
 ] as const
 
@@ -43,14 +60,16 @@ export type OathStep = (typeof OATH_STEPS)[number]
 
 // ---- What the database answers ----
 export type OathRun = { id: string; startedAtMs: number; tz: string; outsideUntilMs: number | null }
-// day = TODAY (the local day of the device) and holds the water and the face washes of today. sleepDay = the day BEFORE today and sleepHalfHours = the sleep of THAT day (a night is only known once it is over, so it is asked the day after).
-export type OathDay = { day: string; water: number; sleepDay: string; sleepHalfHours: number | null; face: number }
-export type OathState = { serverNowMs: number; run: OathRun | null; bestSeconds: number | null; day: OathDay }
+// day = TODAY (the local day of the device) and holds the water, the face washes and the bath of today. sleepDay = the day BEFORE today and sleepHalfHours = the sleep of THAT day (a night is only known once it is over, so it is asked the day after).
+export type OathDay = { day: string; water: number; sleepDay: string; sleepHalfHours: number | null; face: number; bathed: boolean }
+// settings = what the owner saved (the numbers of the levels and the length of the bath hold), or null while nothing was saved: the app then uses OATH_SETTINGS_DEFAULTS (oathMaths.ts).
+export type OathState = { serverNowMs: number; run: OathRun | null; bestSeconds: number | null; day: OathDay; settings: OathSettings | null }
 export type OathTakeReply = { serverNowMs: number; run: OathRun; bestSeconds: number | null }
 export type OathBreakReply = { serverNowMs: number; saved: boolean; runId: string | null; seconds: number; bestSeconds: number | null; isNewBest: boolean }
 export type OathTriggerReply = { runId: string; trigger: OathTrigger }
 export type OathOutsideReply = { serverNowMs: number; run: OathRun }
 export type OathDayReply = { serverNowMs: number; day: OathDay }
+export type OathSettingsReply = { serverNowMs: number; settings: OathSettings | null }
 export type OathMessage = {
   serverNowMs: number
   step: OathStep
@@ -138,7 +157,25 @@ export function readDay(value: unknown): OathDay {
     sleepDay,
     sleepHalfHours: raw.sleep_half_hours === null ? null : readInt(raw.sleep_half_hours, "day.sleep_half_hours", 0, SLEEP_MAX_HALF_HOURS),
     face: readInt(raw.face, "day.face", 0, FACE_MAX),
+    bathed: raw.bathed === undefined ? false : readBool(raw.bathed, "day.bathed"),
   }
+}
+
+// The saved settings. null (or no key at all, from a database that was not updated yet) means none were saved. Every number is checked against the limits, and mediocre must be below good.
+export function readOathSettings(value: unknown): OathSettings | null {
+  if (value === null || value === undefined) return null
+  const raw = readRecord(value, "settings")
+  const levels = {} as Record<OathHabit, LevelCutoffs>
+  for (const habit of OATH_HABITS) {
+    const { min, max } = OATH_LEVEL_LIMITS[habit]
+    const cutoffs: LevelCutoffs = {
+      mediocreFrom: readInt(raw[habit + "_mediocre"], "settings." + habit + "_mediocre", min, max),
+      goodFrom: readInt(raw[habit + "_good"], "settings." + habit + "_good", min, max),
+    }
+    if (!isLevelCutoffs(habit, cutoffs)) return bad("settings." + habit + " mediocre is not below good")
+    levels[habit] = cutoffs
+  }
+  return { levels, bathHoldSeconds: readInt(raw.bath_hold_seconds, "settings.bath_hold_seconds", BATH_HOLD_MIN_SECONDS, BATH_HOLD_MAX_SECONDS) }
 }
 
 export function readOathState(value: unknown): OathState {
@@ -148,6 +185,7 @@ export function readOathState(value: unknown): OathState {
     run: raw.run === null ? null : readRun(raw.run),
     bestSeconds: readBest(raw.best_seconds, "best_seconds"),
     day: readDay(raw.day),
+    settings: readOathSettings(raw.settings),
   }
 }
 
@@ -188,6 +226,15 @@ export function readOutsideReply(value: unknown): OathOutsideReply {
 export function readDayReply(value: unknown): OathDayReply {
   const raw = readRecord(value, "day answer")
   return { serverNowMs: readTimeMs(raw.server_now, "server_now"), day: readDay(raw.day) }
+}
+
+// The answer of oath_set_settings (the saved settings, never null) and of oath_reset_settings (always null: back to the starting numbers).
+export function readSettingsReply(value: unknown, saved: boolean): OathSettingsReply {
+  const raw = readRecord(value, "settings answer")
+  const settings = readOathSettings(raw.settings)
+  if (saved && settings === null) return bad("the saved settings came back empty")
+  if (!saved && settings !== null) return bad("the settings are still there after the reset")
+  return { serverNowMs: readTimeMs(raw.server_now, "server_now"), settings }
 }
 
 // The answer of oath_pick_message for the step that was asked for. The text is kept as it came (slots and all): nothing is changed, shortened or softened here.
@@ -246,7 +293,7 @@ export function classifyOathError(error: { message?: unknown; code?: unknown } |
   return kind === "NOT_SIGNED_IN" || kind === "BAD_TIMEZONE" || kind === "NO_CONNECTION" ? kind : "UNKNOWN"
 }
 
-async function call(name: string, args?: Record<string, string | number | null>): Promise<unknown> {
+async function call(name: string, args?: Record<string, string | number | boolean | null>): Promise<unknown> {
   if (supabase === null) throw new OathError("NOT_READY", "no database connection is set up")
   try {
     const { data, error } = await withTimeout(supabase.rpc(name, args), REQUEST_TIMEOUT_MS)
@@ -294,13 +341,40 @@ function checkCount(value: number, field: string, max: number): number {
   return value
 }
 
-// Sets the counters. Only the values that are given change. Water (steps of 200 ml, 0 to 12) and face (a count) are written to TODAY; sleep (half hours) is written to YESTERDAY, the day before today (the database does it, see oath_day_set).
-export async function oathDaySet(tz: string, values: { water?: number; sleepHalfHours?: number; face?: number }): Promise<OathDayReply> {
-  const args: Record<string, string | number | null> = { p_tz: tz }
+// Sets the counters. Only the values that are given change. Water (steps of 200 ml, 0 to 12), face (a count) and bathed (true or false) are written to TODAY; sleep (half hours) is written to YESTERDAY, the day before today (the database does it, see oath_day_set).
+export async function oathDaySet(tz: string, values: { water?: number; sleepHalfHours?: number; face?: number; bathed?: boolean }): Promise<OathDayReply> {
+  const args: Record<string, string | number | boolean | null> = { p_tz: tz }
   if (values.water !== undefined) args.p_water = checkCount(values.water, "water", WATER_MAX_STEPS)
   if (values.sleepHalfHours !== undefined) args.p_sleep_half_hours = checkCount(values.sleepHalfHours, "sleep", SLEEP_MAX_HALF_HOURS)
   if (values.face !== undefined) args.p_face = checkCount(values.face, "face", FACE_MAX)
+  if (values.bathed !== undefined) {
+    if (typeof values.bathed !== "boolean") throw new OathError("BAD_COUNT", "bathed must be true or false")
+    args.p_bathed = values.bathed
+  }
   return readDayReply(await call("oath_day_set", args))
+}
+
+// Saves ALL the numbers of the settings together (the levels of the three habits and the seconds of the bath hold). Numbers that are not allowed are refused here as BAD_SETTINGS, the same as the database would.
+export async function oathSetSettings(settings: OathSettings): Promise<OathSettingsReply> {
+  if (!isOathSettings(settings)) throw new OathError("BAD_SETTINGS", "the numbers are outside their limits, or a mediocre number is not below its good number")
+  const { sleep, water, face } = settings.levels
+  return readSettingsReply(
+    await call("oath_set_settings", {
+      p_sleep_mediocre: sleep.mediocreFrom,
+      p_sleep_good: sleep.goodFrom,
+      p_water_mediocre: water.mediocreFrom,
+      p_water_good: water.goodFrom,
+      p_face_mediocre: face.mediocreFrom,
+      p_face_good: face.goodFrom,
+      p_bath_hold_seconds: settings.bathHoldSeconds,
+    }),
+    true,
+  )
+}
+
+// Goes back to the starting numbers of the app (the database deletes the saved row).
+export async function oathResetSettings(): Promise<OathSettingsReply> {
+  return readSettingsReply(await call("oath_reset_settings"), false)
 }
 
 // Asks for ONE message for a moment of the flow. The database picks at random with its two filters; the app never chooses.

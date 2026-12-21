@@ -34,7 +34,7 @@ const NOW = Date.parse("2026-12-14T10:00:00Z")
 const RUN_ID = "11111111-2222-3333-4444-555555555555"
 
 function day(over: Partial<OathDay> = {}): OathDay {
-  return { day: "2026-12-14", sleepDay: "2026-12-13", water: 0, sleepHalfHours: null, face: 0, ...over }
+  return { day: "2026-12-14", sleepDay: "2026-12-13", water: 0, sleepHalfHours: null, face: 0, bathed: false, ...over }
 }
 
 function run(startedAtMs: number): OathRun {
@@ -42,7 +42,7 @@ function run(startedAtMs: number): OathRun {
 }
 
 function state(over: Partial<OathState> = {}): OathState {
-  return { serverNowMs: Date.now(), run: null, bestSeconds: null, day: day(), ...over }
+  return { serverNowMs: Date.now(), run: null, bestSeconds: null, day: day(), settings: null, ...over }
 }
 
 type View = ReturnType<typeof useOath>
@@ -121,7 +121,7 @@ describe("useOath: reading", () => {
     expect(stateCalls).toHaveBeenCalledWith("UTC")
     expect(latest.link).toBe("online")
     expect(latest.loaded).toBe(true)
-    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: null, face: 0 })
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: null, face: 0, bathed: false })
     expect(latest.running).toBe(false)
     expect(latest.seconds).toBe(0)
     expect(latest.canEdit).toBe(true)
@@ -134,7 +134,7 @@ describe("useOath: reading", () => {
     expect(latest.running).toBe(true)
     expect(latest.seconds).toBe(7503)
     expect(latest.bestSeconds).toBe(90000)
-    expect(latest.counters).toEqual({ water: 5, sleepHalfHours: 15, face: 3 })
+    expect(latest.counters).toEqual({ water: 5, sleepHalfHours: 15, face: 3, bathed: false })
   })
 
   it("tells which day the sleep is for: yesterday, not today (nothing before the first reading)", async () => {
@@ -143,7 +143,7 @@ describe("useOath: reading", () => {
     expect(latest.sleepDay).toBeNull()
     await pass(OATH_FIRST_READ_MS)
     expect(latest.sleepDay).toBe("2026-12-13")
-    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 12, face: 0 })
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 12, face: 0, bathed: false })
   })
 
   it("never reads again by itself without a reason: a minute passes before the next reading", async () => {
@@ -222,7 +222,7 @@ describe("useOath: reading", () => {
     await pass(OATH_FIRST_READ_MS)
     act(() => latest.reload())
     await pass(0)
-    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: null, face: 0 })
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: null, face: 0, bathed: false })
     await act(async () => {
       first.resolve(state({ day: day({ water: 9 }) }))
       await Promise.resolve()
@@ -358,7 +358,7 @@ describe("useOath: W, S and F", () => {
     act(() => latest.moveFace(1))
     act(() => latest.moveFace(1))
     act(() => latest.moveSleep(1))
-    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 14, face: 2 })
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 14, face: 2, bathed: false })
     expect(setCalls).toHaveBeenCalledTimes(1)
     await act(async () => {
       write.resolve({ serverNowMs: Date.now(), day: day({ face: 1 }) })
@@ -367,7 +367,7 @@ describe("useOath: W, S and F", () => {
     await pass(0)
     expect(setCalls).toHaveBeenCalledTimes(2)
     expect(setCalls).toHaveBeenLastCalledWith("UTC", { face: 2, sleepHalfHours: 14 })
-    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 14, face: 2 })
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: 14, face: 2, bathed: false })
   })
 
   it("does not let a reading overwrite a tap that is on its way", async () => {
@@ -436,10 +436,10 @@ describe("useOath: a new day", () => {
     stateCalls.mockImplementation(async () => state({ day: day({ day: "2026-12-15", water: 0, face: 0 }), run: run(before - 3600_000) }))
     render()
     await pass(OATH_FIRST_READ_MS)
-    expect(latest.counters).toEqual({ water: 8, sleepHalfHours: null, face: 4 })
+    expect(latest.counters).toEqual({ water: 8, sleepHalfHours: null, face: 4, bathed: false })
     await pass(OATH_TICK_CLOSED_MS * 2)
     expect(stateCalls.mock.calls.length).toBeGreaterThanOrEqual(2)
-    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: null, face: 0 })
+    expect(latest.counters).toEqual({ water: 0, sleepHalfHours: null, face: 0, bathed: false })
   })
 
   it("does not read more than once every 10 seconds while the days still disagree", async () => {

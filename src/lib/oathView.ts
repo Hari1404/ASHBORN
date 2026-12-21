@@ -1,5 +1,5 @@
 import type { OathErrorKind } from "@/lib/oathApi"
-import { WATER_BOTTLE_ML, WATER_STEP_ML, WATER_STEPS_PER_BOTTLE, bottleLevel, stepSleep } from "@/lib/oathMaths"
+import { WATER_BOTTLE_ML, WATER_STEP_ML, WATER_STEPS_PER_BOTTLE, bottleLevel, sleepText, stepSleep, waterMl, type CutoffSide, type LevelCutoffs, type OathHabit } from "@/lib/oathMaths"
 
 // AB:OATH.VIEW:START
 // The plain values and words behind what the Oath panel draws (OathPanel.tsx). No screen and no database call.
@@ -131,6 +131,50 @@ export function sleepBarPercent(halfHours: number | null): number {
   return Math.round(Math.min(100, (halfHours / 2 / SLEEP_BAR_FULL_HOURS) * 100))
 }
 
+// The bath (DECISIONS_OATH_HABITS.md section 4): the line under "Face washes", what a screen reader is told about the hold, and what it hears when the hold is done.
+export function bathLine(bathed: boolean): string {
+  return bathed ? "bathed today" : "times today"
+}
+
+// The seconds of a hold as the words say them: 3000 ms is "3", 2500 ms would be "2.5".
+export function holdSecondsText(holdMs: number): string {
+  return String(Math.round(holdMs / 100) / 10)
+}
+
+export function bathHint(holdMs: number, bathed: boolean): string {
+  return "Press and hold for " + holdSecondsText(holdMs) + " seconds to " + (bathed ? "take the bath mark off today" : "mark today as bathed")
+}
+
+export function bathSaid(bathed: boolean): string {
+  return bathed ? "Today is marked as bathed." : "Today is no longer marked as bathed."
+}
+
+// The sheet "Habit levels" (DECISIONS_OATH_HABITS.md section 6): a cut-off in the unit people think in (hours, ml, times), the names of the buttons and the line that says the three ranges in words.
+export const HABIT_NAMES: Readonly<Record<OathHabit, string>> = { sleep: "Sleep", water: "Water", face: "Face washes" }
+export const CUTOFF_SIDE_WORDS: Readonly<Record<CutoffSide, string>> = { mediocreFrom: "Mediocre from", goodFrom: "Good from" }
+
+export function levelValueText(habit: OathHabit, value: number): string {
+  if (habit === "sleep") return sleepText(value)
+  if (habit === "water") return waterMl(value) + " ml"
+  return value + (value === 1 ? " time" : " times")
+}
+
+// "Sleep, mediocre from": the name of a stepper for a screen reader (its buttons say Lower and Raise in front of it).
+export function cutoffName(habit: OathHabit, side: CutoffSide): string {
+  return HABIT_NAMES[habit] + ", " + CUTOFF_SIDE_WORDS[side].toLowerCase()
+}
+
+// "Low under 5 h. Mediocre 5 h to under 7 h. Good 7 h and more."
+export function levelsLine(habit: OathHabit, cutoffs: LevelCutoffs): string {
+  const mediocre = levelValueText(habit, cutoffs.mediocreFrom)
+  const good = levelValueText(habit, cutoffs.goodFrom)
+  return "Low under " + mediocre + ". Mediocre " + mediocre + " to under " + good + ". Good " + good + " and more."
+}
+
+export function bathSecondsText(seconds: number): string {
+  return seconds + " s"
+}
+
 // What the panel says when a call failed. Plain words, no error names.
 export function oathProblemText(kind: OathErrorKind): string {
   switch (kind) {
@@ -142,6 +186,8 @@ export function oathProblemText(kind: OathErrorKind): string {
       return "The time zone of this device was refused."
     case "BAD_COUNT":
       return "That amount was refused."
+    case "BAD_SETTINGS":
+      return "Those numbers were refused."
     case "BAD_REPLY":
       return "The answer could not be read."
     case "NOT_READY":

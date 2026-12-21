@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { OathError, oathDaySet, oathState, type OathDay, type OathErrorKind, type OathRun, type OathState } from "@/lib/oathApi"
-import { addWaterStep, stepFace, tapBottle } from "@/lib/oathMaths"
+import { OathError, oathDaySet, oathResetSettings, oathSetSettings, oathState, type OathDay, type OathErrorKind, type OathRun, type OathState } from "@/lib/oathApi"
+import { OATH_SETTINGS_DEFAULTS, addWaterStep, stepFace, tapBottle, type OathSettings } from "@/lib/oathMaths"
 import { keepOathBase, keptSeconds, moveSleep, oathProblemText, oathServerNowMs, type OathTimeBase } from "@/lib/oathView"
 import { deviceTimeZone } from "@/lib/timerApi"
 import { localDay } from "@/lib/timerMaths"
 
 // AB:OATH.STATE:START
-// The live state of the Oath panel (a React hook, used by OathPanel.tsx). The database is the only truth: it keeps when the oath was taken, the best run and the counters: W and F of today, S (sleep) of yesterday, because a night is only known once it is over (sleepDay is the day that S belongs to).
+// The live state of the Oath panel (a React hook, used by OathPanel.tsx). The database is the only truth: it keeps when the oath was taken, the best run and the counters: W and F of today (and whether today is bathed), S (sleep) of yesterday, because a night is only known once it is over (sleepDay is the day that S belongs to).
 // It reads once a moment after the Pro Timer opens (so the quick opening of the timer is not slowed down), again every time the panel opens (when the last reading is older than 5 seconds), when the page comes back,
 // and every minute (every 5 seconds while there is no connection). The stopwatch is worked out from the server time of the last reading, never from the clock of the phone alone.
-// A tap on W, S or F shows at once and is sent to the database (one write at a time; taps that come while a write is on its way are sent together afterwards). When a write fails, the counters go back to
+// A tap on W, S or F, and the end of the bath hold, shows at once and is sent to the database (one write at a time; taps that come while a write is on its way are sent together afterwards). When a write fails, the counters go back to
 // what the database last said and the reason is shown. The counters of the database are never overwritten by a reading while a tap is on its way.
 // While the panel is open the clock ticks every second; while it is closed it ticks every 30 seconds, and only while an oath is kept (the icon says how long). Nothing ticks without an oath when the panel is closed.
 // The start, the pledge and the break are in useOathFlow.ts; what they get back from the database is handed to adoptRun here, so the stopwatch follows at once.
+// The settings (the numbers of the levels and the seconds of the bath hold) come with every reading. While the owner saved none they are the starting numbers of oathMaths.ts. Saving them is a call of its own, not part of the one-write-at-a-time queue of the counters:
+// a refused number is told to the sheet that asked and does not shut the panel (only a lost connection does).
 
 export type OathLink = "loading" | "online" | "offline" | "problem"
-export type OathCounters = { water: number; sleepHalfHours: number | null; face: number }
-type Patch = { water?: number; sleepHalfHours?: number; face?: number }
+export type OathCounters = { water: number; sleepHalfHours: number | null; face: number; bathed: boolean }
+type Patch = { water?: number; sleepHalfHours?: number; face?: number; bathed?: boolean }
+export type SettingsResult = { ok: true } | { ok: false; text: string }
 
 export const OATH_FIRST_READ_MS = 1200
 export const OATH_POLL_MS = 60000
@@ -29,7 +32,7 @@ export const OATH_TICK_CLOSED_MS = 30000
 type Reading = { state: OathState; base: OathTimeBase }
 
 function dayCounters(day: OathDay): OathCounters {
-  return { water: day.water, sleepHalfHours: day.sleepHalfHours, face: day.face }
+  return { water: day.water, sleepHalfHours: day.sleepHalfHours, face: day.face, bathed: day.bathed }
 }
 
 function countersOf(state: OathState): OathCounters {
@@ -132,7 +135,7 @@ export function useOath(open: boolean) {
       if (current === null || linkRef.current !== "online") return
       const next = { ...current, ...patch }
       // A tap at the top or bottom of a counter changes nothing (F stops at 30): nothing is sent.
-      if (next.water === current.water && next.sleepHalfHours === current.sleepHalfHours && next.face === current.face) return
+      if (next.water === current.water && next.sleepHalfHours === current.sleepHalfHours && next.face === current.face && next.bathed === current.bathed) return
       countersRef.current = next
       setCounters(next)
       dirtyRef.current = { ...dirtyRef.current, ...patch }
@@ -165,9 +168,50 @@ export function useOath(open: boolean) {
     [change],
   )
 
+  // The bath: true marks today as bathed, false takes the mark away. It adds nothing to the face washes.
+  const setBathed = useCallback(
+    (bathed: boolean) => {
+      change({ bathed })
+    },
+    [change],
+  )
+
   const reload = useCallback(() => {
     void load()
   }, [load])
+
+  // What the database answered about the settings is shown at once. A reading that was already on its way is older than that answer and is thrown away.
+  const adoptSettings = useCallback((settings: OathSettings | null) => {
+    const old = readingRef.current
+    if (old === null) return
+    seqRef.current += 1
+    const next = { state: { ...old.state, settings }, base: old.base }
+    readingRef.current = next
+    setReading(next)
+  }, [])
+
+  const settingsCall = useCallback(
+    async (call: () => Promise<{ settings: OathSettings | null }>): Promise<SettingsResult> => {
+      if (linkRef.current !== "online" || readingRef.current === null) return { ok: false, text: oathProblemText("NO_CONNECTION") }
+      try {
+        const reply = await call()
+        if (aliveRef.current) adoptSettings(reply.settings)
+        return { ok: true }
+      } catch (caught) {
+        const kind = kindOf(caught)
+        // A lost connection is the state of the whole panel; a refused number is only the business of the sheet.
+        if (aliveRef.current && kind === "NO_CONNECTION") showLink("offline", oathProblemText(kind))
+        return { ok: false, text: oathProblemText(kind) }
+      }
+    },
+    [adoptSettings, showLink],
+  )
+
+  // Saves ALL the numbers of the settings together. Resolves with ok, or with the plain words of what went wrong.
+  const saveSettings = useCallback((settings: OathSettings) => settingsCall(() => oathSetSettings(settings)), [settingsCall])
+
+  // Goes back to the starting numbers (the database forgets what was saved).
+  const resetSettings = useCallback(() => settingsCall(() => oathResetSettings()), [settingsCall])
 
   // "Drink water" of the last screen: one level of 200 ml.
   const drinkWater = useCallback(() => {
@@ -261,9 +305,15 @@ export function useOath(open: boolean) {
     // The day that S (sleep) belongs to: yesterday. W and F are of today.
     sleepDay: reading === null ? null : reading.state.day.sleepDay,
     canEdit: link === "online" && counters !== null,
+    // The numbers of the levels and the seconds of the bath hold (the starting numbers while none were saved; settingsSaved says which).
+    settings: reading === null ? OATH_SETTINGS_DEFAULTS : (reading.state.settings ?? OATH_SETTINGS_DEFAULTS),
+    settingsSaved: reading !== null && reading.state.settings !== null,
     tapWater,
     moveSleep: moveSleepBy,
     moveFace: moveFaceBy,
+    setBathed,
+    saveSettings,
+    resetSettings,
     drinkWater,
     adoptRun,
     reload,
