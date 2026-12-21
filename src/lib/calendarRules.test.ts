@@ -12,6 +12,7 @@ import {
   daysInMonth,
   firstOfMonth,
   floorIndexOf,
+  floorAttemptDay,
   floorOfDay,
   habitsOfDay,
   isDay,
@@ -379,6 +380,33 @@ describe("the floor of a day", () => {
 
   it("starts on the first day itself", () => {
     expect(floorOfDay(floorIndexOf(stateWith([])), "2026-12-10", TODAY)).toEqual({ floor: 1, status: "open" })
+  })
+
+  it("numbers the days of an attempt: a hit and a skip count, a miss is the day it broke on, and the next attempt starts again at 1", () => {
+    const base = createFloorsState(SEVEN, "2026-12-10", 1)
+    const first = base.attempts[0]
+    if (first === undefined) throw new Error("no attempt")
+    const second = { ...first, id: 2, startedOn: "2026-12-14", done: 1 }
+    const results: DayResult[] = [
+      result("2026-12-10", "hit"),
+      result("2026-12-11", "skip"),
+      result("2026-12-12", "hit"),
+      { ...result("2026-12-13", "miss"), attemptId: 1 },
+      { ...result("2026-12-14", "hit"), attemptId: 2 },
+    ]
+    const index = floorIndexOf({ ...base, attempts: [{ ...first, endedOn: "2026-12-13", endReason: "miss", done: 3 }, second], results })
+    expect(["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"].map((d) => floorAttemptDay(index, d, TODAY))).toEqual([1, 2, 3, 4, 1])
+    // today is the day after the days done so far; a day before today that is not closed has no number
+    expect(floorAttemptDay(index, TODAY, TODAY)).toBe(2)
+    expect(floorAttemptDay(index, "2026-12-19", TODAY)).toBeNull()
+  })
+
+  it("gives no attempt day to a day not judged, a day before Floors, a day to come and a state that was never started", () => {
+    const index = floorIndexOf(stateWith([result("2026-12-10", "not_judged")]))
+    expect(floorAttemptDay(index, "2026-12-10", TODAY)).toBeNull()
+    expect(floorAttemptDay(index, "2026-12-09", TODAY)).toBeNull()
+    expect(floorAttemptDay(index, "2026-12-22", TODAY)).toBeNull()
+    expect(floorAttemptDay(NO_FLOOR_INDEX, "2026-12-10", TODAY)).toBeNull()
   })
 })
 

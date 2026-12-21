@@ -1,3 +1,5 @@
+import type { CalendarRegionRow } from "@/lib/calendarRules"
+import { daysBetween } from "@/lib/floorsRules"
 import { regionDays, type LearnFacts, type LearnIndex, type RegionDaysTone } from "@/lib/learnRules"
 
 // AB:CALENDAR.TRACK:START
@@ -22,5 +24,33 @@ export function oathRunOfDay(runs: readonly OathRunDays[], day: string, today: s
   if (day > today) return null
   if (runs.some((r) => r.endedDay === day)) return "broke"
   return runs.some((r) => r.startedDay <= day && (r.endedDay === null || day < r.endedDay)) ? "kept" : null
+}
+
+// The Oath of a day with its day number: { state: "kept", n } where n is the day of the run (the day a run began is day 1), { state: "broke", n: 0 } on the day a run ended, null otherwise. When a run ended and a new one began on the same day, the day is "broke" (the day the count started again).
+export type OathDayState = { state: "kept"; n: number } | { state: "broke"; n: 0 }
+export function oathDayOf(runs: readonly OathRunDays[], day: string, today: string): OathDayState | null {
+  const kind = oathRunOfDay(runs, day, today)
+  if (kind === null) return null
+  if (kind === "broke") return { state: "broke", n: 0 }
+  let start: string | null = null
+  for (const r of runs) if (r.startedDay <= day && (r.endedDay === null || day < r.endedDay) && (start === null || r.startedDay > start)) start = r.startedDay
+  return { state: "kept", n: start === null ? 1 : daysBetween(start, day) + 1 }
+}
+
+// The facts of Learn that regionDays needs, made from the rows of the regions layer (the items are not needed for the days of a region).
+export function learnFactsOfRegions(rows: readonly CalendarRegionRow[]): LearnFacts {
+  const regions: Record<string, { startedDay: string; gatePassedDay: string | null; gateSetAsideDay: string | null }> = {}
+  for (const r of rows) regions[r.regionKey] = { startedDay: r.startedDay, gatePassedDay: r.gatePassedDay, gateSetAsideDay: r.gateSetAsideDay }
+  return { items: {}, regions }
+}
+
+// The short code and the words of a region for the screen: "PY·A" and "Python A" (the code of its subject, then the last letter of its id, which is A for A, NP-A and TA alike), and its own title. A key the content does not know falls back to the key itself.
+export type RegionWords = { code: string; name: string; title: string }
+export function regionWords(index: LearnIndex, key: string): RegionWords {
+  const at = index.regions.get(key)
+  if (at === undefined) return { code: key, name: key, title: key }
+  const subject = index.subjects.find((s) => s.id === at.subject)
+  const letter = at.region.id.slice(-1)
+  return { code: (subject === undefined ? at.subject : subject.code) + "\u00b7" + letter, name: (subject === undefined ? at.subject : subject.name) + " " + letter, title: at.region.n }
 }
 // AB:CALENDAR.TRACK:END

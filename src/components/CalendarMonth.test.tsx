@@ -17,7 +17,7 @@ function study(minutes: Record<string, number>, sessions = 1): CalendarData["stu
 }
 
 function context(over: { study?: CalendarData["study"]; oath?: Record<string, CalendarOathDay>; floors?: FloorIndex } = {}): CalendarContext {
-  const data: CalendarData = { from: "2026-11-30", to: "2027-01-03", study: over.study ?? new Map(), oath: new Map(Object.entries(over.oath ?? {})), settings: null }
+  const data: CalendarData = { from: "2026-11-30", to: "2027-01-03", study: over.study ?? new Map(), oath: new Map(Object.entries(over.oath ?? {})), regions: [], oathRuns: [], settings: null }
   return { data, floors: over.floors ?? NO_FLOOR_INDEX, today: TODAY }
 }
 
@@ -230,6 +230,8 @@ describe("CalendarMonth: the layers", () => {
     results: new Map([["2026-12-10", { date: "2026-12-10", score: 100, sessions: 2, formulaVersion: 1, status: "hit", floor: 1, attemptId: 1 }]]),
     firstDay: "2020-01-01",
     currentFloor: 1,
+    attemptDays: new Map(),
+    currentDone: 0,
   }
 
   it("draws the badges of the layers that are on: sleep, water, face washes and the floor", () => {

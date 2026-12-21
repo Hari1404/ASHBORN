@@ -19,16 +19,21 @@ export const MONTH_NAMES = ["January", "February", "March", "April", "May", "Jun
 // study: the credited minutes of a day and how many saved sessions made them. oath: the counters of a day (water in steps, sleep in half hours of THAT day or null while not entered, face washes, bathed).
 export type CalendarStudy = { minutes: number; sessions: number }
 export type CalendarOathDay = { water: number; sleepHalfHours: number | null; face: number; bathed: boolean }
+// regions: one row for every learning region that was running on any day of the range (started, and not yet passed or set aside before the range began); the days may lie outside the range (a region that began last month). oathRuns: every Oath run that touches the range, as local days (endedDay is null while the run is open). Both come from the layers "regions" and "oath_runs" of calendar_range.
+export type CalendarRegionRow = { regionKey: string; startedDay: string; gatePassedDay: string | null; gateSetAsideDay: string | null }
+export type CalendarOathRun = { startedDay: string; endedDay: string | null }
 export type CalendarData = {
   from: string
   to: string
   study: ReadonlyMap<string, CalendarStudy>
   oath: ReadonlyMap<string, CalendarOathDay>
+  regions: readonly CalendarRegionRow[]
+  oathRuns: readonly CalendarOathRun[]
   // the saved numbers of the habit levels, or null while none were saved (the starting numbers are used then)
   settings: OathSettings | null
 }
 
-export const NO_CALENDAR_DATA: CalendarData = { from: "", to: "", study: new Map(), oath: new Map(), settings: null }
+export const NO_CALENDAR_DATA: CalendarData = { from: "", to: "", study: new Map(), oath: new Map(), regions: [], oathRuns: [], settings: null }
 
 // ---- Days and months ----
 export type YearMonth = { year: number; month: number } // month 1 to 12
@@ -176,17 +181,34 @@ export type FloorIndex = {
   firstDay: string | null
   // the floor of the current attempt (judges the days that are not closed yet), null while Floors was never started
   currentFloor: number | null
+  // the day of its attempt that each closed day was (1 = the first day of the attempt), from the saved results: a hit or a skip day is the number of hit and skip days of its attempt up to it, a missed day is the day it broke on
+  attemptDays: ReadonlyMap<string, number>
+  // the days done in the current attempt so far (today is the day after them)
+  currentDone: number
 }
-export const NO_FLOOR_INDEX: FloorIndex = { results: new Map(), firstDay: null, currentFloor: null }
+export const NO_FLOOR_INDEX: FloorIndex = { results: new Map(), firstDay: null, currentFloor: null, attemptDays: new Map(), currentDone: 0 }
 
 export function floorIndexOf(state: FloorsState | null): FloorIndex {
   if (state === null || state.attempts.length === 0) return NO_FLOOR_INDEX
   const first = state.attempts[0]
   const current = state.attempts[state.attempts.length - 1]
+  const attemptDays = new Map<string, number>()
+  const doneOf = new Map<number, number>()
+  for (const r of [...state.results].sort((a, b) => a.date.localeCompare(b.date))) {
+    const before = doneOf.get(r.attemptId) ?? 0
+    if (r.status === "hit" || r.status === "skip") {
+      doneOf.set(r.attemptId, before + 1)
+      attemptDays.set(r.date, before + 1)
+    } else if (r.status === "miss") {
+      attemptDays.set(r.date, before + 1)
+    }
+  }
   return {
     results: new Map(state.results.map((r) => [r.date, r] as const)),
     firstDay: first === undefined ? null : first.startedOn,
     currentFloor: current === undefined ? null : current.floor,
+    attemptDays,
+    currentDone: current === undefined ? 0 : current.done,
   }
 }
 
@@ -198,6 +220,14 @@ export function floorOfDay(index: FloorIndex, day: string, today: string): Calen
   const closed = index.results.get(day)
   if (closed !== undefined) return { floor: closed.floor, status: closed.status }
   return index.currentFloor === null ? null : { floor: index.currentFloor, status: "open" }
+}
+
+// The day of its attempt that a day was (1 = the first day of the attempt): the saved number for a closed day that was hit, skipped or missed, the next day of the current attempt for today, null for a day that is not judged, not closed yet (other than today) or outside Floors. A miss goes back to day 1 on the day after it, so the next attempt starts at 1 again.
+export function floorAttemptDay(index: FloorIndex, day: string, today: string): number | null {
+  const floor = floorOfDay(index, day, today)
+  if (floor === null || floor.status === "not_judged") return null
+  if (floor.status === "open") return day === today ? index.currentDone + 1 : null
+  return index.attemptDays.get(day) ?? null
 }
 
 // ---- A week in one line ----

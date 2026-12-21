@@ -1,4 +1,4 @@
--- ASHBORN Calendar (DECISIONS_CALENDAR.md). Run ONCE in the Supabase SQL Editor AFTER timer_schema.sql, day_score.sql oath_schema.sql and learn_schema.sql (safe to run again).
+-- ASHBORN Calendar (DECISIONS_CALENDAR.md). Run ONCE in the Supabase SQL Editor AFTER timer_schema.sql, day_score.sql, oath_schema.sql and learn_schema.sql (safe to run again).
 -- ONE read-only function: calendar_range(from, to) gives the facts of every day from "from" to "to" of the signed-in person in a single call.
 -- It writes nothing, changes no table and no other function. The Calendar screen (Month and Year) reads it.
 --
@@ -7,6 +7,8 @@
 --                  minutes is the SAME number as credited_minutes of timer_day_score (the same timer_session_score, added per saved day), rounded to the thousandth.
 --   layers.oath  = one row per day that has an oath_days row: { day, water, sleep_half_hours, face, bathed }
 --                  water is in steps of 200 ml, sleep_half_hours is the sleep of THAT day (null while not entered), face is a count.
+--   layers.regions   = one row per learning region that was running on any day of the range: { region_key, started_day, gate_passed_day, gate_set_aside_day }. The days may lie before p_from (a region that began last month); a region still open has both end days null. The Track view draws them as lines and bars.
+--   layers.oath_runs = one row per Oath run that touches the range: { started_day, ended_day } as LOCAL days (the run's own time zone), ended_day null while the run is open. The Track, Month and Year views show a day as kept (a run covers it) or broke (a run ended on it).
 --   oath_settings = the saved numbers of the habit levels, or null while none were saved (the app then uses its own starting numbers).
 -- A day that has nothing in a layer is simply not in that layer. The rows are in day order.
 -- To add a layer later: add one more key to layers below (and one reader in calendarApi.ts, one object in calendarLayers.ts). The old keys stay as they are.

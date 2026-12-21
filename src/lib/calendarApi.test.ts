@@ -18,6 +18,8 @@ import {
   classifyCalendarError,
   readCalendarRange,
   readOathLayer,
+  readOathRunsLayer,
+  readRegionsLayer,
   readStudyLayer,
   type CalendarErrorKind,
 } from "@/lib/calendarApi"
@@ -166,7 +168,76 @@ describe("readOathLayer", () => {
   })
 })
 
+function region(extra: Record<string, unknown> = {}) {
+  return { region_key: "python/A", started_day: "2026-12-01", gate_passed_day: null, gate_set_aside_day: null, ...extra }
+}
+function run(extra: Record<string, unknown> = {}) {
+  return { started_day: "2026-12-02", ended_day: null, ...extra }
+}
+
+describe("readRegionsLayer", () => {
+  it("reads the rows, with days that lie before the range", () => {
+    const rows = readRegionsLayer([region({ started_day: "2026-10-05", gate_passed_day: "2026-12-03" }), region({ region_key: "numpy/NP-A", gate_set_aside_day: "2026-12-10" })], FROM, TO)
+    expect(rows).toEqual([
+      { regionKey: "python/A", startedDay: "2026-10-05", gatePassedDay: "2026-12-03", gateSetAsideDay: null },
+      { regionKey: "numpy/NP-A", startedDay: "2026-12-01", gatePassedDay: null, gateSetAsideDay: "2026-12-10" },
+    ])
+  })
+  it("reads a layer that is missing or empty as no rows", () => {
+    expect(readRegionsLayer(undefined, FROM, TO)).toEqual([])
+    expect(readRegionsLayer(null, FROM, TO)).toEqual([])
+    expect(readRegionsLayer([], FROM, TO)).toEqual([])
+  })
+  it.each([
+    ["a key that is not text", region({ region_key: 7 })],
+    ["an empty key", region({ region_key: "" })],
+    ["a day that is not a day", region({ started_day: "2026-13-40" })],
+    ["a pass day that is not a day", region({ gate_passed_day: "soon" })],
+    ["a region that is passed and set aside", region({ gate_passed_day: "2026-12-03", gate_set_aside_day: "2026-12-04" })],
+    ["a region that ended before it started", region({ gate_passed_day: "2026-11-20" })],
+    ["a region that began after the range", region({ started_day: "2027-02-01" })],
+    ["a region that ended before the range", region({ started_day: "2026-10-01", gate_passed_day: "2026-11-02" })],
+  ])("refuses %s", (_name, row) => {
+    expect(kindOfSync(() => readRegionsLayer([row], FROM, TO))).toBe("BAD_REPLY")
+  })
+  it("refuses a region twice and a layer that is not a list", () => {
+    expect(kindOfSync(() => readRegionsLayer([region(), region()], FROM, TO))).toBe("BAD_REPLY")
+    expect(kindOfSync(() => readRegionsLayer({ a: 1 }, FROM, TO))).toBe("BAD_REPLY")
+  })
+})
+
+describe("readOathRunsLayer", () => {
+  it("reads the runs, open and ended, with a start before the range", () => {
+    expect(readOathRunsLayer([run({ started_day: "2026-10-12", ended_day: "2026-12-01" }), run()], FROM, TO)).toEqual([
+      { startedDay: "2026-10-12", endedDay: "2026-12-01" },
+      { startedDay: "2026-12-02", endedDay: null },
+    ])
+  })
+  it("reads a layer that is missing as no runs", () => {
+    expect(readOathRunsLayer(undefined, FROM, TO)).toEqual([])
+  })
+  it.each([
+    ["a start that is not a day", run({ started_day: 5 })],
+    ["an end that is not a day", run({ ended_day: "never" })],
+    ["a run that ended before it started", run({ started_day: "2026-12-05", ended_day: "2026-12-04" })],
+    ["a run that began after the range", run({ started_day: "2027-03-01" })],
+    ["a run that ended before the range", run({ started_day: "2026-10-01", ended_day: "2026-11-02" })],
+  ])("refuses %s", (_name, row) => {
+    expect(kindOfSync(() => readOathRunsLayer([row], FROM, TO))).toBe("BAD_REPLY")
+  })
+})
+
 describe("readCalendarRange", () => {
+  it("reads the regions and the Oath runs of a whole answer", () => {
+    const data = readCalendarRange(reply({ layers: { study: [], oath: [], regions: [region()], oath_runs: [run()] } }), FROM, TO)
+    expect(data.regions).toHaveLength(1)
+    expect(data.regions[0]?.regionKey).toBe("python/A")
+    expect(data.oathRuns).toEqual([{ startedDay: "2026-12-02", endedDay: null }])
+    const older = readCalendarRange(reply(), FROM, TO)
+    expect(older.regions).toEqual([])
+    expect(older.oathRuns).toEqual([])
+  })
+
   it("reads a whole answer", () => {
     const data = readCalendarRange(reply(), FROM, TO)
     expect(data.from).toBe(FROM)

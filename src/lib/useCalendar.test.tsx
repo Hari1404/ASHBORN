@@ -57,7 +57,7 @@ const JANUARY = monthRange({ year: 2027, month: 1 })
 
 // the minutes of some days, as the database gives them (one session each)
 function data(range: { from: string; to: string }, minutes: Record<string, number> = {}): CalendarData {
-  return { from: range.from, to: range.to, study: new Map(Object.entries(minutes).map(([day, m]) => [day, { minutes: m, sessions: 1 }])), oath: new Map(), settings: null }
+  return { from: range.from, to: range.to, study: new Map(Object.entries(minutes).map(([day, m]) => [day, { minutes: m, sessions: 1 }])), oath: new Map(), regions: [], oathRuns: [], settings: null }
 }
 
 const SETTINGS: FloorSetting[] = [

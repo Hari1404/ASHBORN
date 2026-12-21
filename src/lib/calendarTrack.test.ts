@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { TIER1_SUBJECTS } from "../data/learn/tier1"
 import { buildLearnIndex, regionLimitDays, type LearnFacts } from "@/lib/learnRules"
-import { oathRunOfDay, trackRegions } from "@/lib/calendarTrack"
+import { learnFactsOfRegions, oathDayOf, oathRunOfDay, regionWords, trackRegions } from "@/lib/calendarTrack"
 
 const index = buildLearnIndex(TIER1_SUBJECTS, {}, {})
 const facts = (regions: Record<string, unknown>) => ({ regions }) as unknown as LearnFacts
@@ -28,5 +28,39 @@ describe("oathRunOfDay", () => {
   it("says kept, broke and nothing", () => {
     const at = (day: string) => oathRunOfDay(runs, day, "2026-12-10")
     expect([at("2026-12-04"), at("2026-12-05"), at("2026-12-06"), at("2026-12-10"), at("2026-12-11")]).toEqual(["kept", "broke", null, "kept", null])
+  })
+})
+
+describe("oathDayOf", () => {
+  const runs = [{ startedDay: "2026-12-01", endedDay: "2026-12-05" }, { startedDay: "2026-12-07", endedDay: null }]
+  it("counts the days of a run, the first day is day 1", () => {
+    expect(oathDayOf(runs, "2026-12-01", "2026-12-10")).toEqual({ state: "kept", n: 1 })
+    expect(oathDayOf(runs, "2026-12-04", "2026-12-10")).toEqual({ state: "kept", n: 4 })
+    expect(oathDayOf(runs, "2026-12-10", "2026-12-10")).toEqual({ state: "kept", n: 4 })
+  })
+  it("says broke on the day a run ended, nothing between runs and nothing after today", () => {
+    expect(oathDayOf(runs, "2026-12-05", "2026-12-10")).toEqual({ state: "broke", n: 0 })
+    expect(oathDayOf(runs, "2026-12-06", "2026-12-10")).toBeNull()
+    expect(oathDayOf(runs, "2026-12-11", "2026-12-10")).toBeNull()
+    expect(oathDayOf([], "2026-12-04", "2026-12-10")).toBeNull()
+  })
+  it("calls the day a run ended and a new one began broke, and counts the new run from the next day", () => {
+    const same = [{ startedDay: "2026-12-01", endedDay: "2026-12-05" }, { startedDay: "2026-12-05", endedDay: null }]
+    expect(oathDayOf(same, "2026-12-05", "2026-12-10")).toEqual({ state: "broke", n: 0 })
+    expect(oathDayOf(same, "2026-12-06", "2026-12-10")).toEqual({ state: "kept", n: 2 })
+  })
+})
+
+describe("learnFactsOfRegions and regionWords", () => {
+  it("makes the facts of Learn from the rows, so that trackRegions can run on them", () => {
+    const facts = learnFactsOfRegions([{ regionKey: "python/A", startedDay: "2026-12-01", gatePassedDay: "2026-12-07", gateSetAsideDay: null }])
+    expect(facts.regions["python/A"]).toEqual({ startedDay: "2026-12-01", gatePassedDay: "2026-12-07", gateSetAsideDay: null })
+    expect(trackRegions(index, facts, "2026-12-01", "2026-12-31", "2026-12-11").map((r) => r.key)).toEqual(["python/A"])
+  })
+  it("gives the code, the name and the title of a region, and the key itself for one it does not know", () => {
+    expect(regionWords(index, "python/A")).toEqual({ code: "PY\u00b7A", name: "Python A", title: "Values and variables" })
+    expect(regionWords(index, "numpy/NP-B")).toMatchObject({ code: "NP\u00b7B", name: "NumPy B" })
+    expect(regionWords(index, "terminal/TA")).toMatchObject({ code: "TM\u00b7A", name: "Terminal A" })
+    expect(regionWords(index, "nothing/Z")).toEqual({ code: "nothing/Z", name: "nothing/Z", title: "nothing/Z" })
   })
 })

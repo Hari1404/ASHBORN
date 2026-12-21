@@ -51,6 +51,8 @@ function data(range: { from: string; to: string }, minutes: Record<string, numbe
     to: range.to,
     study: new Map(Object.entries(minutes).map(([day, m]) => [day, { minutes: m, sessions: 1 }])),
     oath: new Map(Object.entries(oath)),
+    regions: [],
+    oathRuns: [],
     settings: null,
   }
 }
