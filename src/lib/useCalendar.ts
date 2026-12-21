@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarError, calendarRange, type CalendarErrorKind } from "@/lib/calendarApi"
-import { CALENDAR_LAYERS, type CalendarContext } from "@/lib/calendarLayers"
+import { CALENDAR_LAYERS, yearConditionOf, type CalendarContext, type YearLayerId } from "@/lib/calendarLayers"
 import { addMonths, conditionOfDay, floorIndexOf, monthRange, yearMonthOf, yearRange, type CalendarData, type YearMonth } from "@/lib/calendarRules"
 import { cutoffsOfDay, readConditionFloors } from "@/lib/conditionFloors"
 import type { FloorsLoaded } from "@/lib/floorsApi"
@@ -9,11 +9,12 @@ import type { OverviewCondition } from "@/lib/overviewCondition"
 import { deviceTimeZone } from "@/lib/timerApi"
 
 // AB:CALENDAR.HOOK:START
-// The state of the Calendar screen (DECISIONS_CALENDAR.md): which view (Month or Year), which month, which day is selected, which layers are on, and the facts of the days on the screen.
+// The state of the Calendar screen (DECISIONS_CALENDAR.md): which view (Month, Track or Year), which month, which day is selected, which layer the Month shows and which the Year shows, and the facts of the days on the screen.
 // It READS only. The facts come from calendarRange (one call for the days of the view) and the floor of every day from readConditionFloors (the same shared reader the Overview uses, which never throws: no floor reads as the fallback numbers). The colour of a day is conditionOfDay with the cut-offs of its floor, so it is the colour the Overview gives the same day.
 // "Loading" is not a flag that is set: it is the difference between the range the screen asks for and the range that arrived, so an answer that comes late for a range the person has already left never shows (it is kept under its own range and not used). Nothing here is saved: the view, the month and the layers start the same every time (DECISIONS_CALENDAR.md section 9).
 
-export type CalendarView = "month" | "year"
+// Track draws the same month as the Month view (the same range, so the two views share one call), but as lines and bars.
+export type CalendarView = "month" | "track" | "year"
 export type CalendarStatus = "loading" | "ready" | "error"
 
 export type CalendarUse = {
@@ -21,7 +22,7 @@ export type CalendarUse = {
   setView: (view: CalendarView) => void
   // the month shown (the year shown, in the Year view)
   ym: YearMonth
-  // one month (Month view) or one year (Year view) forward (1) or back (-1)
+  // one month (Month and Track) or one year (Year) forward (1) or back (-1)
   step: (direction: 1 | -1) => void
   goToday: () => void
   // opens a day in the Month view and selects it (the Year view uses this)
@@ -32,7 +33,11 @@ export type CalendarUse = {
   selected: string | null
   select: (day: string | null) => void
   layersOn: Readonly<Record<string, boolean>>
-  toggleLayer: (id: string) => void
+  // the Month shows ONE layer at a time: this turns that layer on and every other off
+  chooseLayer: (id: string) => void
+  // what the squares of the Year show (the colour of the day first)
+  yearLayer: YearLayerId
+  setYearLayer: (id: YearLayerId) => void
   status: CalendarStatus
   errorKind: CalendarErrorKind | null
   retry: () => void
@@ -40,6 +45,8 @@ export type CalendarUse = {
   context: CalendarContext | null
   // the condition (colour) of a day, or null for a day in the future and while the facts have not arrived
   conditionOf: (day: string) => OverviewCondition | null
+  // the colour a square of the Year shows: conditionOf for the colour of the day; kept, level or verdict as one of the same four for a layer
+  yearConditionOf: (day: string) => OverviewCondition | null
 }
 
 type Loaded = { key: string; data: CalendarData; floors: FloorsLoaded | null }
@@ -65,11 +72,12 @@ export function useCalendar(): CalendarUse {
   const [ym, setYm] = useState<YearMonth>(() => yearMonthOf(today))
   const [selected, setSelected] = useState<string | null>(null)
   const [layersOn, setLayersOn] = useState<Record<string, boolean>>(initialLayers)
+  const [yearLayer, setYearLayer] = useState<YearLayerId>("study")
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [failed, setFailed] = useState<{ key: string; kind: CalendarErrorKind } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
-  const range = view === "month" ? monthRange(ym) : yearRange(ym.year)
+  const range = view === "year" ? yearRange(ym.year) : monthRange(ym)
   const { from, to } = range
   const key = from + "/" + to
   // A failure of a range is old once a new call for that range is on its way (the person left the month and came back, or pressed Try again): it must not be shown as the answer to the new call. So the failure is dropped in the same draw in which the call changes (the state is settled while drawing, as in OathBath.tsx).
@@ -121,7 +129,7 @@ export function useCalendar(): CalendarUse {
   }, [])
   const step = useCallback(
     (direction: 1 | -1) => {
-      setYm((current) => addMonths(current, view === "month" ? direction : direction * 12))
+      setYm((current) => addMonths(current, view === "year" ? direction * 12 : direction))
       setSelected(null)
     },
     [view],
@@ -142,9 +150,13 @@ export function useCalendar(): CalendarUse {
     setYm(next)
     setSelected(null)
   }, [])
-  const toggleLayer = useCallback((id: string) => {
-    setLayersOn((current) => ({ ...current, [id]: !current[id] }))
+  const chooseLayer = useCallback((id: string) => {
+    setLayersOn(Object.fromEntries(CALENDAR_LAYERS.map((layer) => [layer.id, layer.id === id])))
   }, [])
+  const yearConditionOfDay = useCallback(
+    (day: string): OverviewCondition | null => (context === null ? null : yearConditionOf(yearLayer, day, context, conditionOf(day))),
+    [context, conditionOf, yearLayer],
+  )
   const retry = useCallback(() => {
     setFailed(null)
     setAttempt((n) => n + 1)
@@ -162,12 +174,15 @@ export function useCalendar(): CalendarUse {
     selected,
     select: setSelected,
     layersOn,
-    toggleLayer,
+    chooseLayer,
+    yearLayer,
+    setYearLayer,
     status,
     errorKind: failed !== null && failed.key === key ? failed.kind : null,
     retry,
     context,
     conditionOf,
+    yearConditionOf: yearConditionOfDay,
   }
 }
 // AB:CALENDAR.HOOK:END

@@ -1,8 +1,9 @@
 import { useEffect, type CSSProperties } from "react"
+import { CalendarIconPicture } from "@/components/CalendarBadges"
 import CalendarMonth from "@/components/CalendarMonth"
 import CalendarYear from "@/components/CalendarYear"
 import { calendarErrorText } from "@/lib/calendarApi"
-import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, conditionVarName, studyLine } from "@/lib/calendarLayers"
+import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, conditionVarName, studyLine } from "@/lib/calendarLayers"
 import { MONTH_NAMES, dayInWords, monthRange, monthTitle, periodLine, weekSummary, yearRange, firstOfMonth, daysInMonth } from "@/lib/calendarRules"
 import { OVERVIEW_CONDITIONS, dayPaletteOf, type OverviewCondition } from "@/lib/overviewCondition"
 import { useCalendar } from "@/lib/useCalendar"
@@ -10,9 +11,9 @@ import { addDays } from "@/lib/floorsRules"
 import "../calendar.css"
 
 // AB:CALENDAR.SCREEN:START
-// The Calendar screen (#calendar, DECISIONS_CALENDAR.md): the title and the view buttons, the month or year arrows, the chips of the layers, one line about the period, the Month or the Year view, the card of the selected day and the legend. It only READS (useCalendar). The menu (AppMenu) sits beside it, in the top right corner, as for the other screens, so the head leaves room for it.
+// The Calendar screen (#calendar, DECISIONS_CALENDAR.md): the title and the view buttons, the month or year arrows, the chips (the Month shows one layer at a time; the Year shows the colour of the day or one layer), one line about the period, the Month or the Year view, the card of the selected day and the legend. It only READS (useCalendar). The menu (AppMenu) sits beside it, in the top right corner, as for the other screens, so the head leaves room for it.
 // The background is plain css (calendar.css): two soft glows in the colours of TODAY's condition, which this file hands to the css as variables from the palette of the Overview (dayPaletteOf), so the Calendar changes mood with the floor rules and the colours are written once. Nothing moves.
-// Everything on the page that says a word about a day comes from the layers (calendarLayers.ts): the chips are CALENDAR_LAYERS, the badges and the lines of the card are theirs. A new layer needs no change here.
+// Everything on the page that says a word about a day comes from the layers (calendarLayers.ts): the chips of the Month are CALENDAR_LAYERS, the badges and the lines of the card are theirs (the card lists the lines of ALL layers, also of the ones that are not on). A new layer needs no change here (the Year has its own short list, YEAR_LAYERS).
 // Escape closes the card of a day. Track is shown shut: it needs the learning regions (DECISIONS_CALENDAR.md section 9).
 const LEGEND: readonly OverviewCondition[] = ["good", "okay", "notEnough", "unknown"]
 
@@ -49,6 +50,8 @@ export default function CalendarScreen() {
       say = periodLine(weekSummary(days, context.data, today))
     }
   }
+
+  if (view === "year" && status === "ready" && cal.yearLayer !== "study") say = YEAR_SENTENCE[cal.yearLayer]
 
   const title = view === "month" ? monthTitle(ym) : String(ym.year)
   const monthWord = MONTH_NAMES[ym.month - 1] ?? ""
@@ -95,11 +98,17 @@ export default function CalendarScreen() {
           {say}
         </p>
         <div className="ab-cal-chips" role="group" aria-label="Layers">
-          {CALENDAR_LAYERS.map((layer) => (
-            <button type="button" key={layer.id} aria-pressed={cal.layersOn[layer.id] === true} onClick={() => cal.toggleLayer(layer.id)}>
-              {layer.label}
-            </button>
-          ))}
+          {view === "year"
+            ? YEAR_LAYERS.map((layer) => (
+                <button type="button" key={layer.id} aria-pressed={cal.yearLayer === layer.id} onClick={() => cal.setYearLayer(layer.id)}>
+                  {layer.label}
+                </button>
+              ))
+            : CALENDAR_LAYERS.map((layer) => (
+                <button type="button" key={layer.id} aria-pressed={cal.layersOn[layer.id] === true} onClick={() => cal.chooseLayer(layer.id)}>
+                  {layer.label}
+                </button>
+              ))}
         </div>
         {status === "error" ? (
           <div className="ab-cal-error" role="alert">
@@ -112,7 +121,7 @@ export default function CalendarScreen() {
         {view === "month" ? (
           <CalendarMonth ym={ym} context={context} today={today} selected={selected} layersOn={cal.layersOn} conditionOf={cal.conditionOf} onSelect={cal.select} />
         ) : (
-          <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.conditionOf} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
+          <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.yearConditionOf} layer={cal.yearLayer} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
         )}
         {selected !== null && context !== null && view === "month" && selected >= range.from && selected <= range.to ? (
           <section className="ab-cal-card" aria-label="The day" data-condition={cal.conditionOf(selected) ?? undefined}>
@@ -124,7 +133,7 @@ export default function CalendarScreen() {
             </div>
             <p className="ab-cal-cardstudy">{studyLine(selected, context, cal.conditionOf(selected))}</p>
             <ul>
-              {CALENDAR_LAYERS.flatMap((layer) => (cal.layersOn[layer.id] === true ? layer.lines(selected, context).map((line) => ({ key: layer.id + line, line })) : [])).map((item) => (
+              {CALENDAR_LAYERS.flatMap((layer) => layer.lines(selected, context).map((line) => ({ key: layer.id + line, line }))).map((item) => (
                 <li key={item.key}>{item.line}</li>
               ))}
             </ul>
@@ -151,6 +160,24 @@ export default function CalendarScreen() {
               </span>
             ))}
             <small>Sleep, water and face washes. A ring on the face is a bath.</small>
+          </div>
+          <div>
+            <h3>Floors</h3>
+            {(
+              [
+                ["hit", "floor", "Hit"],
+                ["skip", "skip", "Skip used"],
+                ["miss", "miss", "Missed"],
+              ] as const
+            ).map(([tone, icon, word]) => (
+              <span key={tone} className="ab-cal-key">
+                <span className="ab-cal-bd" data-tone={tone}>
+                  <CalendarIconPicture icon={icon} />
+                </span>
+                {word}
+              </span>
+            ))}
+            <small>A miss ends the attempt.</small>
           </div>
         </div>
       </div>

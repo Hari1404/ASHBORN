@@ -3,6 +3,8 @@ import { TIER1_SUBJECTS } from "../data/learn/tier1"
 import { buildLearnIndex, regionLimitDays, type LearnFacts } from "@/lib/learnRules"
 import { learnFactsOfRegions, oathDayOf, oathRunOfDay, regionWords, trackRegions } from "@/lib/calendarTrack"
 
+// AB:CALENDAR.TESTS:START
+// Tests of the rules of the Track view (src/lib/calendarTrack.ts).
 const index = buildLearnIndex(TIER1_SUBJECTS, {}, {})
 const facts = (regions: Record<string, unknown>) => ({ regions }) as unknown as LearnFacts
 const region = (startedDay: string, gatePassedDay: string | null = null, gateSetAsideDay: string | null = null) => ({ startedDay, gatePassedDay, gateSetAsideDay })
@@ -64,3 +66,4 @@ describe("learnFactsOfRegions and regionWords", () => {
     expect(regionWords(index, "nothing/Z")).toEqual({ code: "nothing/Z", name: "nothing/Z", title: "nothing/Z" })
   })
 })
+// AB:CALENDAR.TESTS:END

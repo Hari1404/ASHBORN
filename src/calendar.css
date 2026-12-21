@@ -5,7 +5,7 @@
 
 /* AB:CALENDAR.SCREEN:START */
 /* DECISIONS_CALENDAR.md. Month title and big numbers in Syne, everything else in Space Grotesk with tabular figures. The background is two soft glows in the colours of TODAY's condition (--ab-cal-beam and --ab-cal-accent, set by CalendarScreen.tsx from the palette of the Overview) on the page colour: no canvas, no script, no blur filter, no backdrop-filter, and nothing moves.
-   The colour of a day is data-condition on its tile (good, okay, notEnough, unknown) and its pattern is data-pattern (solid, dashes, dots): the four colours are --ab-cal-c-good, --ab-cal-c-okay, --ab-cal-c-not-enough and --ab-cal-c-unknown (written in lower case with a dash: notEnough is not-enough there, because the project checker reads a variable name only up to its first capital), set by the screen from the same palette. The badge look is data-tone (low, mediocre, good for the habits; hit, skip, miss, open, rest for the floor). A phone is under 700 px: four tiles to a row, the weekday on every tile, no header of weekdays. */
+   The colour of a day is data-condition on its tile (good, okay, notEnough, unknown) and its pattern is data-pattern (solid, dashes, dots): the four colours are --ab-cal-c-good, --ab-cal-c-okay, --ab-cal-c-not-enough and --ab-cal-c-unknown (written in lower case with a dash: notEnough is not-enough there, because the project checker reads a variable name only up to its first capital), set by the screen from the same palette. The badge look is data-tone (low, mediocre, good for the habits; hit, skip, miss, open, rest for the floor; oath and miss for the Oath). A phone is under 700 px: four tiles to a row, the weekday on every tile, no header of weekdays. */
 .ab-cal {
   --ab-cal-beam: #38bdf8;
   --ab-cal-accent: #a5d8ff;
@@ -13,6 +13,8 @@
   --ab-cal-c-okay: #f59e0b;
   --ab-cal-c-not-enough: #f43f5e;
   --ab-cal-c-unknown: #38bdf8;
+  /* the Oath has a colour of its own (orange): it is not one of the four colours of a day */
+  --ab-cal-oath: #f0772d;
   --ab-cal-page: #07080b;
   --ab-cal-ink: #eef0f4;
   --ab-cal-ink2: rgba(238, 240, 244, 0.66);
@@ -322,6 +324,9 @@
 .ab-cal-bd[data-tone="low"],
 .ab-cal-bd[data-tone="miss"] {
   --ab-cal-bd: var(--ab-cal-c-not-enough);
+}
+.ab-cal-bd[data-tone="oath"] {
+  --ab-cal-bd: var(--ab-cal-oath);
 }
 .ab-cal-bd[data-tone="skip"] {
   outline: 1px dashed var(--ab-cal-bd);

@@ -1,17 +1,18 @@
-import { floorOfDay, habitsOfDay, minutesText, type CalendarData, type FloorIndex } from "@/lib/calendarRules"
+import { floorAttemptDay, floorOfDay, habitsOfDay, minutesText, type CalendarData, type FloorIndex } from "@/lib/calendarRules"
+import { oathDayOf } from "@/lib/calendarTrack"
 import type { OverviewCondition } from "@/lib/overviewCondition"
 import { sleepText, waterMl, type HabitLevel } from "@/lib/oathMaths"
 
 // AB:CALENDAR.LAYERS:START
-// THE PLACE WHERE THE CALENDAR IS EXTENDED (DECISIONS_CALENDAR.md section 8). A layer is one kind of thing a day can show: the habits, the floor, and whatever the owner adds later. The screen draws the chips (on and off), the badges of every tile and the lines of the day card from CALENDAR_LAYERS and from nothing else, so a new layer is ONE new object in that list. The layer holds words and shapes; every number it needs comes from the facts (CalendarData) or from a settings record, never from here.
+// THE PLACE WHERE THE CALENDAR IS EXTENDED (DECISIONS_CALENDAR.md section 8). A layer is one kind of thing a day can show: the Oath, the habits, the floor, and whatever the owner adds later. The screen draws the chips (the Month shows one layer at a time), the badges of every tile and the lines of the day card from CALENDAR_LAYERS and from nothing else, so a new layer is ONE new object in that list. The layer holds words and shapes; every number it needs comes from the facts (CalendarData) or from a settings record, never from here.
 // How to add a layer, in full: (1) supabase/calendar.sql: one more key under layers. (2) calendarApi.ts: one more reader and one more field of CalendarData (calendarRules.ts). (3) here: one more object below. The test of this file walks the list and finds a layer that is broken (a repeated id, an empty label, a function that throws on a day with no facts).
 
 // What a layer is given about the day it draws.
 export type CalendarContext = { data: CalendarData; floors: FloorIndex; today: string }
 
 // The icons the screen can draw. A badge with an icon the screen does not know is drawn as its glyph, so a new layer needs no new picture.
-export type CalendarIcon = "sleep" | "water" | "face" | "floor"
-// tone: the look of the badge, put in data-tone. The css knows low, mediocre, good (habits) and hit, skip, miss, open, rest (floors); any other word is drawn plain.
+export type CalendarIcon = "sleep" | "water" | "face" | "floor" | "oath" | "skip" | "miss"
+// tone: the look of the badge, put in data-tone. The css knows low, mediocre, good (habits), hit, skip, miss, open, rest (floors) and oath, miss (the Oath); any other word is drawn plain.
 export type CalendarBadge = { key: string; icon?: CalendarIcon; glyph: string; tone: string; ring: boolean; text: string }
 
 export type CalendarLayer = {
@@ -28,6 +29,26 @@ export type CalendarLayer = {
 }
 
 const LEVEL_WORD: Record<HabitLevel, string> = { low: "low", mediocre: "mediocre", good: "good" }
+
+// ---- The Oath ----
+// Kept with the day of its run, or broken on the day a run ended (oathDayOf, calendarTrack.ts). Nothing is said when no run touches the days on screen: a person who never took the Oath is not told on every day that it was not taken.
+const oathLayer: CalendarLayer = {
+  id: "oath",
+  label: "Oath",
+  onAtFirst: false,
+  badges(day, ctx) {
+    const oath = oathDayOf(ctx.data.oathRuns, day, ctx.today)
+    if (oath === null) return []
+    if (oath.state === "broke") return [{ key: "oath", icon: "miss", glyph: "", tone: "miss", ring: false, text: "oath broken" }]
+    return [{ key: "oath", icon: "oath", glyph: String(oath.n), tone: "oath", ring: false, text: "oath kept, day " + String(oath.n) }]
+  },
+  lines(day, ctx) {
+    if (day > ctx.today || ctx.data.oathRuns.length === 0) return []
+    const oath = oathDayOf(ctx.data.oathRuns, day, ctx.today)
+    if (oath === null) return ["Oath: not taken"]
+    return [oath.state === "broke" ? "Oath broken, the count starts again" : "Oath kept, day " + String(oath.n)]
+  },
+}
 
 // ---- The habits: sleep, water, face washes ----
 const habitsLayer: CalendarLayer = {
@@ -62,21 +83,67 @@ const FLOOR_STATUS_WORD: Record<string, string> = { hit: "hit", skip: "skip used
 const floorLayer: CalendarLayer = {
   id: "floor",
   label: "Floors",
-  onAtFirst: true,
+  onAtFirst: false,
   badges(day, ctx) {
     const floor = floorOfDay(ctx.floors, day, ctx.today)
     if (floor === null) return []
     const tone = floor.status === "not_judged" ? "rest" : floor.status
-    return [{ key: "floor", icon: "floor", glyph: String(floor.floor), tone, ring: false, text: "floor " + String(floor.floor) + ", " + (FLOOR_STATUS_WORD[floor.status] ?? floor.status) }]
+    const icon: CalendarIcon = floor.status === "skip" || floor.status === "miss" ? floor.status : "floor"
+    return [{ key: "floor", icon, glyph: String(floor.floor), tone, ring: false, text: "floor " + String(floor.floor) + ", " + (FLOOR_STATUS_WORD[floor.status] ?? floor.status) }]
   },
   lines(day, ctx) {
     const floor = floorOfDay(ctx.floors, day, ctx.today)
-    return floor === null ? [] : ["Floor " + String(floor.floor) + ", " + (FLOOR_STATUS_WORD[floor.status] ?? floor.status)]
+    if (floor === null) return []
+    // the day of the attempt: the day a miss broke it still counts in the old attempt, the day after it is day 1 again
+    const n = floorAttemptDay(ctx.floors, day, ctx.today)
+    return ["Floor " + String(floor.floor) + (n === null ? "" : ", day " + String(n)) + ", " + (FLOOR_STATUS_WORD[floor.status] ?? floor.status) + (floor.status === "miss" ? ": back to day 1" : "")]
   },
 }
 
 // THE LIST. The order is the order of the chips, of the badges on a tile and of the lines of the card. A new layer is one more object in this list.
-export const CALENDAR_LAYERS: readonly CalendarLayer[] = [habitsLayer, floorLayer]
+export const CALENDAR_LAYERS: readonly CalendarLayer[] = [oathLayer, habitsLayer, floorLayer]
+
+// ---- The layers of the Year ----
+// The squares of the Year show ONE thing at a time: the colour of the day, or one layer as a colour of the same four (kept, hit, all good is good; skip used, some good is okay; broken, missed, none good is not enough; nothing to say is empty).
+export type YearLayerId = "study" | "oath" | "habits" | "floor"
+export const YEAR_LAYERS: readonly { id: YearLayerId; label: string }[] = [
+  { id: "study", label: "Day colour" },
+  { id: "oath", label: "Oath" },
+  { id: "habits", label: "Habits" },
+  { id: "floor", label: "Floors" },
+]
+// the line under the title (the colour of the day has the line about the period there)
+export const YEAR_SENTENCE: Readonly<Record<YearLayerId, string>> = {
+  study: "",
+  oath: "Squares show the Oath: kept or broken. Empty: not taken.",
+  habits: "Squares show habits: all good, some good, none good. Empty: nothing entered.",
+  floor: "Squares show Floors: hit, skip used, missed (the attempt ends). Empty: no verdict.",
+}
+// what a screen reader hears for a square
+export const YEAR_WORDS: Readonly<Record<Exclude<YearLayerId, "study">, Record<OverviewCondition, string>>> = {
+  oath: { good: "oath kept", okay: "oath kept", notEnough: "oath broken", unknown: "no oath" },
+  habits: { good: "all habits good", okay: "some habits good", notEnough: "no habit good", unknown: "no habits entered" },
+  floor: { good: "floor hit", okay: "skip used", notEnough: "floor missed", unknown: "no floor verdict" },
+}
+
+// The colour of one square of the Year: null for a day to come. "study" is the colour of the day (given by the caller).
+export function yearConditionOf(layer: YearLayerId, day: string, ctx: CalendarContext, study: OverviewCondition | null): OverviewCondition | null {
+  if (day > ctx.today) return null
+  if (layer === "study") return study
+  if (layer === "oath") {
+    const oath = oathDayOf(ctx.data.oathRuns, day, ctx.today)
+    return oath === null ? "unknown" : oath.state === "kept" ? "good" : "notEnough"
+  }
+  if (layer === "habits") {
+    const habits = habitsOfDay(day, ctx.today, ctx.data.oath.get(day), ctx.data.settings)
+    const levels = habits === null ? [] : [habits.sleep, habits.water, habits.face].filter((level) => level !== null)
+    if (levels.length === 0) return "unknown"
+    const good = levels.filter((level) => level === "good").length
+    return good === levels.length ? "good" : good > 0 ? "okay" : "notEnough"
+  }
+  const status = floorOfDay(ctx.floors, day, ctx.today)?.status
+  return status === "hit" ? "good" : status === "skip" ? "okay" : status === "miss" ? "notEnough" : "unknown"
+}
 
 // ---- The look of the colour of a day (a pattern as well, so that colour is never the only sign) ----
 export type CalendarPattern = "solid" | "dashes" | "dots" | "none"

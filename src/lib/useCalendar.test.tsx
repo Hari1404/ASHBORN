@@ -601,40 +601,67 @@ describe("useCalendar: moving about", () => {
 })
 
 describe("useCalendar: the layers", () => {
-  it("switches one layer off and on again and leaves the others as they were", () => {
+  const on = () => Object.entries(latest.layersOn).filter(([, is]) => is).map(([id]) => id)
+
+  it("shows one layer at a time in the Month: choosing one turns every other off", () => {
     render()
-    const first = CALENDAR_LAYERS[0]
-    if (first === undefined) throw new Error("the list of layers is empty")
-    const others = CALENDAR_LAYERS.slice(1)
-    act(() => latest.toggleLayer(first.id))
-    expect(latest.layersOn[first.id]).toBe(!first.onAtFirst)
-    for (const layer of others) expect(latest.layersOn[layer.id]).toBe(layer.onAtFirst)
-    act(() => latest.toggleLayer(first.id))
-    expect(latest.layersOn[first.id]).toBe(first.onAtFirst)
+    expect(on()).toEqual(["habits"])
+    for (const layer of CALENDAR_LAYERS) {
+      act(() => latest.chooseLayer(layer.id))
+      expect(on()).toEqual([layer.id])
+    }
   })
 
-  it("makes no new call, and keeps the same facts and colour function, when a layer is switched", async () => {
+  it("makes no new call, and keeps the same facts and colour function, when a layer is chosen", async () => {
     render()
     await answer(0, data(DECEMBER, { "2026-12-10": 100 }))
     const context = latest.context
     const conditionOf = latest.conditionOf
-    const first = CALENDAR_LAYERS[0]
-    if (first === undefined) throw new Error("the list of layers is empty")
-    act(() => latest.toggleLayer(first.id))
+    act(() => latest.chooseLayer("oath"))
+    act(() => latest.setYearLayer("floor"))
     expect(api.calls).toHaveLength(1)
     expect(latest.context).toBe(context)
     expect(latest.conditionOf).toBe(conditionOf)
   })
 
-  it("keeps the layers when the month or the view changes", () => {
+  it("keeps the chosen layers when the month or the view changes", () => {
     render()
-    const first = CALENDAR_LAYERS[0]
-    if (first === undefined) throw new Error("the list of layers is empty")
-    act(() => latest.toggleLayer(first.id))
+    act(() => latest.chooseLayer("oath"))
+    act(() => latest.setYearLayer("oath"))
     act(() => latest.step(1))
     act(() => latest.setView("year"))
     act(() => latest.goToday())
-    expect(latest.layersOn[first.id]).toBe(!first.onAtFirst)
+    expect(on()).toEqual(["oath"])
+    expect(latest.yearLayer).toBe("oath")
+  })
+
+  it("gives the Year the colour of the day at first, and the colour of the chosen layer after that", async () => {
+    render()
+    expect(latest.yearLayer).toBe("study")
+    expect(latest.yearConditionOf("2026-12-10")).toBeNull()
+    await answer(0, { ...data(DECEMBER, { "2026-12-10": 100 }), oathRuns: [{ startedDay: "2026-12-10", endedDay: null }] })
+    expect(latest.yearConditionOf("2026-12-10")).toBe(latest.conditionOf("2026-12-10"))
+    act(() => latest.setYearLayer("oath"))
+    expect(latest.yearConditionOf("2026-12-10")).toBe("good")
+    expect(latest.yearConditionOf("2026-12-09")).toBe("unknown")
+  })
+})
+
+describe("useCalendar: the Track view", () => {
+  it("asks for the same days as the Month, so changing between them asks for nothing more", async () => {
+    render()
+    await answer(0, data(DECEMBER, {}))
+    act(() => latest.setView("track"))
+    expect(latest.view).toBe("track")
+    expect(latest.status).toBe("ready")
+    expect(api.calls).toHaveLength(1)
+  })
+
+  it("steps one month at a time, as the Month does", () => {
+    render()
+    act(() => latest.setView("track"))
+    act(() => latest.step(-1))
+    expect(latest.ym).toEqual({ year: 2026, month: 11 })
   })
 })
 // AB:CALENDAR.TESTS:END

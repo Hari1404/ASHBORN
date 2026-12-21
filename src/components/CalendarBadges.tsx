@@ -14,6 +14,20 @@ const ICON_PATHS: Record<CalendarIcon, React.ReactNode> = {
     </>
   ),
   floor: <path fill="currentColor" d="M12 2c1 4 6 6.5 6 12.2A6 6 0 0 1 6 14.2C6 11.3 7.6 9.6 9 8c.2 1.8.9 2.8 2 3.2C10.6 7.8 10.8 4.6 12 2z" />,
+  oath: <path fill="currentColor" d="M12 2l8 3v6c0 5-3.4 8.6-8 11-4.6-2.4-8-6-8-11V5z" />,
+  skip: <path fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" d="M5 6l7 6-7 6M12 6l7 6-7 6" />,
+  miss: <path fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />,
+}
+
+// The icons that are followed by a number: the floor (also when the day was a skip or a miss) and the day of the Oath.
+const WITH_NUMBER: readonly CalendarIcon[] = ["floor", "skip", "miss", "oath"]
+
+export function CalendarIconPicture({ icon }: { icon: CalendarIcon }) {
+  return (
+    <svg viewBox="0 0 24 24" focusable="false">
+      {ICON_PATHS[icon]}
+    </svg>
+  )
 }
 
 export default function CalendarBadges({ badges }: { badges: readonly CalendarBadge[] }) {
@@ -21,17 +35,15 @@ export default function CalendarBadges({ badges }: { badges: readonly CalendarBa
   return (
     <span className="ab-cal-badges" aria-hidden="true">
       {badges.map((badge) => {
-        const path = badge.icon === undefined ? undefined : ICON_PATHS[badge.icon]
+        const icon = badge.icon !== undefined && ICON_PATHS[badge.icon] !== undefined ? badge.icon : undefined
         return (
           <span key={badge.key} className="ab-cal-bd" data-tone={badge.tone} data-ring={badge.ring ? "on" : undefined} data-kind={badge.icon ?? "glyph"}>
-            {path === undefined ? (
+            {icon === undefined ? (
               <b>{badge.glyph}</b>
             ) : (
               <>
-                <svg viewBox="0 0 24 24" focusable="false">
-                  {path}
-                </svg>
-                {badge.icon === "floor" ? <b>{badge.glyph}</b> : null}
+                <CalendarIconPicture icon={icon} />
+                {WITH_NUMBER.includes(icon) && badge.glyph !== "" ? <b>{badge.glyph}</b> : null}
               </>
             )}
           </span>

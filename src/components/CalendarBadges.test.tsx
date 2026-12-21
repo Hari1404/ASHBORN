@@ -46,7 +46,7 @@ describe("CalendarBadges", () => {
     expect(found.map((el) => el.getAttribute("data-kind"))).toEqual(["sleep", "water", "face"])
   })
 
-  it.each(["water", "sleep", "face", "floor"] as CalendarIcon[])("draws a picture for the icon %s", (icon) => {
+  it.each(["water", "sleep", "face", "floor", "oath", "skip", "miss"] as CalendarIcon[])("draws a picture for the icon %s", (icon) => {
     const view = show([badge({ key: icon, icon, glyph: "7" })])
     const svg = view.querySelector(".ab-cal-bd svg")
     expect(svg).not.toBeNull()

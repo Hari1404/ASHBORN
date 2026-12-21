@@ -4,7 +4,9 @@ import { regionDays, type LearnFacts, type LearnIndex, type RegionDaysTone } fro
 
 // AB:CALENDAR.TRACK:START
 // The rules of the Track view (pure: no screen, no database call, no clock). A day is YYYY-MM-DD. The days and the tone of a region are those of Learn (regionDays), so the two screens cannot differ.
-export type TrackRegion = { key: string; from: string; to: string; days: number; tone: RegionDaysTone }
+// state: "open" while the gate is not passed or set aside (the row runs to today), "passed" or "aside" once it is (the row ends on that day). The tone is the one of Learn (a region passed after its limit is "late" as a record).
+export type TrackRegionState = "open" | "passed" | "aside"
+export type TrackRegion = { key: string; from: string; to: string; days: number; tone: RegionDaysTone; state: TrackRegionState }
 export type OathRunDays = { startedDay: string; endedDay: string | null }
 
 // One row per region that was running on any day of the range, oldest start first. A region that is still open runs to today.
@@ -14,7 +16,8 @@ export function trackRegions(index: LearnIndex, facts: LearnFacts, from: string,
     const state = regionDays(index, key, facts, today)
     if (f === undefined || state === null) continue
     const end = f.gatePassedDay ?? f.gateSetAsideDay ?? today
-    if (f.startedDay <= to && end >= from) rows.push({ key, from: f.startedDay, to: end, days: state.days, tone: state.tone })
+    const ended: TrackRegionState = f.gatePassedDay != null ? "passed" : f.gateSetAsideDay != null ? "aside" : "open"
+    if (f.startedDay <= to && end >= from) rows.push({ key, from: f.startedDay, to: end, days: state.days, tone: state.tone, state: ended })
   }
   return rows.sort((a, b) => a.from.localeCompare(b.from) || a.key.localeCompare(b.key))
 }

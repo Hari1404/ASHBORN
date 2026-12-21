@@ -269,31 +269,53 @@ describe("CalendarScreen: moving about", () => {
 })
 
 describe("CalendarScreen: the layers", () => {
-  it("draws the badges of the layers that are on, and takes them off with the chip", async () => {
+  it("draws the badges of one layer at a time: the habits at first, then what the chip says", async () => {
     api.floors = () => Promise.resolve(ON_FLOOR_ONE)
     const view = open()
-    await answer(0, data(DECEMBER))
-    // the badges of the days only (the legend draws three samples of its own): 3 habit badges on 15 December, and a floor badge on each of the 20 days from 1 to 20 December
+    await answer(0, { ...data(DECEMBER), oathRuns: [{ startedDay: "2026-12-18", endedDay: null }] })
+    // the badges of the days only (the legend draws samples of its own): 3 habit badges on 15 December, a floor badge on each of the 20 days from 1 to 20 December, an Oath badge on 18, 19 and 20 December
     const badges = () => view.querySelectorAll(".ab-cal-month .ab-cal-bd")
-    expect(badges()).toHaveLength(23)
-    press(button(view, "Floors"))
-    expect(button(view, "Floors").getAttribute("aria-pressed")).toBe("false")
+    const pressed = () => [...view.querySelectorAll('.ab-cal-chips button[aria-pressed="true"]')].map((el) => el.textContent)
+    expect(pressed()).toEqual(["Habits"])
     expect(badges()).toHaveLength(3)
-    press(button(view, "Habits"))
-    expect(badges()).toHaveLength(0)
     press(button(view, "Floors"))
+    expect(pressed()).toEqual(["Floors"])
     expect(badges()).toHaveLength(20)
+    press(button(view, "Oath"))
+    expect(pressed()).toEqual(["Oath"])
+    expect([...badges()].map((el) => el.textContent)).toEqual(["1", "2", "3"])
+    press(button(view, "Oath"))
+    expect(pressed()).toEqual(["Oath"])
   })
 
   it("asks for nothing more when a layer is switched", async () => {
     const view = await ready()
-    press(button(view, "Habits"))
+    press(button(view, "Oath"))
     expect(api.calls).toHaveLength(1)
   })
 })
 
+describe("CalendarScreen: the layers of the Year", () => {
+  it("offers the colour of the day, the Oath, the habits and the floors, one at a time, and says what the squares show", async () => {
+    const view = await ready()
+    press(button(view, "Year"))
+    await answer(1, { ...data(yearRange(2026)), oathRuns: [{ startedDay: "2026-12-01", endedDay: "2026-12-05" }] })
+    const chips = () => [...view.querySelectorAll(".ab-cal-chips button")]
+    expect(chips().map((el) => el.textContent)).toEqual(["Day colour", "Oath", "Habits", "Floors"])
+    expect(chips().map((el) => el.getAttribute("aria-pressed"))).toEqual(["true", "false", "false", "false"])
+    press(button(view, "Oath"))
+    expect(chips().map((el) => el.getAttribute("aria-pressed"))).toEqual(["false", "true", "false", "false"])
+    expect(text(view, ".ab-cal-say")).toBe("Squares show the Oath: kept or broken. Empty: not taken.")
+    expect(byLabel(view, "Thursday 3 December 2026, oath kept").getAttribute("data-condition")).toBe("good")
+    expect(byLabel(view, "Saturday 5 December 2026, oath broken").getAttribute("data-condition")).toBe("notEnough")
+    expect(byLabel(view, "Sunday 6 December 2026, no oath").getAttribute("data-condition")).toBe("unknown")
+    press(button(view, "Day colour"))
+    expect(text(view, ".ab-cal-say")).toBe("4 of 354 days studied · 5 h 10 min")
+  })
+})
+
 describe("CalendarScreen: the card of a day", () => {
-  it("opens under the grid when a tile is pressed, with the day, the study and the lines of the layers that are on", async () => {
+  it("opens under the grid when a tile is pressed, with the day, the study and the lines of every layer", async () => {
     const view = await ready()
     expect(view.querySelector(".ab-cal-card")).toBeNull()
     press(tile(view, "2026-12-15"))
@@ -315,12 +337,21 @@ describe("CalendarScreen: the card of a day", () => {
     expect(view.querySelector(".ab-cal-card")?.getAttribute("data-condition")).toBe("okay")
   })
 
-  it("leaves out the lines of a layer that is off, and has none for a day with nothing in the layers", async () => {
-    const view = await ready()
+  it("lists the lines of all layers whichever chip is on, the Oath first and the floor last, and none for a day with nothing", async () => {
+    api.floors = () => Promise.resolve(ON_FLOOR_ONE)
+    const view = open()
+    await answer(0, { ...data(DECEMBER), oathRuns: [{ startedDay: "2026-12-14", endedDay: null }] })
+    const lines = () => [...view.querySelectorAll(".ab-cal-card li")].map((el) => el.textContent)
     press(tile(view, "2026-12-15"))
-    press(button(view, "Habits"))
-    expect(view.querySelectorAll(".ab-cal-card li")).toHaveLength(0)
-    press(button(view, "Habits"))
+    expect(lines()).toHaveLength(5)
+    expect(lines()[0]).toBe("Oath kept, day 2")
+    expect(lines()[4]).toBe("Floor 1, not judged yet")
+    press(button(view, "Floors"))
+    expect(lines()).toHaveLength(5)
+  })
+
+  it("has no line of a layer for a day with nothing in any of them", async () => {
+    const view = await ready()
     press(tile(view, "2026-12-16"))
     expect(text(view, ".ab-cal-cardstudy")).toBe("No study")
     expect(view.querySelectorAll(".ab-cal-card li")).toHaveLength(0)
@@ -510,12 +541,13 @@ describe("CalendarScreen: the legend", () => {
     expect(view.textContent).toContain("The minutes follow the floor you are on.")
   })
 
-  it("names the three tones of a habit, and says what the ring is", () => {
+  it("names the three tones of a habit and the three of a floor, and says what the ring and a miss mean", () => {
     const view = open()
     const tones = [...view.querySelectorAll(".ab-cal-legend .ab-cal-bd")].map((el) => el.getAttribute("data-tone"))
-    expect(tones).toEqual(["good", "mediocre", "low"])
+    expect(tones).toEqual(["good", "mediocre", "low", "hit", "skip", "miss"])
     const words = [...view.querySelectorAll(".ab-cal-legend h3")].map((el) => el.textContent)
-    expect(words).toEqual(["Day colour", "Habits"])
+    expect(words).toEqual(["Day colour", "Habits", "Floors"])
+    expect(view.textContent).toContain("A miss ends the attempt.")
     expect(view.textContent).toContain("A ring on the face is a bath.")
     expect(view.textContent).toMatch(/Good\s*Mediocre\s*Low/)
   })

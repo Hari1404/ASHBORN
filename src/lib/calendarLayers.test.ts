@@ -1,20 +1,20 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, conditionVarName, studyLine, type CalendarBadge, type CalendarContext, type CalendarLayer } from "@/lib/calendarLayers"
-import { NO_CALENDAR_DATA, NO_FLOOR_INDEX, floorIndexOf, type CalendarData, type CalendarOathDay, type CalendarStudy } from "@/lib/calendarRules"
+import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, YEAR_WORDS, conditionVarName, studyLine, yearConditionOf, type CalendarBadge, type CalendarContext, type CalendarLayer } from "@/lib/calendarLayers"
+import { NO_CALENDAR_DATA, NO_FLOOR_INDEX, floorIndexOf, type CalendarData, type CalendarOathDay, type CalendarOathRun, type CalendarStudy } from "@/lib/calendarRules"
 import { createFloorsState, type DayResult, type FloorsState } from "@/lib/floorsRules"
 import { OVERVIEW_CONDITIONS, type OverviewCondition } from "@/lib/overviewCondition"
 
 // AB:CALENDAR.TESTS:START
-// Tests of the layers of the Calendar (src/lib/calendarLayers.ts, DECISIONS_CALENDAR.md section 8, CONNECTIONS.md C118): the walk over the whole registry that finds a broken layer, the words of the two layers that exist, and the ties between what the layers can give and what calendar.css draws.
+// Tests of the layers of the Calendar (src/lib/calendarLayers.ts, DECISIONS_CALENDAR.md section 8, CONNECTIONS.md C118): the walk over the whole registry that finds a broken layer, the words of the three layers that exist and of the layers of the Year, and the ties between what the layers can give and what calendar.css draws.
 const TODAY = "2026-12-20"
 const SEVEN = [
   { floor: 1, target: 60, days: 14, skips: 1 },
   { floor: 2, target: 90, days: 21, skips: 1 },
 ]
 
-function dataWith(parts: { study?: Record<string, CalendarStudy>; oath?: Record<string, CalendarOathDay>; settings?: CalendarData["settings"] }): CalendarData {
-  return { ...NO_CALENDAR_DATA, from: "2026-11-30", to: "2027-01-03", study: new Map(Object.entries(parts.study ?? {})), oath: new Map(Object.entries(parts.oath ?? {})), settings: parts.settings ?? null }
+function dataWith(parts: { study?: Record<string, CalendarStudy>; oath?: Record<string, CalendarOathDay>; oathRuns?: CalendarOathRun[]; settings?: CalendarData["settings"] }): CalendarData {
+  return { ...NO_CALENDAR_DATA, from: "2026-11-30", to: "2027-01-03", study: new Map(Object.entries(parts.study ?? {})), oath: new Map(Object.entries(parts.oath ?? {})), oathRuns: parts.oathRuns ?? [], settings: parts.settings ?? null }
 }
 function ctx(data: CalendarData, floors = NO_FLOOR_INDEX): CalendarContext {
   return { data, floors, today: TODAY }
@@ -34,8 +34,9 @@ function floorsWith(results: DayResult[]) {
 const DAYS = ["2020-01-01", "2026-11-30", "2026-12-01", "2026-12-10", "2026-12-19", TODAY, "2026-12-21", "2027-01-03", "2099-12-31"]
 
 describe("the registry of layers", () => {
-  it("has the habits and the floor, in that order", () => {
-    expect(CALENDAR_LAYERS.map((layer) => layer.id)).toEqual(["habits", "floor"])
+  it("has the Oath, the habits and the floor, in that order, and only the habits on at first", () => {
+    expect(CALENDAR_LAYERS.map((layer) => layer.id)).toEqual(["oath", "habits", "floor"])
+    expect(CALENDAR_LAYERS.filter((layer) => layer.onAtFirst).map((layer) => layer.id)).toEqual(["habits"])
   })
 
   it("gives every layer a different id of lower case letters and digits, a label and a first state", () => {
@@ -56,6 +57,7 @@ describe("the registry of layers", () => {
     dataWith({
       study: { "2026-12-10": { minutes: 95, sessions: 2 }, [TODAY]: { minutes: 10, sessions: 1 } },
       oath: { "2026-12-10": oathDay({ bathed: true }), "2026-12-19": oathDay({ sleepHalfHours: null, water: 0, face: 0 }), [TODAY]: oathDay({ water: 12, face: 9 }), "2026-12-21": oathDay() },
+      oathRuns: [{ startedDay: "2026-12-01", endedDay: "2026-12-12" }, { startedDay: "2026-12-14", endedDay: null }],
     }),
     floorsWith([result("2026-12-01", "hit"), result("2026-12-10", "skip"), result("2026-12-19", "miss")]),
   )
@@ -71,7 +73,8 @@ describe("the registry of layers", () => {
           expect(Array.isArray(lines)).toBe(true)
           for (const badge of badges) {
             expect(badge.key).not.toBe("")
-            expect(badge.glyph).not.toBe("")
+            // the glyph is the text of a badge whose icon the screen does not draw; a badge with an icon may have none (the broken Oath is only the red cross)
+            if (badge.icon === undefined) expect(badge.glyph).not.toBe("")
             expect(badge.tone).not.toBe("")
             expect(badge.text.trim()).not.toBe("")
             expect(typeof badge.ring).toBe("boolean")
@@ -192,8 +195,8 @@ describe("the floor layer", () => {
   const index = floorsWith([result("2026-12-01", "hit"), result("2026-12-02", "skip"), result("2026-12-03", "miss"), result("2026-12-04", "not_judged")])
   const context = ctx(NO_CALENDAR_DATA, index)
 
-  it("is on when the Calendar opens", () => {
-    expect(floor.onAtFirst).toBe(true)
+  it("is off when the Calendar opens (the Month shows one layer at a time)", () => {
+    expect(floor.onAtFirst).toBe(false)
     expect(floor.label).toBe("Floors")
   })
 
@@ -204,8 +207,8 @@ describe("the floor layer", () => {
     })
     expect(tones).toEqual([
       ["hit", "1", "floor", "floor"],
-      ["skip", "1", "floor", "floor"],
-      ["miss", "1", "floor", "floor"],
+      ["skip", "1", "skip", "floor"],
+      ["miss", "1", "miss", "floor"],
       ["rest", "1", "floor", "floor"],
       ["open", "1", "floor", "floor"],
     ])
@@ -213,9 +216,9 @@ describe("the floor layer", () => {
 
   it("says the verdict in words, on the badge and on the card", () => {
     const words = (day: string) => [floor.badges(day, context)[0]?.text, floor.lines(day, context)[0]]
-    expect(words("2026-12-01")).toEqual(["floor 1, hit", "Floor 1, hit"])
-    expect(words("2026-12-02")).toEqual(["floor 1, skip used", "Floor 1, skip used"])
-    expect(words("2026-12-03")).toEqual(["floor 1, broken, the attempt ended", "Floor 1, broken, the attempt ended"])
+    expect(words("2026-12-01")).toEqual(["floor 1, hit", "Floor 1, day 1, hit"])
+    expect(words("2026-12-02")).toEqual(["floor 1, skip used", "Floor 1, day 2, skip used"])
+    expect(words("2026-12-03")).toEqual(["floor 1, broken, the attempt ended", "Floor 1, day 3, broken, the attempt ended: back to day 1"])
     expect(words("2026-12-04")).toEqual(["floor 1, not judged", "Floor 1, not judged"])
     expect(words("2026-12-05")).toEqual(["floor 1, not judged yet", "Floor 1, not judged yet"])
   })
@@ -287,9 +290,9 @@ describe("the css knows what the layers give (calendar.css)", () => {
     ]
     const oath = Object.fromEntries(levels.map((level, i) => ["2026-12-0" + String(i + 1), level]))
     const floors = floorsWith([result("2026-12-01", "hit"), result("2026-12-02", "skip"), result("2026-12-03", "miss"), result("2026-12-04", "not_judged")])
-    const context = ctx(dataWith({ oath }), floors)
+    const context = ctx(dataWith({ oath, oathRuns: [{ startedDay: "2026-12-01", endedDay: "2026-12-03" }] }), floors)
     for (const layer of CALENDAR_LAYERS) for (const day of ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]) for (const badge of layer.badges(day, context)) tones.add(badge.tone)
-    expect([...tones].sort()).toEqual(["good", "hit", "low", "mediocre", "miss", "open", "rest", "skip"])
+    expect([...tones].sort()).toEqual(["good", "hit", "low", "mediocre", "miss", "oath", "open", "rest", "skip"])
     for (const tone of tones) expect(css).toContain('.ab-cal-bd[data-tone="' + tone + '"]')
     expect(css).toContain('.ab-cal-bd[data-ring="on"]')
   })
@@ -329,6 +332,74 @@ describe("the css knows what the layers give (calendar.css)", () => {
     }
     expect(css).toContain('.ab-cal-key[data-pattern="dashes"] i')
     expect(css).toContain('.ab-cal-key[data-pattern="dots"] i')
+  })
+})
+describe("the Oath layer", () => {
+  const oath = CALENDAR_LAYERS.find((layer) => layer.id === "oath")
+  if (oath === undefined) throw new Error("no Oath layer")
+  const runs = [{ startedDay: "2026-12-01", endedDay: "2026-12-05" }, { startedDay: "2026-12-07", endedDay: null }]
+  const context = ctx(dataWith({ oathRuns: runs }))
+
+  it("has its words and is off when the Calendar opens", () => {
+    expect(oath.label).toBe("Oath")
+    expect(oath.onAtFirst).toBe(false)
+  })
+
+  it("gives a kept day the day of its run, and the day a run ended a red cross", () => {
+    expect(oath.badges("2026-12-03", context)).toEqual([{ key: "oath", icon: "oath", glyph: "3", tone: "oath", ring: false, text: "oath kept, day 3" }])
+    expect(oath.badges("2026-12-05", context)).toEqual([{ key: "oath", icon: "miss", glyph: "", tone: "miss", ring: false, text: "oath broken" }])
+    expect(oath.badges("2026-12-06", context)).toEqual([])
+  })
+
+  it("says kept, broken and not taken in words on the card", () => {
+    expect(oath.lines("2026-12-03", context)).toEqual(["Oath kept, day 3"])
+    expect(oath.lines("2026-12-05", context)).toEqual(["Oath broken, the count starts again"])
+    expect(oath.lines("2026-12-06", context)).toEqual(["Oath: not taken"])
+  })
+
+  it("does not tell a person who has no run in the range that the Oath was not taken", () => {
+    expect(oath.lines("2026-12-06", ctx(NO_CALENDAR_DATA))).toEqual([])
+  })
+})
+
+describe("the layers of the Year", () => {
+  const context = ctx(
+    dataWith({
+      oath: { "2026-12-10": oathDay({ water: 12, sleepHalfHours: 16, face: 5 }), "2026-12-11": oathDay({ water: 12, sleepHalfHours: 4, face: 5 }), "2026-12-12": oathDay({ water: 0, sleepHalfHours: 2, face: 0 }) },
+      oathRuns: [{ startedDay: "2026-12-01", endedDay: "2026-12-05" }],
+    }),
+    floorsWith([result("2026-12-01", "hit"), result("2026-12-02", "skip"), result("2026-12-03", "miss"), result("2026-12-04", "not_judged")]),
+  )
+
+  it("has the colour of the day first, then the Oath, the habits and the floors", () => {
+    expect(YEAR_LAYERS.map((layer) => layer.id)).toEqual(["study", "oath", "habits", "floor"])
+    expect(YEAR_SENTENCE.study).toBe("")
+    for (const id of ["oath", "habits", "floor"] as const) {
+      expect(YEAR_SENTENCE[id]).not.toBe("")
+      for (const condition of OVERVIEW_CONDITIONS) expect(YEAR_WORDS[id][condition].trim()).not.toBe("")
+    }
+  })
+
+  it("keeps the study condition it is given, and says nothing for a day to come", () => {
+    expect(yearConditionOf("study", "2026-12-10", context, "okay")).toBe("okay")
+    for (const id of YEAR_LAYERS.map((layer) => layer.id)) expect(yearConditionOf(id, "2026-12-21", context, null)).toBeNull()
+  })
+
+  it("shows the Oath as kept (good), broken (not enough) or nothing", () => {
+    expect(yearConditionOf("oath", "2026-12-03", context, null)).toBe("good")
+    expect(yearConditionOf("oath", "2026-12-05", context, null)).toBe("notEnough")
+    expect(yearConditionOf("oath", "2026-12-08", context, null)).toBe("unknown")
+  })
+
+  it("shows the habits as all good, some good, none good, or nothing entered", () => {
+    expect(yearConditionOf("habits", "2026-12-10", context, null)).toBe("good")
+    expect(yearConditionOf("habits", "2026-12-11", context, null)).toBe("okay")
+    expect(yearConditionOf("habits", "2026-12-12", context, null)).toBe("notEnough")
+    expect(yearConditionOf("habits", "2026-12-09", context, null)).toBe("unknown")
+  })
+
+  it("shows Floors as hit (good), skip (okay), missed (not enough), and nothing for a day with no verdict", () => {
+    expect(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"].map((day) => yearConditionOf("floor", day, context, null))).toEqual(["good", "okay", "notEnough", "unknown", "unknown"])
   })
 })
 // AB:CALENDAR.TESTS:END
