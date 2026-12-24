@@ -92,3 +92,8 @@ This is the part that must stay true. A new thing on the Calendar (a new habit, 
 ## 14. The highlight of the week bars moves (2026-12-21; the owner: it appeared too suddenly; replaces "no animation but the dock")
 - The outline and glow of a bar swell into place (420 ms) and fade out (280 ms). The card rises (320 ms) and fades. The bar glow and the tiles ease (300 ms). DEFAULT times, in calendar.css.
 - Nothing moves when the device asks for less motion. Lines and Stats are unchanged.
+
+## 15. The Year has marks of its own for each layer (the owner asked; the marks are DEFAULT)
+- Before: Oath, Habits and Floors were turned into the four colours of a day, so the three looked alike and the key still explained the day colour.
+- Oath: an orange line joins the days of a run; a red cross is the day it broke. Habits: three bars (sleep, water, face washes), taller is better, a short grey mark is not entered. Floors: the floor number in a disc for a hit, arrows in a dashed box for a skip, a cross for a miss.
+- With a layer chosen, the key under the Year shows only that layer's marks, drawn as in the squares. Day colour is unchanged. The signs grow with the square (laptop). This replaces what section 7 and CAL2C say about the colours of a layer in the Year.

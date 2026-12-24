@@ -112,37 +112,12 @@ export const YEAR_LAYERS: readonly { id: YearLayerId; label: string }[] = [
   { id: "habits", label: "Habits" },
   { id: "floor", label: "Floors" },
 ]
-// the line under the title (the colour of the day has the line about the period there)
+// the line under the title (the colour of the day has the line about the period there). Each layer has marks of its own (CalendarYear.tsx), drawn from its badges.
 export const YEAR_SENTENCE: Readonly<Record<YearLayerId, string>> = {
   study: "",
-  oath: "Squares show the Oath: kept or broken. Empty: not taken.",
-  habits: "Squares show habits: all good, some good, none good. Empty: nothing entered.",
-  floor: "Squares show Floors: hit, skip used, missed (the attempt ends). Empty: no verdict.",
-}
-// what a screen reader hears for a square
-export const YEAR_WORDS: Readonly<Record<Exclude<YearLayerId, "study">, Record<OverviewCondition, string>>> = {
-  oath: { good: "oath kept", okay: "oath kept", notEnough: "oath broken", unknown: "no oath" },
-  habits: { good: "all habits good", okay: "some habits good", notEnough: "no habit good", unknown: "no habits entered" },
-  floor: { good: "floor hit", okay: "skip used", notEnough: "floor missed", unknown: "no floor verdict" },
-}
-
-// The colour of one square of the Year: null for a day to come. "study" is the colour of the day (given by the caller).
-export function yearConditionOf(layer: YearLayerId, day: string, ctx: CalendarContext, study: OverviewCondition | null): OverviewCondition | null {
-  if (day > ctx.today) return null
-  if (layer === "study") return study
-  if (layer === "oath") {
-    const oath = oathDayOf(ctx.data.oathRuns, day, ctx.today)
-    return oath === null ? "unknown" : oath.state === "kept" ? "good" : "notEnough"
-  }
-  if (layer === "habits") {
-    const habits = habitsOfDay(day, ctx.today, ctx.data.oath.get(day), ctx.data.settings)
-    const levels = habits === null ? [] : [habits.sleep, habits.water, habits.face].filter((level) => level !== null)
-    if (levels.length === 0) return "unknown"
-    const good = levels.filter((level) => level === "good").length
-    return good === levels.length ? "good" : good > 0 ? "okay" : "notEnough"
-  }
-  const status = floorOfDay(ctx.floors, day, ctx.today)?.status
-  return status === "hit" ? "good" : status === "skip" ? "okay" : status === "miss" ? "notEnough" : "unknown"
+  oath: "Oath: an orange line runs through the days you kept it. A red cross is the day it broke.",
+  habits: "Habits: three bars a day, sleep, water and face washes from left to right. A taller bar is a better level.",
+  floor: "Floors: the floor number on a day you hit it, arrows for a skip, a cross for a miss.",
 }
 
 // ---- The look of the colour of a day (a pattern as well, so that colour is never the only sign) ----

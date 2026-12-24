@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState, type CSSProperties } from "react"
 import { CalendarIconPicture } from "@/components/CalendarBadges"
 import CalendarMonth from "@/components/CalendarMonth"
 import CalendarTrack from "@/components/CalendarTrack"
-import CalendarYear from "@/components/CalendarYear"
+import CalendarYear, { YearKey } from "@/components/CalendarYear"
 import { calendarErrorText } from "@/lib/calendarApi"
 import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, conditionVarName, studyLine } from "@/lib/calendarLayers"
 import { MONTH_NAMES, dayInWords, monthRange, monthTitle, periodLine, weekSummary, yearRange, firstOfMonth, daysInMonth } from "@/lib/calendarRules"
@@ -135,7 +135,7 @@ export default function CalendarScreen() {
         ) : view === "track" ? (
           <CalendarTrack key={monthTitle(ym)} ym={ym} context={context} loading={status === "loading"} today={today} filters={trackFilters} onFilter={onTrackFilter} conditionOf={cal.conditionOf} goodFromOf={cal.goodFromOf} stats={statsAsk} onStats={setStatsAsk} />
         ) : (
-          <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.yearConditionOf} layer={cal.yearLayer} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
+          <CalendarYear year={ym.year} ready={context !== null} today={today} conditionOf={cal.conditionOf} layer={cal.yearLayer} marksOf={(day) => (context === null ? [] : (CALENDAR_LAYERS.find((layer) => layer.id === cal.yearLayer)?.badges(day, context) ?? []))} onOpenDay={cal.openDay} onOpenMonth={cal.openMonth} />
         )}
         {selected !== null && context !== null && view === "month" && selected >= range.from && selected <= range.to ? (
           <section className="ab-cal-card" aria-label="The day" data-condition={cal.conditionOf(selected) ?? undefined}>
@@ -154,6 +154,10 @@ export default function CalendarScreen() {
           </section>
         ) : null}
         <div className="ab-cal-legend" aria-label="Legend">
+          {view === "year" && cal.yearLayer !== "study" ? (
+            <YearKey layer={cal.yearLayer} />
+          ) : (
+            <>
           <div>
             <h3>Day colour</h3>
             {LEGEND.map((condition) => (
@@ -193,6 +197,8 @@ export default function CalendarScreen() {
             ))}
             <small>A miss ends the attempt.</small>
           </div>
+            </>
+          )}
         </div>
       </div>
     </main>

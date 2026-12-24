@@ -634,17 +634,6 @@ describe("useCalendar: the layers", () => {
     expect(on()).toEqual(["oath"])
     expect(latest.yearLayer).toBe("oath")
   })
-
-  it("gives the Year the colour of the day at first, and the colour of the chosen layer after that", async () => {
-    render()
-    expect(latest.yearLayer).toBe("study")
-    expect(latest.yearConditionOf("2026-12-10")).toBeNull()
-    await answer(0, { ...data(DECEMBER, { "2026-12-10": 100 }), oathRuns: [{ startedDay: "2026-12-10", endedDay: null }] })
-    expect(latest.yearConditionOf("2026-12-10")).toBe(latest.conditionOf("2026-12-10"))
-    act(() => latest.setYearLayer("oath"))
-    expect(latest.yearConditionOf("2026-12-10")).toBe("good")
-    expect(latest.yearConditionOf("2026-12-09")).toBe("unknown")
-  })
 })
 
 describe("useCalendar: the Track view", () => {

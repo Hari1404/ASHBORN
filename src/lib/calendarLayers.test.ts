@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, YEAR_WORDS, conditionVarName, studyLine, yearConditionOf, type CalendarBadge, type CalendarContext, type CalendarLayer } from "@/lib/calendarLayers"
+import { CALENDAR_CONDITION_LOOK, CALENDAR_LAYERS, YEAR_LAYERS, YEAR_SENTENCE, conditionVarName, studyLine, type CalendarBadge, type CalendarContext, type CalendarLayer } from "@/lib/calendarLayers"
 import { NO_CALENDAR_DATA, NO_FLOOR_INDEX, floorIndexOf, type CalendarData, type CalendarOathDay, type CalendarOathRun, type CalendarStudy } from "@/lib/calendarRules"
 import { createFloorsState, type DayResult, type FloorsState } from "@/lib/floorsRules"
 import { OVERVIEW_CONDITIONS, type OverviewCondition } from "@/lib/overviewCondition"
@@ -365,43 +365,12 @@ describe("the Oath layer", () => {
 })
 
 describe("the layers of the Year", () => {
-  const context = ctx(
-    dataWith({
-      oath: { "2026-12-10": oathDay({ water: 12, sleepHalfHours: 16, face: 5 }), "2026-12-11": oathDay({ water: 12, sleepHalfHours: 4, face: 5 }), "2026-12-12": oathDay({ water: 0, sleepHalfHours: 2, face: 0 }) },
-      oathRuns: [{ startedDay: "2026-12-01", endedDay: "2026-12-05" }],
-    }),
-    floorsWith([result("2026-12-01", "hit"), result("2026-12-02", "skip"), result("2026-12-03", "miss"), result("2026-12-04", "not_judged")]),
-  )
-
   it("has the colour of the day first, then the Oath, the habits and the floors", () => {
     expect(YEAR_LAYERS.map((layer) => layer.id)).toEqual(["study", "oath", "habits", "floor"])
     expect(YEAR_SENTENCE.study).toBe("")
     for (const id of ["oath", "habits", "floor"] as const) {
       expect(YEAR_SENTENCE[id]).not.toBe("")
-      for (const condition of OVERVIEW_CONDITIONS) expect(YEAR_WORDS[id][condition].trim()).not.toBe("")
     }
-  })
-
-  it("keeps the study condition it is given, and says nothing for a day to come", () => {
-    expect(yearConditionOf("study", "2026-12-10", context, "okay")).toBe("okay")
-    for (const id of YEAR_LAYERS.map((layer) => layer.id)) expect(yearConditionOf(id, "2026-12-21", context, null)).toBeNull()
-  })
-
-  it("shows the Oath as kept (good), broken (not enough) or nothing", () => {
-    expect(yearConditionOf("oath", "2026-12-03", context, null)).toBe("good")
-    expect(yearConditionOf("oath", "2026-12-05", context, null)).toBe("notEnough")
-    expect(yearConditionOf("oath", "2026-12-08", context, null)).toBe("unknown")
-  })
-
-  it("shows the habits as all good, some good, none good, or nothing entered", () => {
-    expect(yearConditionOf("habits", "2026-12-10", context, null)).toBe("good")
-    expect(yearConditionOf("habits", "2026-12-11", context, null)).toBe("okay")
-    expect(yearConditionOf("habits", "2026-12-12", context, null)).toBe("notEnough")
-    expect(yearConditionOf("habits", "2026-12-09", context, null)).toBe("unknown")
-  })
-
-  it("shows Floors as hit (good), skip (okay), missed (not enough), and nothing for a day with no verdict", () => {
-    expect(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"].map((day) => yearConditionOf("floor", day, context, null))).toEqual(["good", "okay", "notEnough", "unknown", "unknown"])
   })
 })
 // AB:CALENDAR.TESTS:END

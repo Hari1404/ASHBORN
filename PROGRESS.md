@@ -179,3 +179,4 @@
 - 2026-12-21 CAL4: the Track opens on Weeks first and Lines is the second drawing (the Weeks button comes before Lines in the dock), and the Track is faster: the facts of a day tile, the week summaries, the bar lanes and the rows of Lines are kept for the month, and a day tile and a Lines cell are drawn again only when they change (DECISIONS_CALENDAR.md section 12). No look, word or rule changed. The speed is measured in a test, not tried on a real phone.
 - 2026-12-21 CAL5: Stats in the Track (week, month, year; chart and counts). Not tried on a real phone.
 - 2026-12-21 CAL6: the highlight of the Week bars eases in and out. Not tried on a real phone.
+- 2026-12-24 CAL7: the Year has marks of its own for the Oath, the habits and the floors, each with its key. Looked at in a headless browser at laptop and phone widths with made-up data; not tried on a real phone.

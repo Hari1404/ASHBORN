@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarError, calendarRange, type CalendarErrorKind } from "@/lib/calendarApi"
-import { CALENDAR_LAYERS, yearConditionOf, type CalendarContext, type YearLayerId } from "@/lib/calendarLayers"
+import { CALENDAR_LAYERS, type CalendarContext, type YearLayerId } from "@/lib/calendarLayers"
 import { addMonths, conditionOfDay, floorIndexOf, monthRange, yearMonthOf, yearRange, type CalendarData, type YearMonth } from "@/lib/calendarRules"
 import { statsRange, type StatsAsk } from "@/lib/calendarStats"
 import { cutoffsOfDay, readConditionFloors } from "@/lib/conditionFloors"
@@ -47,8 +47,6 @@ export type CalendarUse = {
   // the condition (colour) of a day, or null for a day in the future and while the facts have not arrived
   conditionOf: (day: string) => OverviewCondition | null
   goodFromOf: (day: string) => number
-  // the colour a square of the Year shows: conditionOf for the colour of the day; kept, level or verdict as one of the same four for a layer
-  yearConditionOf: (day: string) => OverviewCondition | null
 }
 
 type Loaded = { key: string; data: CalendarData; floors: FloorsLoaded | null }
@@ -159,10 +157,6 @@ export function useCalendar(statsAsk: StatsAsk | null = null): CalendarUse {
   const chooseLayer = useCallback((id: string) => {
     setLayersOn(Object.fromEntries(CALENDAR_LAYERS.map((layer) => [layer.id, layer.id === id])))
   }, [])
-  const yearConditionOfDay = useCallback(
-    (day: string): OverviewCondition | null => (context === null ? null : yearConditionOf(yearLayer, day, context, conditionOf(day))),
-    [context, conditionOf, yearLayer],
-  )
   const retry = useCallback(() => {
     setFailed(null)
     setAttempt((n) => n + 1)
@@ -189,7 +183,6 @@ export function useCalendar(statsAsk: StatsAsk | null = null): CalendarUse {
     context,
     conditionOf,
     goodFromOf,
-    yearConditionOf: yearConditionOfDay,
   }
 }
 // AB:CALENDAR.HOOK:END
